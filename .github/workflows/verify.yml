@@ -1,0 +1,41 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Compatibility coverage (deliberate scope):
+# - `core` is the full acceptance path (typecheck, source hygiene, check:dist,
+#   the complete Vitest suite and the installed-package smoke) against the pinned
+#   development baseline DSH 0.2.1-rc.5 / Cordis 4.0.5 / Schemastery 3.18.5, on
+#   Linux and Windows with Node 22.19.0 and 24.
+# - The published package requires DSH >=0.2.1-rc.5. Later Host lines are not
+#   exercised by CI; the Web/client surface is verified manually against an
+#   installed DSH Desktop build.
+# - Nothing is published to npm. Releases are cut by
+#   .github/workflows/release.yml, which attaches the installable
+#   `dsh-openkodo-<version>.tgz` tarball to the GitHub Release.
+
+jobs:
+  core:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.19.0', '24']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --strict-peer-deps
+      - run: npm run verify
+      - run: npm run check:pack

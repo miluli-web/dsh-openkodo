@@ -1,0 +1,517 @@
+/** English and Chinese copy, shared formatters and the native Host-token theme. */
+import { type CSSProperties } from 'react';
+import type { KodoUsage } from '../contracts.ts';
+/** Copy dictionaries for the OpenKodo settings page. English is the key-set source of truth. */
+export declare const en: {
+    accountsTitle: string;
+    accountsRefresh: string;
+    accountsBlocked: string;
+    accountsEmpty: string;
+    accountsMax: string;
+    accountsWriteFailed: string;
+    accountsReadFailed: string;
+    accountsCleanupFailed: string;
+    accountsRemoveKeyFailed: string;
+    accountsStatusUnknown: string;
+    accountDefault: string;
+    accountDefaultTag: string;
+    accountAdd: string;
+    accountRename: string;
+    accountReplaceKey: string;
+    accountConfigureKey: string;
+    accountRemove: string;
+    accountSetPrimary: string;
+    accountKeyShow: string;
+    accountKeyHide: string;
+    accountRemoveHint: string;
+    accountName: string;
+    accountKeyHint: string;
+    accountKeyInvalid: string;
+    accountConfirm: string;
+    accountCancel: string;
+    accountAutoSwitch: string;
+    accountAutoSwitchHint: string;
+    accountPreferredTag: string;
+    accountSwitchAction: string;
+    accountSwitchTitle: string;
+    accountSwitchBack: string;
+    accountSwitchHint: string;
+    accountSwitchFailed: string;
+    sidebarChooseAccount: string;
+    sidebarSearchAccounts: string;
+    sidebarNoMatchingAccounts: string;
+    sidebarReturnToMain: string;
+    accountSessionMain: string;
+    accountFallbackQuota: string;
+    accountFallbackRateLimit: string;
+    accountFallbackCredential: string;
+    accountsSummary: string;
+    accountsSummaryEmpty: string;
+    accountsAvailability: string;
+    accountsAvailabilityFailed: string;
+    accountsDetails: string;
+    accountsDetailsHide: string;
+    accountRankBackup: string;
+    accountManagePrimary: string;
+    accountManageBackup: string;
+    accountDragHandle: string;
+    accountConfigureHint: string;
+    usageTitle: string;
+    usageRollingCompact: string;
+    usageRollingShort: string;
+    usageWeekShort: string;
+    usageMonthShort: string;
+    usage_rolling: string;
+    usage_weekly: string;
+    usage_monthly: string;
+    usageFreesLabel: string;
+    usageResetsLabel: string;
+    usageFreeMinutes: string;
+    usageFreeHours: string;
+    usageFreeDays: string;
+    usageFreeDue: string;
+    usageFreeUnknown: string;
+    usageFreeCompactMinutes: string;
+    usageFreeCompactHours: string;
+    usageFreeCompactDays: string;
+    usageFreeCompactDue: string;
+    usageFreeCompactUnknown: string;
+    usageNothingSpent: string;
+    usageCredits: string;
+    usageRemaining: string;
+    usageBalanceLabel: string;
+    usageNoMonthlyPool: string;
+    usageMissingCredential: string;
+    usageErrorAuth: string;
+    usageErrorQuota: string;
+    usageErrorRateLimit: string;
+    usageErrorUnknown: string;
+    usageAddKey: string;
+    usageAddKeyHint: string;
+    usageRequests: string;
+    usageRequestsModel: string;
+    usageRequestsCount: string;
+    usagePlanLabel: string;
+    usageLimited: string;
+    usageLoading: string;
+    usageUnavailable: string;
+    usageStaleShort: string;
+    usageFallbackShort: string;
+    usageStaleHint: string;
+    usageRefreshFailed: string;
+    usageLastUpdated: string;
+    usageRetry: string;
+    usageRefresh: string;
+    usageRefreshing: string;
+    nav: string;
+    titleLabel: string;
+    starProject: string;
+    starProjectTitle: string;
+    enabledLabel: string;
+    enabledHint: string;
+    enabledOff: string;
+    enabledFailed: string;
+    keyLabel: string;
+    keyConfigured: string;
+    keyMissing: string;
+    modelsLabel: string;
+    modelsSourceLabel: string;
+    modelsRefresh: string;
+    modelsBatchMenu: string;
+    modelsBatchMenuLabel: string;
+    modelsEnableAll: string;
+    modelsDisableAll: string;
+    modelsLoading: string;
+    modelsFailed: string;
+    modelsStale: string;
+    modelsSourceFailed: string;
+    modelsSourceCurrent: string;
+    modelsSourceNeverFetched: string;
+    modelsSourceUpdated: string;
+    modelsRefreshing: string;
+    modelsRefreshingShort: string;
+    modelsEmpty: string;
+    modelsBatchEnabled: string;
+    modelsBatchDisabled: string;
+    modelsBatchUndo: string;
+    modelsBatchDismiss: string;
+    limitsFilterLabel: string;
+    limitsFilterPlaceholder: string;
+    limitsSummary: string;
+    limitsModel: string;
+    limitsContext: string;
+    limitsOutput: string;
+    thinkingBudgets: string;
+    thinkingBudgetsHint: string;
+    thinkingBudgetAddLabel: string;
+    thinkingBudgetAdd: string;
+    thinkingBudgetRemove: string;
+    thinkingBudgetQuickLabel: string;
+    capacityDefault: string;
+    capacityDefaultCapped: string;
+    capacityMissing: string;
+    capacitySaved: string;
+    modalityLabel: string;
+    modalityText: string;
+    modalityImage: string;
+    modalityAudio: string;
+    modalityVideo: string;
+    modalityPdf: string;
+    modalityUnknown: string;
+    modalityUpstreamHint: string;
+    priceLabel: string;
+    priceInput: string;
+    priceOutput: string;
+    priceCacheRead: string;
+    priceCacheWrite: string;
+    priceTier: string;
+    priceMultiplier: string;
+    priceUnpublished: string;
+    protocolLabel: string;
+    familyLabel: string;
+    capabilitiesLabel: string;
+    capabilitiesNone: string;
+    kodoPlanLabel: string;
+    kodoPlanHint: string;
+    kodoPlan_go: string;
+    kodoPlan_pro: string;
+    kodoPlan_max: string;
+    quotaEstimateLabel: string;
+    quotaPlanCap: string;
+    quotaRequestCount: string;
+    quotaPeakFactorNote: string;
+    quotaBasisNote: string;
+    quotaBasisNote_chat: string;
+    quotaBasisNote_agent: string;
+    quotaProfileLabel: string;
+    quotaProfile_chat: string;
+    quotaProfile_coding: string;
+    quotaProfile_agent: string;
+    quotaPlanPreviewLabel: string;
+    quotaPillRemainingCalls: string;
+    quotaPillModelLimited: string;
+    quotaBottleneck_rolling: string;
+    quotaBottleneck_weekly: string;
+    quotaBottleneck_monthly: string;
+    quotaBottleneck_requests: string;
+    quotaGuardrailLabel: string;
+    quotaGuardrailNote: string;
+    modelBadgeBasis: string;
+    modelBadgeCap: string;
+    modelBadgeTitle: string;
+    modelBadgeAria: string;
+    visibilityHint: string;
+    modelVisibleLabel: string;
+    configurationMissing: string;
+    configurationMissingHint: string;
+    pickerFailed: string;
+    deprecatedBadge: string;
+    deprecatedHint: string;
+    newHint: string;
+    newBadge: string;
+    releaseSource: string;
+    modelDetails: string;
+    filterLabel: string;
+    filterAll: string;
+    filterEnabled: string;
+    filterDisabled: string;
+    filterNew: string;
+    filterCustom: string;
+    filterDeprecated: string;
+    modelsFilterSortBtn: string;
+    modelsFilterSortLabel: string;
+    modelsMoreFiltersHeading: string;
+    modelsResetFilterSort: string;
+    modelSortLabel: string;
+    modelSortDefault: string;
+    modelSortRequests: string;
+    modelSortContext: string;
+    modelSortRelease: string;
+    modelSortShort_requests: string;
+    modelSortShort_context: string;
+    modelSortShort_release: string;
+    limitsResetModel: string;
+    limitsResetAll: string;
+    limitsNoMatches: string;
+    limitsContextLabel: string;
+    limitsOutputLabel: string;
+    advancedResetAll: string;
+    sidebarEntryLabel: string;
+    sidebarEntrySummary: string;
+    sidebarEntryFailed: string;
+    immediateWriteFailed: string;
+    advancedSaveHint: string;
+    settingsTabsLabel: string;
+    settingsTabOverview: string;
+    settingsTabModels: string;
+    settingsTabAppearance: string;
+    settingsTabAdvanced: string;
+    usageAppearanceReset: string;
+    appearanceGroupComposer: string;
+    appearanceGroupWorkspace: string;
+    appearanceSandboxTitle: string;
+    appearanceSandboxNormal: string;
+    appearanceSandboxAlert: string;
+    appearanceSandboxAccount: string;
+    usageDisplayOffNote: string;
+    usagePillLegendConcentric: string;
+    usagePillLegendRings: string;
+    showSidebarQuotaLabel: string;
+    showSidebarQuotaSummary: string;
+    showSidebarQuotaHint: string;
+    showModelBadgeLabel: string;
+    showModelBadgeSummary: string;
+    showModelBadgeHint: string;
+    usagePillStyleLabel: string;
+    usagePillStylePreviewHint: string;
+    usagePillStyle_badge: string;
+    usagePillStyle_concentric: string;
+    usagePillStyle_fill: string;
+    usagePillStyle_bars: string;
+    usagePillStyle_rings: string;
+    usagePillBorderLabel: string;
+    usagePillBorderSummary: string;
+    groupConnection: string;
+    groupCacheTimeouts: string;
+    groupRetryPolicy: string;
+    groupImages: string;
+    usageDisplayLabel: string;
+    usageDisplaySummary: string;
+    usageDisplayHint: string;
+    usageDisplay_auto: string;
+    usageDisplay_always: string;
+    usageDisplay_off: string;
+    baseURLLabel: string;
+    baseURLHint: string;
+    proxyURLLabel: string;
+    proxyURLHint: string;
+    proxyURLInvalid: string;
+    refreshMinutesLabel: string;
+    refreshMinutesHint: string;
+    streamIdleTimeoutMsLabel: string;
+    streamIdleTimeoutMsHint: string;
+    requestPreparationTimeoutMsLabel: string;
+    requestPreparationTimeoutMsHint: string;
+    requestTimeoutMsLabel: string;
+    requestTimeoutMsHint: string;
+    retryModeLabel: string;
+    retryModeHint: string;
+    retryMode_normal: string;
+    retryMode_always: string;
+    retryMaxRetriesLabel: string;
+    retryMaxRetriesHint: string;
+    retryMaxDelayMsLabel: string;
+    retryMaxDelayMsHint: string;
+    maxImagesLabel: string;
+    maxImagesHint: string;
+    maxRequestImageBytesLabel: string;
+    maxRequestImageBytesHint: string;
+    requestImagePixelBudgetLabel: string;
+    requestImagePixelBudgetHint: string;
+    requestImageMaxBytesLabel: string;
+    requestImageMaxBytesHint: string;
+    overridden: string;
+    tabIssue: string;
+    tabUnsaved: string;
+    reset: string;
+    invalidValue: string;
+    invalidUrlDetail: string;
+    invalidIntRangeDetail: string;
+    invalidIntMinDetail: string;
+    invalidNumberRangeDetail: string;
+    invalidRetryMaxDelayDetail: string;
+    advancedDefaultValue: string;
+    advancedDefaultEmpty: string;
+    advancedResetField: string;
+    advancedUnitApprox: string;
+    advancedUnitSeconds: string;
+    advancedUnitMinutes: string;
+    advancedUnitHours: string;
+    advancedUnitDays: string;
+    probeConnection: string;
+    probeTesting: string;
+    probeHint: string;
+    probeModelsLabel: string;
+    probeUsageLabel: string;
+    probeOk: string;
+    probeUsageOk: string;
+    probeFailed: string;
+    save: string;
+    discard: string;
+    saving: string;
+    savedFailed: string;
+    readOnly: string;
+    settingsLoading: string;
+    unavailable: string;
+    navLabel: string;
+    pageStatusOn: string;
+    pageStatusOff: string;
+    pageTitle: string;
+    pageSubtitle: string;
+    pageTabsLabel: string;
+    tabOverview: string;
+    tabAccounts: string;
+    tabModels: string;
+    tabAppearance: string;
+    tabAdvanced: string;
+    tabAbout: string;
+    pageLoading: string;
+    pageUnavailable: string;
+    pageCrashTitle: string;
+    pageCrashHint: string;
+    pageRetry: string;
+    openFullPage: string;
+    overviewCurrentAccount: string;
+    overviewSwitchAccount: string;
+    overviewManageAccounts: string;
+    overviewProviderStatus: string;
+    overviewWorkspaceTitle: string;
+    overviewWorkspaceModels: string;
+    overviewWorkspaceModelsCount: string;
+    overviewOpenModels: string;
+    overviewOpenAppearance: string;
+    overviewOnboardTitle: string;
+    overviewOnboardSub: string;
+    overviewOnboardStep1: string;
+    overviewOnboardStep2: string;
+    overviewOnboardStep3: string;
+    overviewOnboardCta: string;
+    overviewFallbackOrder: string;
+    overviewLoading: string;
+    overviewQuotaTitle: string;
+    overviewRequestsTitle: string;
+    overviewPlanLabel: string;
+    accountsPageHint: string;
+    modelsPageHint: string;
+    aboutTitle: string;
+    aboutVersion: string;
+    aboutPackage: string;
+    aboutHost: string;
+    aboutEntry: string;
+    aboutBuild: string;
+    aboutDiagnostics: string;
+    aboutCopyDiagnostics: string;
+    aboutCopiedDiagnostics: string;
+    aboutCopyFailed: string;
+    aboutExportHint: string;
+    aboutRepo: string;
+    aboutDocs: string;
+    aboutChangelog: string;
+    aboutOk: string;
+    aboutOff: string;
+    aboutNa: string;
+    aboutLastRefresh: string;
+    aboutEntryValue: string;
+};
+/** Chinese copy; the key set mirrors {@link en}. */
+export declare const zh: typeof en;
+/** Every copy key this page's dictionaries must supply. */
+export type OpenKodoKey = keyof typeof en;
+/** All visual values shared by the settings and quota surfaces. */
+export interface KodoThemeTokens {
+    readonly bg: string;
+    readonly surface: string;
+    readonly surface2: string;
+    readonly border: string;
+    /** Control boundary; a checked local value so WCAG 1.4.11 3:1 never depends on Host tokens. */
+    readonly borderStrong: string;
+    readonly text: string;
+    readonly muted: string;
+    readonly accent: string;
+    readonly accentSoft: string;
+    readonly onAccent: string;
+    /** A complete box-shadow declaration, not merely a shadow color. */
+    readonly shadow: string;
+    readonly success: string;
+    readonly warning: string;
+    readonly danger: string;
+    readonly font: string;
+    readonly displayFont: string;
+    readonly numberFont: string;
+    readonly radiusSmall: string;
+    readonly radiusControl: string;
+    readonly radiusPill: string;
+    readonly radiusOption: string;
+    readonly radiusCard: string;
+    readonly radiusPopover: string;
+    readonly radiusModal: string;
+    readonly focusWidth: string;
+    readonly displayWeight: string;
+    readonly displayTracking: string;
+}
+/** Host color scheme the native theme follows. */
+export type KodoThemeScheme = 'dark' | 'light';
+/**
+ * Share of the theme's text colour mixed into a quota bar's track. Host light
+ * can paint the layer a card sits on with the card's own colour, so a track
+ * made of that surface token disappears against it; mixing text into the
+ * backdrop keeps the bar legible on every Host surface the pale layer cannot
+ * guarantee. Exported so the contrast tests composite exactly the percentage
+ * the stylesheet paints.
+ */
+export declare const QUOTA_TRACK_PERCENT = 18;
+/**
+ * Neutral values used when Native cannot resolve a Host token, and the resolved
+ * value of every contrast-checked token: those must keep WCAG 1.4.11 3:1
+ * whatever palette Host or a third-party theme supplies.
+ */
+export declare const KODO_THEME_FALLBACKS: Record<KodoThemeScheme, KodoThemeTokens>;
+/** The single native theme, per Host color scheme. */
+export declare const KODO_THEME_TOKENS: Record<KodoThemeScheme, KodoThemeTokens>;
+/** Follow the Host's body color-scheme marker via one shared MutationObserver. */
+export declare function useHostScheme(): KodoThemeScheme;
+/** Resolve the native theme in the Host's current color scheme. */
+export declare function useKodoThemeTokens(): KodoThemeTokens;
+/** A published rate in USD per million tokens, with only the digits the rate needs. */
+export declare function formatTokenPrice(rate: number, locale?: string): string;
+/** Copy lookup used by the shared presentation helpers. */
+export type CopyTranslate = (key: keyof typeof en, params?: Record<string, unknown>) => string;
+/** A credit amount in US dollars, rounded to cents. */
+export declare function formatCredits(amount: number, locale?: string): string;
+/** Group a token count, as used by context-tier thresholds. */
+export declare function formatTokenCount(value: number, locale?: string): string;
+/** True when a window already refuses requests. */
+export declare function isWindowLimited(window: {
+    status?: string;
+    percent: number;
+}): boolean;
+/**
+ * The whole-number reading of one window: percentages arrive with two decimals
+ * that overflow fixed columns, and 100% must mean "this window refuses
+ * requests", not "rounded up to the cap".
+ */
+export declare function displayPercent(window: {
+    status?: string;
+    percent: number;
+}): number;
+/** `$used / $limit` for a window whose absolute amounts the Host reported. */
+export declare function spendAmount(window: {
+    used?: number;
+    limit?: number;
+}, t: CopyTranslate, locale?: string): string | undefined;
+/**
+ * The monthly pool's two lines: `$used / $limit` like every other window, plus
+ * what is still left. A wallet-only account has no pool at all and says so
+ * instead of reading as a zero-percent pool.
+ */
+export declare function monthlyLines(usage: KodoUsage, t: CopyTranslate, locale?: string): {
+    amount?: string;
+    note?: string;
+};
+/** Keep a Host diagnostic to the length the surfaces can show. */
+export declare function truncateDiagnostic(message: string, max?: number): string;
+/**
+ * The localized reason and next step for one refused usage read. The Host
+ * message stays English and is only ever a secondary diagnostic line.
+ * @param failure - the refused read's classified shape.
+ * @param t - copy lookup.
+ * @returns the headline to show.
+ */
+export declare function usageFailureCopy(failure: {
+    status?: number;
+    missingCredential?: boolean;
+}, t: CopyTranslate): string;
+/** Format a date/time stamp using a module-level cached Intl.DateTimeFormat instance. */
+export declare function formatDateTime(value: number | string | Date, locale?: string, options?: Intl.DateTimeFormatOptions): string;
+/** Internal derived custom properties; third-party themes customize the Host tokens instead. */
+export declare function themeStyle(tokens: KodoThemeTokens): CSSProperties;

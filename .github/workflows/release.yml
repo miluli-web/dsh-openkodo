@@ -1,0 +1,58 @@
+name: Release
+
+# This project is not published to npm. A release ships the installable
+# `dsh-openkodo-<version>.tgz` tarball: it is packed from the release commit and
+# uploaded to the GitHub Release that triggered this workflow.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Check the release tag matches package.json
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          if [ "$EVENT_NAME" = "release" ] && [ "$RELEASE_TAG" != "v${version}" ]; then
+            echo "Release tag ${RELEASE_TAG} does not match package.json version v${version}" >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --strict-peer-deps
+
+      - name: Verify package
+        run: npm run verify
+
+      - name: Pack the release tarball
+        run: npm run pack:release
+
+      - name: Upload the tarball to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.TOKEN }}
+        run: |
+          set -euo pipefail
+          tarball="$(node -p "const p = require('./package.json'); p.name + '-' + p.version + '.tgz'")"
+          gh release upload "$GITHUB_REF_NAME" "$tarball" --clobber

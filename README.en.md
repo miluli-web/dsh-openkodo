@@ -1,0 +1,217 @@
+# dsh-openkodo
+
+**OpenKodo model access, quota insight and multi-account management** for [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness): it connects OpenKodo models to DSH, shows the quota windows inside the conversation, and manages several accounts with failover before output.
+
+[简体中文](README.md) · [Features](#features) · [Quick start](#quick-start) · [Sidebar console](#sidebar-console) · [Quota insight](#quota-insight) · [Multiple accounts and failover](#multiple-accounts-and-failover) · [Coexistence with other plugins](#coexistence-with-other-plugins) · [Settings reference](#settings-reference) · [FAQ](#faq) · [Development and verification](#development-and-verification) · [License](#license)
+
+> **Unofficial third-party plugin**: this project is not affiliated with OpenKodo or DeepSeek, and neither provides support for it.
+>
+> **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
+
+Current version `0.1.0`; requires DSH `0.2.1-rc.5` or newer.
+
+## Features
+
+- **One OpenKodo route**: registers `dsh-openkodo` (display name **DSH OpenKodo**) only while the plugin is enabled and at least one account has a usable credential. Disabling it withdraws the route immediately; a stream that already started is allowed to finish.
+- **Two-source model catalog**: the authenticated `GET /v1/models` decides which models your plan includes, while the public `GET /api/public/models` supplies prices, vendor, capabilities and release dates. Both are cached with ETag revalidation.
+- **Per-model protocol**: OpenAI Chat Completions by default; models whose public catalog vendor is Anthropic use Anthropic Messages. Override it per model through the `modelProtocols` configuration field, including `openai-responses`.
+- **Quota insight**: rolling 5-hour, 7-day and monthly credit windows plus a per-model 5-hour request guardrail, shown in the composer usage pill, the sidebar quota card and the model picker's request-estimate badge.
+- **Remaining-request estimates**: "about X requests left" for three workload profiles (chat / coding / long-context agent), labelled with the limiting window.
+- **Multiple accounts with failover before output**: up to 20 accounts, keys kept by the host credential service, and a backup account tried when a request fails for quota, credential or rate-limit reasons before anything was emitted.
+- **Sidebar console (opt-in)**: six tabs — Overview / Accounts / Models / Appearance / Advanced / About — sharing one state with the settings section.
+- **Security boundaries**: keys are never written to the settings document, logs or diagnostics; when a key is added or replaced it crosses the local browser→Host RPC once and goes straight to the host credential service, and the UI never echoes it after saving; the usage endpoint is read-only; the plugin contains no telemetry.
+
+## Quick start
+
+### 1. Install the plugin
+
+The repository is private, so access is required. Pick one of the two ways:
+
+**Option A: install the GitHub Release tarball**
+
+1. Download `dsh-openkodo-0.1.0.tgz` from the Releases page (the same file is committed at the repository root).
+2. Install it from the command line (replace the path with your local one):
+   ```sh
+   # Web profile
+   dsh plugin --profile web add ./dsh-openkodo-0.1.0.tgz
+
+   # Headless profile
+   dsh plugin --profile headless add ./dsh-openkodo-0.1.0.tgz
+   ```
+
+**Option B: install from a local clone**
+
+1. Clone the repository; `lib/` is committed, so no build is needed first.
+2. In DSH open **Plugins → Add plugin**, choose that local directory, install it and enable it.
+
+The plugin normally takes effect immediately (a first install activates through hot reload). Restart the client or `dsh web` if the OpenKodo entry does not appear in settings or in the sidebar, and after upgrading from an older version.
+
+### 2. Add an API key
+
+1. Open **Settings → OpenKodo**. On first run, while nothing is configured, the Accounts card on the **Overview** tab expands automatically.
+2. Click **Add account**, then enter a name and an OpenKodo API key, and pick the plan tier (Go / Pro / Max).
+   - The key must start with `ok_live_`; for an account that has no key yet the action is **Configure key** (an account that already has one shows **Replace key**).
+   - The key crosses the local browser→Host RPC once and goes straight into the host credential service; the UI never echoes it after saving. The plan tier only backs the on-screen estimates and changes neither the requests nor upstream billing.
+3. *(Optional)* Turn on **Sidebar entry** in Overview to add the OpenKodo console to the DSH sidebar (off by default).
+
+### 3. Pick a model
+
+Choose a model under **DSH OpenKodo** in any conversation's model picker. The list contains only the models your plan actually includes; prices, capabilities and context windows come from the public catalog.
+
+### Upgrading and uninstalling
+
+```sh
+# Upgrade: remove the old version, then install the new .tgz (saved keys and settings are kept)
+dsh plugin --profile web remove dsh-openkodo
+dsh plugin --profile web add ./dsh-openkodo-<version>.tgz
+
+# Uninstall
+dsh plugin --profile web remove dsh-openkodo
+```
+
+Restart the client or `dsh web` after upgrading from an older version. Removing the plugin does not revoke a key; revoke the `ok_live_` key in the OpenKodo console if it should stop working.
+
+## Sidebar console
+
+After **Sidebar entry** (`sidebarEntry`) is turned on in **Settings → OpenKodo → Overview**, DSH registers an OpenKodo row in the sidebar that opens the console in the main content area. While the switch is off, no sidebar row is registered and the settings section keeps every capability.
+
+| Tab | Contents |
+| --- | --- |
+| **Overview** | The current account's three quota windows, inline account switching, the "Automatic fallback" switch, a summary of the account fallback chain, the plugin enable switch and shortcuts |
+| **Accounts** | Add, edit and remove accounts, reorder them (order is priority), choose a plan tier per account and read each account's quota |
+| **Models** | Catalog refresh and source status, search plus filters and sorting, visibility switches, bulk enable/disable with undo, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count |
+| **Appearance** | Usage display mode, composer pill style and border switch, sidebar quota switch, model-picker request estimate switch |
+| **Advanced** | Gateway address, HTTP(S)/SOCKS5 proxy, catalog refresh and the three timeouts, request retry policy, image budgets |
+| **About** | Version, package name, minimum host version, sidebar slot status, diagnostics and documentation links |
+
+**Single save gesture**: only **Advanced** waits for the Save button at the bottom; every other switch, appearance, account and model change applies immediately.
+
+## Quota insight
+
+Every figure comes from the read-only `GET /api/plugin/usage` endpoint (the gateway reports micro-USD; the UI shows US dollars).
+
+| Window | Shown as | How it resets |
+| --- | --- | --- |
+| **5 hours** | `$used / $limit` plus a percentage | Rolling window: capacity is released as the oldest spend reaches 5 hours; no reset countdown is shown while nothing has been spent |
+| **7 days** | `$used / $limit` plus a percentage | Rolling window: released as the oldest spend reaches 7 days; no countdown while nothing has been spent |
+| **Monthly** | `$used / $limit`, like the other windows, with the remaining amount on its own line | Resets as a whole at the end of the billing period; a wallet-only account without a plan grant shows "No monthly pool" (its balance is still shown on its own line) instead of 0% |
+| **Per-model 5-hour requests** | `used / limit` requests | Ages out with the 5-hour window, oldest request first |
+
+**Remaining-request estimate**: "about X requests left" is the remaining credits of the tightest window divided by the estimated cost of one request, labelled with the limiting window (5 hours / 7 days / Monthly / requests). The composer's remaining-request figure always uses the **Coding** profile's token shape and the public catalog tariff; switching the workload profile or previewing another plan on the **Models** tab only changes the "Estimated full-capacity requests" preview there:
+
+| Profile | Input | Cached input | Output |
+| --- | --- | --- | --- |
+| Chat | 800 | 4,000 | 350 |
+| Coding | 1,000 | 44,000 | 450 |
+| Long-context agent | 2,000 | 120,000 | 900 |
+
+The `≈N/5h` badge in the model picker uses the pricing page's standard basis (`100K` input with a 90% cache hit plus `500` output) and states how many requests one full 5-hour window allows; it is no longer published once "Show request estimates in model picker" is turned off.
+
+Prices come from the public catalog: for DeepSeek models the off-peak rate is the standard one and the peak-window ratio is shown separately; prompts above a published threshold use the high-rate tier; models without a published price show no estimate.
+
+Estimates are for planning only, because the real cost depends on each turn's context length and cache-hit rate. Missing statistics fail instead of showing zero, and a failed read is explained in the UI with a next step — no usable key for the account (with an **Add API key** action), 401/403 (the key is invalid or was revoked: check it in the OpenKodo console, then replace it), 402 (credits are exhausted: wait for the next period, top up or switch account) or 429 (the 5-hour or concurrency limit was reached: wait for capacity to free up or switch account) — while a retryable failure keeps the last successful data.
+
+## Multiple accounts and failover
+
+- **Order is priority**: up to 20 accounts, the first one is the default for new sessions, and switching from the composer pill affects the current session only.
+- **Key isolation**: account metadata lives in the settings document, while keys live only in the host credential service (references look like `DSH_OPENKODO_ACCOUNT_<32 hex digits>`; the default account uses `OPENKODO_API_KEY`).
+- **Failover before output**: with **Automatic fallback** (`autoSwitch`) on, a quota, credential or rate-limit failure that happens before any content was emitted makes the plugin try the next usable account in order.
+  - Quota or credential reason: the serving account becomes the session's main account and the rejected key cools down for 5 minutes.
+  - Transient rate limit: a backup account is only borrowed, the order is unchanged, and the cooldown follows the upstream `Retry-After` (clamped to 1–300 seconds).
+  - A request that already emitted output or incurred usage is never resent.
+- **Model-scoped errors never switch accounts**: `403 model_not_in_plan` triggers neither failover nor a cooldown.
+
+## Coexistence with other plugins
+
+With this plugin and `dsh-opencode-go` installed at the same time, neither overrides the other:
+
+- Each registers its own settings section, sidebar row, composer usage pill and sidebar quota card; their order is fixed and does not depend on which plugin loaded first.
+- The model-picker label slot has a single occupant: one plugin renders its own label, while the other plugin's badge still appears through the host model catalog's `badge` field, without that plugin's own tooltip.
+- To vacate the label slot, turn off "Show request estimates in model picker" on the **Appearance** tab.
+
+## Settings reference
+
+The fields below are the plugin's configuration (the `config` of a profile patch, or the settings section). Amounts are in US dollars unless stated otherwise. Only the fields on the **Advanced** tab wait for Save.
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Master switch; off withdraws the route and its models while the settings section stays usable |
+| `sidebarEntry` | `false` | Whether the sidebar console entry is registered |
+| `usageDisplay` | `auto` | Composer pill visibility: `auto` (only while an OpenKodo model is selected) / `always` / `off` |
+| `showSidebarQuota` | `false` | Whether the sidebar quota card is shown |
+| `showModelBadge` | `true` | Whether the model picker publishes the request-estimate badge |
+| `usagePillStyle` | `badge` | Pill style: `badge` / `concentric` / `fill` / `bars` / `rings` |
+| `usagePillBorder` | `true` | Whether the pill draws an outer border and background |
+| `kodoPlan` | `go` | Default plan tier used for estimates: `go` / `pro` / `max` |
+| `apiKeyEnv` | `OPENKODO_API_KEY` | Credential reference of the current account (an environment variable name) |
+| `accounts` | `null` | Account list: `id` / `name` / `apiKeyEnv` / `plan`, at most 20 entries |
+| `autoSwitch` | `false` | Try backup accounts before output |
+| `baseURL` | `https://api.openkodo.dev/v1` | OpenAI-compatible gateway base; usage and the public catalog live on the same origin |
+| `proxyURL` | `''` | HTTP / HTTPS / SOCKS5 proxy address |
+| `refreshMinutes` | `60` | Model catalog lifetime in minutes |
+| `streamIdleTimeoutMs` | `300000` | Largest idle gap allowed between stream events |
+| `requestPreparationTimeoutMs` | `60000` | Bound on discovery and on each attempt's credential/image preparation |
+| `requestTimeoutMs` | `1800000` | Whole dispatch deadline, including discovery and account fallback |
+| `retryPolicy` | `normal`, at most 5 retries, 500 ms initial delay, 30000 ms cap, 0.1 jitter | Host retry policy; retryable codes `EMPTY_RESPONSE` / `RATE_LIMIT` / `SERVER` / `TIMEOUT` / `TRANSPORT` |
+| `maxImages` | unlimited | Cap on retained image occurrences per request |
+| `maxRequestImageBytes` | `20971520` | Base64 image payload cap per request, in bytes |
+| `requestImagePixelBudget` | `4194304` | Total-pixel budget for one request image (2048 × 2048) |
+| `requestImageMaxBytes` | `1048576` | Encoded-byte target for one request image |
+| `modelVisibility` | `{}` | Per-model visibility switches |
+| `modelLimits` | `{}` | Per-model context window / max output / thinking budget overrides |
+| `modelProtocols` | `{}` | Per-model protocol overrides: `openai-completions` / `openai-responses` / `anthropic-messages` (a configuration field; the settings section has no editor for it) |
+
+A headless profile patch example is in [examples/headless.patch.yml](examples/headless.patch.yml).
+
+## FAQ
+
+**Q: DSH OpenKodo does not appear in the model picker.**
+The route is registered only while the plugin is enabled and at least one account has a usable credential. Check the account status in **Settings → OpenKodo → Overview** and make sure the plugin is enabled; if the entry never appears, restart the client or `dsh web`.
+
+**Q: Why are some models missing from the list?**
+The catalog comes from the authenticated `/v1/models`, which lists only the models your plan includes. Public catalog entries marked as coming soon, non-chat or inactive are never served. Requesting a model outside your plan returns `403 model_not_in_plan`.
+
+**Q: Why is no request estimate shown?**
+An estimate needs a price published in the public catalog; models without one show nothing. The composer's remaining-request figure additionally requires a successful usage read; when a read fails, the UI states the reason (no key configured, an invalid or revoked key, credits exhausted, or the 5-hour / concurrency limit) and the next step.
+
+**Q: Why do the 5-hour and 7-day windows sometimes show no reset countdown?**
+Both windows are rolling: a reset time exists only while something has been spent in the window, and it is when the oldest spend ages out.
+
+**Q: Why does Monthly say "No monthly pool"?**
+A wallet-only account without a plan grant has no monthly pool; the plugin says so explicitly (its balance is still shown on its own line) instead of showing 0%.
+
+**Q: What should I do about 429 rate limits?**
+The plugin honours the upstream `Retry-After` (clamped to 1–300 seconds), and the host retry policy caps backoff at 30 seconds by default. If limits still trigger often, lower the number of concurrent subagents or configure several accounts and turn on **Automatic fallback**.
+
+**Q: A long conversation occasionally fails with 400.**
+Usually the context plus the output budget exceeds the model's context window. Run `/compact` in the conversation, or lower that model's Max output on the **Models** tab.
+
+**Q: Does the plugin upload my keys or conversations anywhere?**
+No. Requests go only to the `baseURL` you configured (models, public catalog, usage and inference) and to the proxy you configured. Keys live only in the host credential service: adding or replacing a key sends it over the local browser→Host RPC once, the UI never echoes it after saving, and it is never written to the settings document, logs or diagnostics.
+
+**Q: Which protocols are supported?**
+Each model uses exactly one protocol: OpenAI Chat Completions by default, Anthropic Messages for models whose vendor is Anthropic, and a per-model override through the `modelProtocols` configuration field (for example `openai-responses`). v0.1 has no Google protocol.
+
+**Q: Can the usage endpoint change my subscription or billing?**
+No. `GET /api/plugin/usage` is read-only, and the plugin never creates, modifies or revokes keys.
+
+## Development and verification
+
+Node.js `^22.19.0 || >=24.0.0` is required; development dependencies are pinned to DSH `0.2.1-rc.5` and Cordis `4.0.5`.
+
+```sh
+npm ci
+npm run typecheck      # host and browser TypeScript projects
+npm test               # Vitest
+npm run compile        # rebuild lib/ (must be committed)
+npm run check:dist     # compare the committed lib/ with a fresh rebuild
+npm run pack:release   # pack and verify the root dsh-openkodo-<version>.tgz
+npm run check:pack
+npm run verify         # typecheck + check:hygiene + test:ci + verify:installed
+```
+
+Release flow: change the sources → `npm run compile` → commit `lib/` → `npm run pack:release` → commit the tarball → tag `vX.Y.Z` → publish the GitHub Release (`release.yml` re-verifies and uploads the tarball to that release). The repository layout, test strategy and further notes are in [docs/development.md](docs/development.md).
+
+## License
+
+[MIT](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the security policy in [SECURITY.md](SECURITY.md) and the change log in [CHANGELOG.md](CHANGELOG.md).

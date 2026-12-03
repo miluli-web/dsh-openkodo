@@ -1,0 +1,72 @@
+/* About tab: the build facts card beside the diagnostics card. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.card {
+  min-width: 0;
+  padding: 16px 17px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.titleLead { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.aboutMark {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--kodo-accent) 26%, var(--kodo-border));
+  border-radius: var(--kodo-radius-small);
+  background: color-mix(in srgb, var(--kodo-accent) 10%, var(--kodo-surface-2));
+  color: var(--kodo-accent);
+}
+.cardTitle { margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--kodo-text); }
+
+.rows { display: flex; flex-direction: column; margin: 0; }
+.row { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 5px 0; }
+.rowLabel { flex: none; color: var(--kodo-muted); font-size: 12.5px; line-height: 1.5; }
+.rowValue {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--kodo-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.rowValueMono { font-family: var(--kodo-number-font); font-size: 12px; }
+
+.divider { height: 1px; background: var(--kodo-border-subtle); margin: 12px 0; }
+
+.links { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--kodo-radius-small);
+  color: var(--kodo-accent);
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: none;
+}
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+
+.diagFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.diagHint { margin: 0; flex: 1 1 180px; min-width: 0; color: var(--kodo-muted-soft); font-size: 11.5px; line-height: 1.5; }
+
+@media (max-width: 1080px) {
+  .grid { grid-template-columns: 1fr; }
+}

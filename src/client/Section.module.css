@@ -1,0 +1,1272 @@
+/* Plugin-scoped settings; all colors and geometry come from the Host tokens. */
+
+/* The band above the first card and below the last one keeps the slot-0 and
+   end-of-list drop marks inside the list bounds while rows stay spaced cards. */
+.accounts { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 2px; padding: 4px 0; }
+/* One card per account: row-1 holds identity and priority; the bottom edge bar
+   (folded) and top-stripped management + Bento tiles (open) isolate quota data. */
+.accountRow {
+  position: relative;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+.accountRow[data-open='true'] {
+  border-color: var(--kodo-border-elevated);
+  box-shadow: var(--kodo-card-shadow);
+}
+/* The default account is marked by the neutral "Default" tag and a slightly
+   raised surface; its outline stays the same neutral border as every row. */
+.accountRow[data-active='true'] {
+  background: var(--kodo-surface-elevated);
+  border-color: var(--kodo-border);
+  box-shadow: none;
+}
+.accountRow[data-dragging='true'] { opacity: .55; }
+/* One fixed grid per row: handle, rank, name, status, plan, rolling usage and
+   the details toggle. Only the name column flexes (capped), so the metadata
+   columns keep one left edge across rows however long an account name is. */
+.accountMain {
+  display: grid;
+  grid-template-columns: 18px 30px minmax(90px, 170px) 78px 76px minmax(90px, 1fr) 22px;
+  align-items: center;
+  column-gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.accountHandle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--kodo-radius-small);
+  background: none;
+  color: var(--kodo-muted);
+  cursor: grab;
+  opacity: .45;
+  transition: opacity 120ms ease;
+  -webkit-user-drag: element;
+}
+.accountRow:hover .accountHandle, .accountHandle:focus-visible { opacity: 1; }
+.accountHandle:disabled { cursor: default; opacity: .4; }
+.accountHandle:focus-visible, .accountToggle:focus-visible, .accountRetry:focus-visible {
+  outline: var(--kodo-focus-width) solid var(--kodo-border-strong);
+  outline-offset: 2px;
+  border-radius: var(--kodo-radius-small);
+}
+.accountRank {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  font-family: var(--kodo-number-font);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--kodo-muted);
+  white-space: nowrap;
+}
+.accountNameCell { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.accountName { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; font-weight: 600; color: var(--kodo-text); }
+.accountDefaultTag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-small);
+  color: var(--kodo-muted);
+  font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.accountState { min-width: 0; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--kodo-muted); white-space: nowrap; }
+.accountStateText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.accountDot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--kodo-success); }
+.accountDot[data-off='true'] { background: var(--kodo-warning); }
+.accountCompactStat { font-family: var(--kodo-number-font); font-size: 11.5px; font-variant-numeric: tabular-nums; line-height: 1.3; white-space: nowrap; color: var(--kodo-muted); }
+.accountCompactStat strong { font-weight: 600; color: var(--kodo-text); }
+.accountIdle { font-size: 11px; line-height: 1.4; color: var(--kodo-muted); white-space: nowrap; }
+.accountUsageCell { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+.accountBar {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 3px;
+  border-radius: 0 0 var(--kodo-radius-card) var(--kodo-radius-card);
+  background: var(--kodo-track);
+  overflow: hidden;
+}
+.accountBarFill {
+  display: block;
+  height: 100%;
+  border-radius: 0 99px 99px 0;
+  background: color-mix(in srgb, var(--kodo-text) 48%, transparent);
+}
+.accountBar[data-level='high'] .accountBarFill { background: var(--kodo-warning); }
+.accountBar[data-level='limited'] .accountBarFill { background: var(--kodo-danger); }
+.accountToggle { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); cursor: pointer; }
+.accountToggle:hover { background: var(--kodo-surface-2); color: var(--kodo-text); }
+.accountProblems { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 10px 76px; }
+.accountRetry { flex: none; border: none; background: none; padding: 0; font: inherit; font-size: 11.5px; line-height: 1.5; color: var(--kodo-accent); cursor: pointer; }
+.accountRetry:disabled { color: var(--kodo-muted); cursor: default; }
+.accountHandle:active { cursor: grabbing; }
+.accountDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--kodo-border-subtle);
+  border-radius: 0 0 var(--kodo-radius-card) var(--kodo-radius-card);
+  background: var(--kodo-surface-drawer);
+}
+/* The insertion mark: the edge bar the dragged row would land on, centred in the
+   grid gap and drawn inside the row it belongs to. */
+.accountRow::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; border-radius: 2px;
+  background: var(--kodo-accent); opacity: 0; pointer-events: none; }
+.accountRow[data-drop='before']::after { top: -6px; opacity: 1; }
+.accountRow[data-drop='after']::after { bottom: -6px; opacity: 1; }
+.accountManageStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border: 1px solid var(--kodo-border-subtle);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-sunken);
+}
+.accountManageMeta { font-size: 11.5px; line-height: 1.4; color: var(--kodo-muted-soft); }
+.accountActions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.accountActions .accountRemoveBtn {
+  color: var(--kodo-danger);
+  border-color: color-mix(in srgb, var(--kodo-danger) 35%, var(--kodo-border));
+}
+.accountActions .accountRemoveBtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--kodo-danger) 12%, transparent);
+  border-color: var(--kodo-danger);
+}
+.accountUsage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.accountBentoTile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--kodo-border-elevated);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-3);
+  box-shadow: var(--kodo-tile-shadow);
+}
+.accountBentoTop { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; min-width: 0; }
+.accountBentoLabel { font-size: 11px; line-height: 1.4; color: var(--kodo-muted); white-space: nowrap; }
+.accountBentoPct { font-family: var(--kodo-number-font); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--kodo-text); }
+.accountUsage progress { display: block; width: 100%; height: 5px; appearance: none; border: 0; border-radius: 99px; overflow: hidden; background: var(--kodo-track); --kodo-progress: var(--kodo-accent); accent-color: var(--kodo-progress); margin: 0; }
+.accountUsage progress::-webkit-progress-bar { background: transparent; }
+.accountUsage progress::-webkit-progress-value { background: var(--kodo-progress); border-radius: 99px; }
+.accountUsage progress::-moz-progress-bar { background: var(--kodo-progress); border-radius: 99px; }
+.accountUsage progress[data-level='high'] { --kodo-progress: var(--kodo-warning); }
+.accountUsage progress[data-level='limited'] { --kodo-progress: var(--kodo-danger); }
+.accountBentoReset { font-size: 10.5px; line-height: 1.4; color: var(--kodo-muted); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accountBentoAmount { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.4; color: var(--kodo-text); font-variant-numeric: tabular-nums; }
+.accountBentoNote { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.4; color: var(--kodo-muted); font-variant-numeric: tabular-nums; }
+.accountDiagnostic { margin: 2px 0 0; font-size: 11px; line-height: 1.5; color: var(--kodo-muted); overflow-wrap: anywhere; }
+/* Add-account and the fallback switch share the closing bar below the cards. */
+.accountsFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--kodo-border); }
+.addAccount { align-self: center; min-height: 30px; }
+.accountsFoot .field { flex: 0 1 auto; align-items: flex-end; padding: 0; }
+.accountsFoot .head { gap: 8px; }
+/* The row's editor sits inside the card it edits. */
+.accountEditor { display: flex; flex-direction: column; gap: 8px; margin: 0 12px 12px; padding: 10px 12px;
+  border: 1px solid var(--kodo-border-elevated); border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-elevated); }
+.accountEditorHead { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.accountEditorTitle { flex: none; font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--kodo-text); }
+.accountEditorFor { min-width: 0; font-size: 11.5px; line-height: 1.5; color: var(--kodo-muted); overflow-wrap: anywhere; }
+.accountField { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; line-height: 1.5; color: var(--kodo-muted); }
+.keyInputWrap { position: relative; display: flex; align-items: center; }
+.keyInputWrap > .input { width: 100%; box-sizing: border-box; padding-right: 34px; }
+.keyToggle { position: absolute; right: 4px; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); cursor: pointer; }
+.keyToggle:hover:not(:disabled) { color: var(--kodo-text); background: var(--kodo-surface-2); }
+.keyToggle:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+.keyToggle:disabled { opacity: .45; cursor: default; }
+.accountEditorActions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+
+.page {
+  /* Native resolves these variables through Host tokens.
+     Host primitives inside this section retain their own Host styles. */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 22px 24px 0;
+  border-radius: var(--kodo-radius-popover);
+  background: var(--kodo-bg);
+  color: var(--kodo-text);
+  font-family: var(--kodo-font);
+  font-size: 13px;
+  line-height: 1.6;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  /* The tab layout only queries width, so containment stays inline: a size
+     container ignores its contents, and a shell that gives this page no
+     definite height would then freeze it at the padding box while the tab
+     panels collapse to zero (#94). Block size follows the content instead. */
+  container-type: inline-size;
+}
+
+.page button, .page input, .page select { font-family: var(--kodo-font); }
+
+/* A column, so the model card can take whatever height is left once the
+   connection card and the advanced card have claimed theirs. The automatic
+   basis keeps the body content-sized when the page itself is content-sized
+   (a shell that forwards no definite height); inside a definite-height page it
+   still fills the remaining space and shrinks to scroll. */
+.pageBody {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 6px;
+  /* Room under the last card: without it a scrolled-to-end page lands the card's
+     bottom edge exactly on the action bar's rule, which reads as a clipped card. */
+  padding: 0 4px 16px 0;
+}
+
+/* Scrollbars for every scroller on this page: WCAG 1.4.11 contrast-checked thumb
+   on a transparent track, with legacy WebKit fallback isolated to browsers that
+   lack standard scrollbar-color support. */
+.pageBody,
+.modelList,
+.modelDetails {
+  --scrollbar-thumb: var(--kodo-border-strong);
+  --scrollbar-track: transparent;
+  scrollbar-width: auto;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.pageBody:hover,
+.modelList:hover,
+.modelDetails:hover {
+  --scrollbar-thumb: var(--kodo-muted);
+}
+
+@supports not (scrollbar-color: auto) {
+  .pageBody::-webkit-scrollbar,
+  .modelList::-webkit-scrollbar,
+  .modelDetails::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  .pageBody::-webkit-scrollbar-track,
+  .modelList::-webkit-scrollbar-track,
+  .modelDetails::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  .pageBody::-webkit-scrollbar-thumb,
+  .modelList::-webkit-scrollbar-thumb,
+  .modelDetails::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thumb);
+    background-clip: content-box;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+}
+
+.field + .field {
+  border-top: 0.5px solid var(--kodo-border);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--kodo-text);
+}
+
+/* A trailing group keeps every right-hand mark — badges, the refresh action,
+   and the disclosure chevron — on one centred line. */
+.trailing {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+}
+
+.reset {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kodo-muted);
+  cursor: pointer;
+}
+
+.reset:hover:not(:disabled) {
+  color: var(--kodo-text);
+}
+
+.reset:disabled {
+  color: var(--kodo-muted);
+  cursor: default;
+}
+
+.reset:focus-visible,
+.cardTrigger:focus-visible {
+  outline: var(--kodo-focus-width) solid var(--kodo-accent);
+  outline-offset: 3px;
+}
+
+.input {
+  height: 36px;
+  padding: 0 12px;
+  /* The Host's hairline border is decorative; a control boundary needs WCAG
+     1.4.11 3:1, so inputs use the plugin's contrast-checked strong border. */
+  border: 1px solid var(--kodo-border-strong);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-sunken);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--kodo-text);
+}
+
+/* The Host's own Input marks focus by border colour alone; the outline this used
+   to add drew a second white frame right beside the border. */
+.input:focus-visible {
+  outline: none;
+  border-color: var(--kodo-accent);
+  box-shadow: 0 0 0 3px var(--kodo-accent-soft);
+}
+
+/* An invalid field answers focus with an error-coloured halo instead of the brand
+   border, so neither the error nor the focus signal hides the other. */
+.inputInvalid:focus-visible {
+  border-color: var(--kodo-danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kodo-danger) 28%, transparent);
+}
+
+.input:disabled {
+  color: var(--kodo-muted);
+  cursor: default;
+}
+
+.inputInvalid {
+  composes: input;
+  border-color: var(--kodo-danger);
+}
+
+.invalid {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kodo-danger);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kodo-muted);
+}
+
+/* The advanced card reads as one setting per line: the label column takes the
+   slack, and every control starts on the same x in a fixed 300px column. */
+.rows { display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: 4px 14px; padding: 10px 0; }
+.rowWithSummary { align-items: center; padding: 11px 0 13px; }
+.rowHeading { min-width: 0; }
+.rowHeading .rowLabel { min-height: 0; }
+.rowLabel { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 36px; }
+/* A label that outgrows its column wraps to a second line instead of losing its
+   tail to an ellipsis; two lines is the cap, so one long name cannot turn a row
+   into a paragraph. */
+.rowTitle { min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; line-height: 1.5; color: var(--kodo-text); }
+.rowOverrideDot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--kodo-accent); }
+.rowControlCol { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rowControl { display: flex; align-items: center; min-width: 0; }
+.rowControl > .input { width: 100%; box-sizing: border-box; }
+.rowMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11px; line-height: 1.4; color: var(--kodo-muted); font-variant-numeric: tabular-nums; }
+.rowUnit { color: var(--kodo-accent); font-weight: 500; }
+.rowDefault { color: var(--kodo-muted-soft); overflow-wrap: anywhere; }
+.rowReset { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; line-height: 1.4; color: var(--kodo-muted); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.rowReset:hover:not(:disabled) { color: var(--kodo-accent); }
+.rowReset:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.rowReset:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; border-radius: var(--kodo-radius-small); }
+.rowInvalid { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; }
+.rowInvalid { color: var(--kodo-danger); }
+.rowInvalidDetail { font-weight: 400; opacity: .92; }
+
+.probeBox { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; padding: 10px 12px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); }
+.probeHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.probeHead > .hint { flex: 1 1 220px; min-width: 0; font-size: 11.5px; }
+.probeResults { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; border-top: 0.5px solid var(--kodo-border-subtle); }
+.probeRow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; font-size: 11.5px; line-height: 1.45; }
+.probeDot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--kodo-danger); }
+.probeRow[data-ok='true'] .probeDot { background: var(--kodo-success); }
+.probeName { font-weight: 600; color: var(--kodo-text); }
+.probeDetail { color: var(--kodo-muted); font-family: var(--kodo-number-font); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.probeRow[data-ok='false'] .probeDetail { color: var(--kodo-danger); }
+
+/* A group heading names what its rows have in common; the hairline carries the eye
+   across to the controls. */
+.groupHead { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 11.5px; line-height: 1.5; letter-spacing: .04em; color: var(--kodo-muted); }
+.groupHead:first-child { margin-top: 4px; }
+.groupHead::after { content: ''; flex: 1; height: 0.5px; background: var(--kodo-border); }
+
+/* Appearance sits in the same list; theme Bento cards and the 3x2 pill/sandbox
+   grid give immediate visual feedback without awkward empty slots. */
+.appearanceToggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0 13px; }
+.appearanceToggle + .appearanceToggle { border-top: 0.5px solid var(--kodo-border-subtle); }
+.overviewToggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.overviewToggle .cardTitle { line-height: 1.35; }
+.overviewToggle + .failedNote { margin-top: 8px; }
+.settingCopy { flex: 1; min-width: 0; }
+.settingCopy .rowLabel { min-height: 0; }
+.settingDesc,
+.appearanceHint { margin: 4px 0 0; font-size: 12px; line-height: 1.55; color: var(--kodo-muted); }
+.appearanceStyles { min-width: 0; margin: 0; padding: 8px 0 6px; border: 0; }
+.appearanceLegend { display: flex; align-items: center; gap: 7px; padding: 0; }
+.appearancePillGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.appearanceChoice { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px 12px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
+.appearanceChoice:hover:not([data-disabled='true']) { border-color: var(--kodo-border-elevated); background: var(--kodo-surface-elevated); }
+.appearanceChoice[data-selected='true'] { border-color: var(--kodo-accent); background: color-mix(in srgb, var(--kodo-accent) 10%, var(--kodo-surface-2)); box-shadow: var(--kodo-card-shadow); }
+.appearanceChoice:has(:focus-visible) { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.appearanceChoice[data-disabled='true'] { opacity: .5; cursor: default; }
+.appearanceChoiceHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--kodo-text); }
+.appearanceRadio { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--kodo-accent); cursor: inherit; }
+.appearancePreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 52px; padding: 8px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); background: var(--kodo-bg); color: var(--kodo-text); }
+.appearanceLegendHint { font-size: 10px; line-height: 1.3; color: var(--kodo-muted); white-space: nowrap; }
+.appearanceSample { max-width: 100%; box-sizing: border-box; overflow: hidden; pointer-events: none; }
+
+/* 6th cell of the 3x2 pill style grid: live sandbox combining active style, border and states. */
+.appearanceSandbox { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px dashed var(--kodo-border-elevated); border-radius: var(--kodo-radius-option); background: var(--kodo-bg); color: var(--kodo-text); }
+.sandboxHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; line-height: 1.4; }
+.sandboxTitle { font-weight: 600; color: var(--kodo-text); }
+.sandboxTag { font-size: 10.5px; color: var(--kodo-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sandboxRows { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sandboxRow { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.sandboxLabel { font-size: 10px; line-height: 1.2; color: var(--kodo-muted); }
+
+/* Causal notice + dimmed styling when Usage display is switched Off. */
+.causalNotice { margin: 2px 0 6px; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--kodo-warning) 35%, var(--kodo-border)); border-radius: var(--kodo-radius-option); background: color-mix(in srgb, var(--kodo-warning) 8%, var(--kodo-surface-sunken)); font-size: 11.5px; line-height: 1.5; color: var(--kodo-muted); }
+.composerStyleZone { transition: opacity 150ms ease; }
+.composerStyleZone[data-inactive='true'] { opacity: .54; }
+
+/* The hint mark a label carries: the Host's own question glyph, its own bubble. */
+.info { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; line-height: 1; color: var(--kodo-muted); cursor: help; }
+.info:hover, .info:focus-visible { color: var(--kodo-text); }
+.info:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; border-radius: var(--kodo-radius-small); }
+.info svg { width: 13px; height: 13px; }
+/* A mark that rides a label's own line stays right after the words. */
+.label .info, .cardTitle .info { margin-left: 6px; vertical-align: middle; }
+
+/* A segmented control for the two small enums: every option is visible at once and
+   one thumb slides between equal-width segments. The switch animates transform and
+   colour only, so choosing an option never lays the row out again. */
+.seg { position: relative; display: flex; flex: 1; min-width: 0; box-sizing: border-box; padding: 3px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
+.segThumb { position: absolute; top: 3px; bottom: 3px; left: 3px; box-sizing: border-box; width: calc((100% - 6px) / 2); border: 1px solid var(--kodo-border-elevated); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-3); box-shadow: var(--kodo-tile-shadow); transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
+.seg[data-count='3'] .segThumb { width: calc((100% - 6px) / 3); }
+.seg[data-index='1'] .segThumb { transform: translateX(100%); }
+.seg[data-index='2'] .segThumb { transform: translateX(200%); }
+.segOption { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; padding: 4px 8px; border: 0; border-radius: var(--kodo-radius-option); background: none; font: inherit; font-size: 12.5px; line-height: 1.5; color: var(--kodo-muted); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color 160ms; }
+.segOption:hover:not(:disabled) { color: var(--kodo-text); }
+.segOption[aria-checked='true'] { color: var(--kodo-text); font-weight: 600; }
+.segOption:disabled { opacity: .55; cursor: default; }
+.segOption:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+
+/* The page's own name and one-sentence purpose, above every card. */
+.pageTop {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 16px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--kodo-display-font);
+  font-size: 29px;
+  font-weight: var(--kodo-display-weight);
+  line-height: 1.25;
+  letter-spacing: var(--kodo-display-tracking);
+  color: var(--kodo-text);
+}
+
+.intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--kodo-muted);
+}
+
+/* One tab per class of settings: the page keeps its title, the tabs own the rest.
+   The strip is the page's only navigation, so it stays put while the panel under
+   it scrolls; without that a long tab takes the way out of it out of reach. */
+.pageTabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 3px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-sunken);
+  /* Mask the rounded top corners and soften scrolled content passing underneath. */
+  box-shadow: 0 -2px 0 2px var(--kodo-bg), 0 6px 12px -2px var(--kodo-bg);
+}
+
+.pageTab {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--kodo-radius-control) - 3px);
+  background: none;
+  color: var(--kodo-muted);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pageTab[aria-selected='true'] {
+  background: var(--kodo-surface-3);
+  border-color: var(--kodo-border-elevated);
+  color: var(--kodo-text);
+  font-weight: 600;
+  box-shadow: var(--kodo-tile-shadow);
+}
+
+.pageTab:hover:not([aria-selected='true']) { color: var(--kodo-text); }
+.pageTab:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+
+.tabMark {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--kodo-accent);
+}
+.tabMark[data-tone='issue'] {
+  background: var(--kodo-warning);
+}
+
+/* Panels are flex columns so the model card can still take whatever height the
+   page leaves, exactly as it did before the page was split into tabs. */
+.tabPanel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  min-height: 0;
+}
+
+/* Inside a tab the cards are separated by whitespace, not by a hairline: a rule
+   directly under the tab strip (and between two cards) read as a stray line. */
+.tabPanel .card,
+.tabPanel .cardModels {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.tabPanel .card + .card,
+.tabPanel .card + .cardModels,
+.tabPanel .cardModels + .card {
+  margin-top: 18px;
+}
+
+/* A panel's first block must not add its own lead under the tab strip: the card
+   body's top padding separates stacked blocks, and above the first block there
+   is only the tab strip. The overview supplies the same lead on its first row
+   directly, because it has no card body up there. */
+.tabPanel > .card > .cardBody,
+.tabPanel > .cardModels > .cardBody {
+  padding-top: 0;
+}
+
+.tabPanel .overviewRows > .card:first-child {
+  padding-top: 10px;
+}
+
+/* The overview's two switches and the account summary read as one list: equal
+   vertical rhythm and a hairline between rows instead of three separate cards
+   with their own margins. Declared after the tab-panel spacing on purpose: it
+   has to outrank those rules. */
+.tabPanel .overviewRows > .card,
+.tabPanel .overviewRows > .card + .card {
+  margin-top: 0;
+  padding: 0 0 14px;
+  border-top: 0;
+}
+
+/* The first row starts right under the tab strip; the hairline and the 14px
+   above each later row give every gap the same 28px of air. */
+.tabPanel .overviewRows > .card + .card {
+  padding-top: 14px;
+  border-top: 0.5px solid var(--kodo-border);
+}
+
+/* Hairlines separate concerns; only editable fields and account rows are filled. */
+.card,
+.cardModels {
+  padding: 16px 0;
+  border: 0;
+  border-top: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: transparent;
+}
+
+.card {
+  flex: none;
+}
+
+/* The console page stacks real cards; the settings dialog keeps its hairline
+   rows so its tabbed page stays one continuous surface. Both variants consume
+   the same --kodo-* tokens, so Native follows the Host either way. */
+.cardPage {
+  flex: none;
+  padding: 16px 18px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+.accountsCard {
+  background: var(--kodo-surface-panel);
+}
+
+.cardModelsPage {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  padding: 16px 18px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+.cardPage > .cardBody,
+.cardModelsPage > .cardBody {
+  padding-top: 0;
+}
+
+
+.card + .card,
+.card + .cardModels,
+.cardModels + .card {
+  margin-top: 2px;
+}
+
+/* The model card grows into the leftover height instead of being fixed at a
+   height guessed from the window. It must never shrink: a page whose cards need
+   more room than it has scrolls, while a card allowed to compress spills its
+   footer row over the card below it. It carries no ceiling of its own either:
+   the listing's diagnostics are part of its height, so a clamp below the tallest
+   the card can get — measured with those diagnostics showing — spills the list
+   and the footer over the card below it the same way. */
+.cardModels {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+/* Folded away, the model card is a header again: it stops growing, so the space
+   it was holding goes back to the page. Declared after .cardModels on purpose:
+   both are single-class rules, and source order is what settles them. */
+.cardFolded {
+  flex: none;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0;
+}
+
+/* Accounts card keeps row-1 actions aligned with the title row rather than
+   vertically centering against a multi-line trigger block. */
+.accountsHead {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.accountsHead > .trailing {
+  min-height: 28px;
+}
+
+.cardTitle {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--kodo-display-font);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--kodo-text);
+}
+
+/* The one-line inventory of a collapsed card, so the fold still says what it
+   is hiding. */
+.cardSub {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--kodo-muted);
+}
+
+/* The one refresh stamp the card carries: every row is read in the same pass, so
+   the time belongs to the header rather than to each row's detail. */
+.cardStamp {
+  flex: none;
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--kodo-muted-soft);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 0;
+}
+
+/* Card-level actions sit under the fields: a title row above them only repeated
+   the tab label and pushed the first setting down. */
+.cardActions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+
+.cardBody > .input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cardModels > .cardBody {
+  flex: 1 0 auto;
+}
+
+/* A card header that is also the disclosure for the region below it. */
+.cardTrigger,
+.cardTriggerStatic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+.cardTrigger {
+  cursor: pointer;
+}
+
+.cardTrigger:focus-visible {
+  outline: 2px solid var(--kodo-accent);
+  outline-offset: 2px;
+  border-radius: var(--kodo-radius-control);
+}
+
+.cardTriggerRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 28px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cardTriggerRow > .cardTitle {
+  flex: 0 1 auto;
+  line-height: 1.3;
+}
+
+/* The disclosure summary stays text-first: a colored state dot is the only
+   tint, the capsule background/border are gone so the account rows keep the
+   visual weight. */
+.foldBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--kodo-muted);
+  transition: color 120ms ease;
+}
+
+.foldDot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--kodo-muted);
+}
+
+.foldBadge[data-tone='success'] .foldDot {
+  background: var(--kodo-success);
+}
+
+.foldBadge[data-tone='warning'] .foldDot {
+  background: var(--kodo-warning);
+}
+
+.foldBadge[data-tone='warning'] {
+  color: var(--kodo-text);
+}
+
+.foldText {
+  line-height: 1;
+}
+
+.foldBadge > svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  color: var(--kodo-muted);
+}
+
+.cardTrigger:hover .cardTitle {
+  color: var(--kodo-accent);
+}
+
+.cardTrigger:hover .foldBadge,
+.cardTrigger[aria-expanded='true'] .foldBadge {
+  color: var(--kodo-text);
+}
+
+/* A header that carries its own trailing control keeps the trigger flush: the row
+   owns the padding, so the button inside it is not inset twice. */
+.cardHead > .cardTrigger { padding: 0; }
+
+.limitsEditor {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.modelSearchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.modelSearchRow > .input { flex: 1 1 150px; min-width: 130px; width: 0; height: 32px; padding: 0 10px; font-size: 12px; }
+.modelQuickFilters { display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 2px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
+.modelQuickFilter { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: calc(var(--kodo-radius-control) - 2px); background: none; font: inherit; font-size: 11.5px; line-height: 1; color: var(--kodo-muted); white-space: nowrap; cursor: pointer; transition: color 120ms ease, background 120ms ease; }
+.modelQuickFilter:hover { color: var(--kodo-text); }
+.modelQuickFilter[aria-pressed='true'] { background: var(--kodo-surface-3); border-color: var(--kodo-border-elevated); color: var(--kodo-text); font-weight: 500; box-shadow: var(--kodo-tile-shadow); }
+.modelQuickFilter span { font-family: var(--kodo-number-font); font-size: 11px; font-variant-numeric: tabular-nums; opacity: .78; }
+.modelQuickFilter:focus-visible,
+.modelPopoverTrigger:focus-visible,
+.modelBatchTrigger:focus-visible,
+.popoverItem:focus-visible,
+.popoverResetBtn:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+
+.popoverWrap { position: relative; display: inline-flex; flex: none; }
+.modelPopoverTrigger,
+.modelBatchTrigger { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--kodo-border-strong); border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); color: var(--kodo-text); font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; transition: border-color 120ms ease, background 120ms ease, color 120ms ease; }
+.modelPopoverTrigger { height: 32px; padding: 0 9px; color: var(--kodo-muted); }
+.modelBatchTrigger { height: 28px; padding: 0 9px; font-size: 12px; }
+.modelPopoverTrigger:hover,
+.modelBatchTrigger:hover { border-color: var(--kodo-border-elevated); background: var(--kodo-surface-2); color: var(--kodo-text); }
+.modelPopoverTrigger[data-active='true'] { border-color: color-mix(in srgb, var(--kodo-accent) 48%, var(--kodo-border)); background: var(--kodo-accent-soft); color: var(--kodo-accent); font-weight: 500; }
+.popoverChevron,
+.popoverChevronOpen { flex: none; width: 12px; height: 12px; opacity: .75; transition: transform 140ms ease; }
+.popoverChevronOpen { transform: rotate(180deg); }
+.modelPopover { position: absolute; top: calc(100% + 5px); inset-inline-end: 0; z-index: 20; min-width: 210px; padding: 6px; border: 1px solid var(--kodo-border-elevated); border-radius: var(--kodo-radius-popover); background: var(--kodo-surface); box-shadow: var(--kodo-shadow); display: flex; flex-direction: column; gap: 2px; }
+.popoverSectionTitle { padding: 3px 8px 2px; font-size: 11px; font-weight: 500; line-height: 1.4; color: var(--kodo-muted); }
+.popoverItem { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 8px; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-text); font: inherit; font-size: 12px; line-height: 1.4; text-align: left; white-space: nowrap; cursor: pointer; }
+.popoverItem:hover:not(:disabled) { background: var(--kodo-surface-2); }
+.popoverItem[aria-pressed='true'] { background: var(--kodo-accent-soft); color: var(--kodo-accent); font-weight: 500; }
+.popoverItem:disabled { opacity: .45; cursor: default; }
+.popoverItemDanger:not(:disabled) { color: var(--kodo-danger); }
+.popoverCount { font-family: var(--kodo-number-font); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--kodo-muted); }
+.popoverItem[aria-pressed='true'] .popoverCount { color: var(--kodo-accent); }
+.popoverCheck { font-size: 11.5px; color: var(--kodo-accent); }
+.popoverDivider { margin: 4px 2px; border: 0; border-top: 0.5px solid var(--kodo-border); }
+.popoverResetBtn { width: 100%; padding: 5px 8px; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); font: inherit; font-size: 11.5px; text-align: center; cursor: pointer; }
+.popoverResetBtn:hover { background: var(--kodo-surface-2); color: var(--kodo-text); }
+
+.batchUndo { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; padding: 7px 10px; border: 1px solid color-mix(in srgb, var(--kodo-accent) 36%, var(--kodo-border)); border-radius: var(--kodo-radius-option); background: color-mix(in srgb, var(--kodo-accent) 8%, var(--kodo-surface-2)); font-size: 12px; line-height: 1.45; color: var(--kodo-text); }
+.batchUndoActions { display: inline-flex; align-items: center; gap: 8px; }
+.batchUndoBtn { padding: 2px 8px; border: 1px solid var(--kodo-accent); border-radius: var(--kodo-radius-small); background: var(--kodo-surface); color: var(--kodo-accent); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
+.batchUndoBtn:hover:not(:disabled) { background: var(--kodo-accent-soft); }
+.batchUndoBtn:focus-visible, .batchDismissBtn:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.batchDismissBtn { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+.batchDismissBtn:hover { color: var(--kodo-text); background: var(--kodo-surface-2); }
+
+
+/* Quiet single-line status summary below the split pane. */
+.limitsFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 0;
+  padding: 8px 0 0;
+  border-top: 0.5px solid var(--kodo-border-subtle);
+}
+
+.limitsSummary {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--kodo-muted);
+  white-space: nowrap;
+}
+
+.limitsFootNote {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--kodo-muted-soft);
+}
+
+/* The id and its release date share one line, so the card spends its height on
+   capacities and modalities rather than on a separate provenance row. */
+.modelMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.modelMeta .limitsModelId {
+  flex: 1;
+  min-width: 0;
+}
+
+.releaseDate {
+  flex: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--kodo-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.limitsModelId {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--kodo-number-font);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--kodo-muted);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--kodo-border);
+  /* Save and Discard only exist on the Advanced tab. Reserving their 36px
+     control height on every tab keeps this footer row — and therefore the
+     panel's scroll area and total height — identical whichever tab is open,
+     instead of the dialog growing and shrinking by the buttons' height. */
+  min-height: 36px;
+}
+
+.starLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin-left: auto;
+  padding: 6px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kodo-muted);
+  text-decoration: none;
+  border-radius: var(--kodo-radius-small);
+}
+
+.starLink svg { flex: none; }
+.starLink:hover { color: var(--kodo-accent); }
+.starLink:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.starLink:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 3px; }
+
+.failedNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kodo-danger);
+}
+
+/* The 16px leading box every DSH row reserves for its glyph. */
+.slot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kodo-muted);
+}
+
+.slot svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* The disclosure chevron: an icon in its own 16px box, so its centre lines up
+   with the mark beside it instead of sitting on a text baseline. Collapsed
+   points right, open points down — the icon carries the state. */
+.chevron,
+.chevronOpen {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--kodo-muted);
+  transition: transform 150ms ease;
+}
+
+.chevron {
+  transform: rotate(-90deg);
+}
+
+.filter { padding: 6px 9px; border: 0; border-radius: var(--kodo-radius-option); background: none; font: inherit; font-size: 12px; color: var(--kodo-muted); cursor: pointer; }
+.filter[aria-pressed="true"] { color: var(--kodo-accent); background: var(--kodo-accent-soft); }
+.filter span { margin-left: 4px; color: var(--kodo-muted); }
+
+/* The compact list carries the name, its badges and the published price; the
+   parameter card takes the larger share: 45 : 55. The pair then stretches to
+   whatever the model card has left, between a floor that keeps the list usable
+   and the ceiling the old fixed clamp held. */
+.modelLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  /* Explicit bounded row track: an implicit `auto` track grows to its children's
+     intrinsic height inside auto-height shells (ModelsPage, #94), leaving each
+     pane's clientHeight === scrollHeight while overflow: hidden clips both panes
+     with no scrollbars. */
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 280px;
+  /* Both panes share one frame height, so the list and the parameter card stop
+     together; scale down smoothly on shorter viewports so the split pane fits
+     without trapping the outer scrollport. */
+  max-height: clamp(290px, calc(100dvh - 380px), 480px);
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface-sunken);
+  overflow: hidden;
+}
+
+.cardModelsPage .modelLayout {
+  max-height: clamp(280px, calc(100dvh - 420px), 660px);
+}
+
+.modelList { overflow-y: auto; min-height: 0; overscroll-behavior-x: contain; overscroll-behavior-y: auto; scrollbar-gutter: stable; scroll-padding-block: 6px; padding: 4px 6px; border-right: 1px solid var(--kodo-border); background: var(--kodo-surface-sunken); }
+.modelPanel { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.modelRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding-right: 6px; }
+.modelRow + .modelRow { border-top: 0.5px solid var(--kodo-border-subtle); }
+.modelRowSelected { background: color-mix(in srgb, var(--kodo-accent) 14%, var(--kodo-surface-2)); border-radius: var(--kodo-radius-option); border-top-color: transparent; box-shadow: inset 2px 0 0 var(--kodo-accent); }
+.modelRow > [role="switch"] { width: 36px; min-width: 36px; flex: 0 0 36px; }
+.modelChoice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; text-align: left; padding: 8px 4px 8px 8px; border: 0; border-radius: var(--kodo-radius-option); background: none; color: var(--kodo-text); cursor: pointer; }
+/* Hover and selection cover the same whole row — name, badges, override mark and
+   switch — so a row reads as one bar instead of stopping at the switch. A
+   selected row keeps its own surface; hover stays one step lighter than it, so
+   the two states remain tellable apart. */
+.modelRow:hover:not(.modelRowSelected) {
+  background: color-mix(in srgb, var(--kodo-surface-2) 65%, transparent);
+  border-top-color: transparent;
+  border-radius: var(--kodo-radius-option);
+}
+.modelName { display: block; width: 100%; font-size: 12.5px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modelRowMeta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; max-width: 100%; min-width: 0; }
+.modelMultiplier {
+  flex: none;
+  font-family: var(--kodo-number-font);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--kodo-muted);
+}
+.modelMultiplier[data-tone='peak'] { color: var(--kodo-warning); font-weight: 500; }
+.modelGuardrail { flex: none; font-family: var(--kodo-number-font); font-size: 10.5px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--kodo-muted); }
+.planRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); }
+.planMeta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--kodo-text); }
+.planSeg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--kodo-radius-small); background: var(--kodo-surface-2); border: 1px solid var(--kodo-border-subtle); }
+.planOption { padding: 3px 9px; border: 0; border-radius: var(--kodo-radius-small); background: transparent; color: var(--kodo-muted); font: inherit; font-size: 11px; line-height: 1.5; cursor: pointer; }
+.planOption[aria-pressed="true"] { background: var(--kodo-accent-soft); color: var(--kodo-accent); font-weight: 500; }
+.planOption:disabled { opacity: .5; cursor: default; }
+.accountPlanBadge { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 1.5; color: var(--kodo-muted); white-space: nowrap; }
+.quotaCard { display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border: 1px solid var(--kodo-border-subtle); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); }
+.quotaLead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.quotaSecondary { font-size: 11px; line-height: 1.4; color: var(--kodo-muted); font-variant-numeric: tabular-nums; }
+.quotaPlanBar { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px; }
+.quotaChip { padding: 1px 6px; border: 1px solid var(--kodo-border-subtle); border-radius: var(--kodo-radius-small); background: var(--kodo-surface); color: var(--kodo-muted); font: inherit; font-size: 10.5px; line-height: 1.5; cursor: pointer; }
+.quotaChip[aria-pressed='true'] { border-color: color-mix(in srgb, var(--kodo-accent) 45%, var(--kodo-border)); background: var(--kodo-accent-soft); color: var(--kodo-accent); font-weight: 500; }
+.quotaChip:focus-visible, .quotaProfileBtn:focus-visible, .budgetQuickChip:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+.quotaProfileRow { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--kodo-border-subtle); border-radius: var(--kodo-radius-small); background: var(--kodo-surface-2); align-self: flex-start; }
+.quotaProfileBtn { padding: 2px 8px; border: 0; border-radius: var(--kodo-radius-small); background: transparent; color: var(--kodo-muted); font: inherit; font-size: 11px; line-height: 1.45; cursor: pointer; }
+.quotaProfileBtn[aria-pressed='true'] { background: var(--kodo-surface-3); color: var(--kodo-text); font-weight: 500; box-shadow: var(--kodo-tile-shadow); }
+.quotaGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.quotaCell { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: var(--kodo-radius-small); background: var(--kodo-surface-2); border: 1px solid var(--kodo-border-subtle); }
+.quotaCellLabel { font-size: 11px; line-height: 1.3; color: var(--kodo-muted); }
+.quotaCellValue { font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--kodo-text); font-variant-numeric: tabular-nums; }
+.quotaPeakNote { font-size: 11px; line-height: 1.4; color: var(--kodo-warning); }
+.overrideDot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--kodo-accent); }
+.modelDetails { overflow-y: auto; min-height: 0; overscroll-behavior-x: contain; overscroll-behavior-y: auto; scrollbar-gutter: stable; scroll-padding-block: 6px; padding: 14px; display: flex; flex-direction: column; gap: 11px; background: var(--kodo-surface-elevated); }
+.modelDetails h3 { font-family: var(--kodo-display-font); font-size: 16px; font-weight: 500; margin: 0; overflow-wrap: anywhere; }
+.modelHeading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.stats { display: flex; flex-direction: column; gap: 10px; }
+.capacityGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.capacityGrid > .stat { min-width: 0; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.statLabelRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.statLabelGroup { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.statLabel { font-size: 11px; line-height: 1.5; color: var(--kodo-muted); }
+.savedBadge { font-size: 11px; line-height: 1.4; font-weight: 500; color: var(--kodo-success); }
+.priceLine { font-size: 12px; line-height: 1.5; color: var(--kodo-text); font-variant-numeric: tabular-nums; }
+/* Tiers and the multiplier note are qualifiers of the line above, so they read
+   one step quieter than the base rates they qualify. */
+.priceTier, .priceNote { font-size: 11px; line-height: 1.5; color: var(--kodo-muted); font-variant-numeric: tabular-nums; }
+.budgetEditor { margin-top: 12px; font-size: 12px; }
+.budgetEditor summary { cursor: pointer; }
+.budgetQuickRow { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 6px 0 8px; }
+.budgetQuickLabel { font-size: 11px; color: var(--kodo-muted); margin-right: 2px; }
+.budgetQuickChip { padding: 2px 7px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); background: var(--kodo-surface-sunken); color: var(--kodo-text); font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.5; cursor: pointer; }
+.budgetQuickChip:hover:not(:disabled) { border-color: var(--kodo-accent); color: var(--kodo-accent); }
+.budgetQuickChip[aria-pressed='true'] { border-color: color-mix(in srgb, var(--kodo-accent) 45%, var(--kodo-border)); background: var(--kodo-accent-soft); color: var(--kodo-accent); }
+.budgetQuickChip:disabled { opacity: .55; cursor: default; }
+.budgetInput { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.budgetPresets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.modelDetails .input { width: 100%; box-sizing: border-box; min-width: 0; height: 30px; padding: 0 9px; font-size: 12px; }
+.modalities { display: flex; flex-wrap: wrap; gap: 4px; }
+.modality,
+.modalityUpstream,
+.modalityOff { padding: 2px 7px; border-radius: var(--kodo-radius-small); font-size: 11px; line-height: 1.5; }
+.modality { background: var(--kodo-surface-3); border: 1px solid var(--kodo-border-subtle); color: var(--kodo-text); }
+.modalityUpstream { background: color-mix(in srgb, var(--kodo-warning) 10%, var(--kodo-surface-2)); border: 1px dashed color-mix(in srgb, var(--kodo-warning) 48%, var(--kodo-border)); color: var(--kodo-muted); cursor: help; }
+.modalityUpstream:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+.modalityOff { border: 0.5px dashed var(--kodo-border); color: var(--kodo-muted); opacity: .72; }
+.modelDetails .reset { align-self: flex-start; }
+.newBadge { color: var(--kodo-accent); background: var(--kodo-accent-soft); font-size: 11px; border-radius: var(--kodo-radius-small); padding: 1px 5px; }
+.modelChoice:focus-visible, .filter:focus-visible, .cardTrigger:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
+
+@container (max-width: 620px) {
+  .accountProblems { padding-left: 12px; }
+  .cardHead { flex-wrap: wrap; }
+  .cardHead > .cardTrigger { flex: 1 1 180px; min-width: 0; }
+  .cardHead > .trailing { margin-left: auto; }
+  .appearancePillGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Narrow page columns keep the seven cells aligned by tightening the fixed
+   tracks instead of wrapping any field onto a second line. */
+@container (max-width: 560px) {
+  .accountMain { column-gap: 6px; grid-template-columns: 18px 26px minmax(64px, 1fr) 70px 68px minmax(64px, 1fr) 22px; }
+}
+
+@container (max-width: 440px) {
+  /* One column cannot stretch: each row stacks its control under its label. */
+  .row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .appearancePillGrid { grid-template-columns: minmax(0, 1fr); }
+  /* One column cannot stretch: the list and the card stack, and each keeps its
+     own ceiling. */
+  .modelLayout,
+  .cardModelsPage .modelLayout { flex: none; max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .modelList { max-height: 240px; border-right: 0; border-bottom: 0.5px solid var(--kodo-border); }
+  .modelDetails { max-height: 460px; }
+  .capacityGrid { grid-template-columns: minmax(0, 1fr); }
+  .modelSearchRow > .input { flex-basis: 100%; }
+  .modelToolbar .modelTools { width: 100%; margin-left: 0; justify-content: space-between; }
+  .cardStamp { display: none; }
+  .accountMain { column-gap: 6px; padding: 10px; grid-template-columns: 18px 26px minmax(56px, 1fr) 20px 64px minmax(56px, 1fr) 22px; }
+  .accountStateText { display: none; }
+  .accountManageStrip { padding: 8px; }
+  .accountActions { margin-left: 0; }
+  .accountUsage { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+  .page { padding: 18px 14px 0; }
+  .title { font-size: 26px; }
+  .intro { font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .chevronOpen,
+  .segThumb,
+  .segOption { transition: none; }
+}
+.modelToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 2px 0 10px; margin-bottom: 2px; border-bottom: 0.5px solid var(--kodo-border); }
+
+
+
+.modelTools { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+.modelSync { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 18px; color: var(--kodo-muted); white-space: nowrap; }
+.modelSync time { margin-left: 2px; font-variant-numeric: tabular-nums; }
+.modelSyncDot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .6; }
+.modelSync[data-state='ready'] .modelSyncDot { background: var(--kodo-success); opacity: 1; }
+.modelSync[data-state='failed'] { color: var(--kodo-warning); }
+.modelSync[data-state='loading'] .modelSyncDot { background: var(--kodo-accent); opacity: 1; }

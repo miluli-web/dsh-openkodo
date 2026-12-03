@@ -1,0 +1,34 @@
+# Changelog
+
+本文件记录 dsh-openkodo 的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-04
+
+首个版本。
+
+### Added
+
+- **OpenKodo 模型接入**：注册 `dsh-openkodo` 路由（显示名 `DSH OpenKodo`），仅在插件启用且至少一个账号有可用密钥时注册；模型目录合并带鉴权的 `GET /v1/models`（套餐内模型）与公开的 `GET /api/public/models`（价格、厂商、能力、发布日期），支持 ETag 复验与磁盘缓存。
+- **按模型选择协议**：默认 OpenAI Chat Completions；公开目录标记厂商为 Anthropic 的模型使用 Anthropic Messages；可通过配置字段 `modelProtocols` 按模型覆盖（设置页不提供编辑器）。
+- **配额透视**：只读 `GET /api/plugin/usage` 的滚动 5 小时 / 7 天 / 月度额度窗口与单模型 5 小时请求护栏；输入栏用量胶囊、侧边栏额度卡与模型选择器预估次数标记；读取失败时给出本地化的原因与下一步（未配置 Key、Key 无效或已吊销、额度耗尽、触发 5 小时或并发限制）。
+- **剩余次数估算**：轻度问答 / 标准编码 / 长上下文 Agent 三档画像、瓶颈窗口标注，以及按定价页标准口径换算的 `≈N/5h` 目录标记。
+- **多账号管理**：最多 20 个账号，密钥仅保存在宿主凭据服务；支持会话级切号、排序、套餐档位与凭据替换；首次使用时账号卡片自动展开，未配置 Key 的账号提供「配置 Key」入口，Key 需以 `ok_live_` 开头。
+- **出词前自动容灾**：额度 / 凭据 / 限流失败在输出任何内容之前按顺序尝试备用账号；被拒绝的密钥冷却 5 分钟，限流遵循上游 `Retry-After`（限制在 1–300 秒）。
+- **与其他模型插件共存**：与 `dsh-opencode-go` 同时安装时各自注册设置分区、侧边栏入口、输入栏胶囊与侧边栏额度卡；模型选择器标签插槽只有一个占用者，另一个插件的标记通过宿主模型目录的 `badge` 字段显示。
+- **侧边栏控制台（opt-in）**：概览 / 账号 / 模型 / 外观 / 高级设置 / 关于六个子页；设置页保留概览 / 模型 / 外观 / 高级设置分区。
+- **插件元数据与文档**：中英双语 locale、插件详情页（`docs/DETAIL.md`、`docs/DETAIL.en.md`）、SVG 包图标与开发说明。
+- **构建、校验与 CI**：`scripts/build.mjs`（声明、宿主与浏览器打包、第三方许可证收集、`build-info.json`）、`check:dist`、`check:pack`、`check:hygiene`、安装包冒烟测试，以及 `verify.yml` / `release.yml` 工作流。
+
+### Changed
+
+- 相对上游 `dsh-opencode-go` 0.5.4：移除 OpenCode Go 免费通道与 Google 协议、官方历史用量看板、经典主题与 DSH Go 原生控制台；身份常量、设置命名空间、凭据引用前缀、日志前缀与客户端 CSS 变量（`--go-*` → `--kodo-*`）全部改为 OpenKodo 命名；pi-ai 导入别名由 `opencode-go-pi-ai` 改为 `openkodo-pi-ai`。
+- 发布方式：不发布到 npm，改为在 GitHub Release 附上可安装的 `dsh-openkodo-<version>.tgz`，仓库根目录同时提交同一份文件。
+
+### Notes
+
+- 本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。上游版权声明保留在 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`。
+- 本插件是非官方第三方插件，与 OpenKodo、DeepSeek 均无隶属关系，官方不提供支持。
+- 需要 DSH `0.2.1-rc.5` 及以上；v0.1 不包含历史用量看板与统计导出。

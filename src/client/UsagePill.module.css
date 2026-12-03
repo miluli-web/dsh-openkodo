@@ -1,0 +1,264 @@
+/* Native Host tokens, resolved at the root. */
+.root { position: relative; display: inline-flex; min-width: 0; font-family: var(--kodo-font); color: var(--kodo-text); }
+.trigger { box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%;
+  padding: 6px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-pill); background: var(--kodo-surface);
+  color: var(--kodo-text); font: inherit; font-size: 12px; line-height: 1.5; white-space: nowrap; cursor: pointer; }
+.trigger:hover, .trigger:focus-visible { border-color: color-mix(in srgb, var(--kodo-accent) 65%, var(--kodo-border)); background: var(--kodo-surface-2); }
+.trigger.plain { padding: 4px 6px; border-color: transparent; background: transparent; color: inherit; }
+.trigger.plain:hover, .trigger.plain:focus-visible { background: color-mix(in srgb, var(--kodo-accent) 7%, transparent); }
+.trigger[data-pill-style='fill'] { position: relative; overflow: hidden; }
+.trigger[data-pill-style='fill'].plain { padding: 5px 8px; }
+.trigger[data-pill-style='bars'] { padding: 5px 10px; }
+.trigger[data-pill-style='bars'].plain { padding: 4px 7px; }
+.trigger:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.pillStatus { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--kodo-success); }
+.pillStatus[data-warning] { background: var(--kodo-warning); }
+.reading { flex: none; min-width: 0; font-family: var(--kodo-number-font); font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.unit { color: var(--kodo-muted); }
+.sep { color: var(--kodo-muted); }
+.stale, .fallback { color: var(--kodo-warning); font-size: 11px; }
+.monthAlert { flex: none; font-family: var(--kodo-number-font); font-size: 11px; font-variant-numeric: tabular-nums; font-weight: 500; }
+.monthAlert[data-level='high'] { color: var(--kodo-warning); }
+.monthAlert[data-level='limited'] { color: var(--kodo-danger); }
+.account { flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--kodo-muted); }
+.limitMark { margin-left: 2px; font-weight: 600; color: var(--kodo-danger); }
+
+/* Ring variants (concentric dual ring and minimal dual rings). */
+.ring { display: block; flex: none; transform: rotate(-90deg); }
+.ringTrack { fill: none; stroke: var(--kodo-track); }
+.ringArc { fill: none; stroke-linecap: round; transition: stroke-dashoffset .25s ease, stroke .18s ease; }
+.ringArc[data-role='rolling'] { stroke: var(--kodo-accent); }
+.ringArc[data-role='weekly'] { stroke: var(--kodo-success); }
+.ringArc[data-level='high'] { stroke: var(--kodo-warning); }
+.ringArc[data-level='limited'] { stroke: var(--kodo-danger); }
+.ringsGroup { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ringItem { display: inline-flex; align-items: center; gap: 4px; }
+.valTone[data-level='high'] { color: var(--kodo-warning); }
+.valTone[data-level='limited'] { color: var(--kodo-danger); }
+
+/* Liquid-fill pill variant. */
+.fillTrack { position: absolute; inset: 0; pointer-events: none; }
+.fillBar { display: block; height: 100%; --fill-tone: var(--kodo-accent);
+  background: color-mix(in srgb, var(--fill-tone) 18%, transparent); transition: width .25s ease, background-color .18s ease; }
+.fillBottom { position: absolute; left: 0; bottom: 0; height: 2px; --fill-tone: var(--kodo-success);
+  background: var(--fill-tone); pointer-events: none; transition: width .25s ease, background-color .18s ease; }
+.fillBar[data-level='high'], .fillBottom[data-level='high'] { --fill-tone: var(--kodo-warning); }
+.fillBar[data-level='limited'], .fillBottom[data-level='limited'] { --fill-tone: var(--kodo-danger); }
+.fillContent { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
+
+/* Dual mini-bars variant. */
+.barsGroup { flex: none; display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.barItem { display: inline-flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 48px; }
+.barItem[data-kind='weekly'] { min-width: 38px; }
+.barMeta { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; font-size: 11px; line-height: 1.05; }
+.barVal { font-family: var(--kodo-number-font); font-variant-numeric: tabular-nums; letter-spacing: -.025em; }
+.miniProgress { display: block; width: 100%; min-width: 0; height: 3px; appearance: none; border: 0 solid; border-radius: 99px;
+  overflow: clip; background: var(--kodo-track); }
+.miniProgress::-webkit-progress-bar { background: transparent; border-radius: 99px; }
+.miniProgress::-webkit-progress-value { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.miniProgress::-moz-progress-bar { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.miniProgress.progressWeekly { --kodo-progress: var(--kodo-success); }
+.miniProgress.high { --kodo-progress: var(--kodo-warning); }
+.miniProgress.limited { --kodo-progress: var(--kodo-danger); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ringArc, .fillBar, .fillBottom { transition: none; }
+}
+@media (forced-colors: active) {
+  .ring { forced-color-adjust: none; }
+  .ringTrack { stroke: CanvasText; opacity: .25; }
+  .ringArc { stroke: Highlight; }
+}
+
+/* Preserve the readings and account identity as the composer narrows. */
+@container (max-width: 460px) {
+  .stale, .fallback { display: none; }
+  .reading[data-stale]::after, .ringsGroup[data-stale]::after, .barsGroup[data-stale]::after { content: '*'; }
+  .trigger[data-fallback]::after { content: ' ↳'; color: var(--kodo-warning); }
+}
+@container (max-width: 360px) {
+  .unit { display: none; }
+  .barItem, .barItem[data-kind='weekly'] { min-width: 34px; }
+}
+
+/* The popover keeps its own line-height so the Host's inherited 24px rhythm cannot
+   stretch single-line rows; every text block below declares its own line box. */
+.panel { position: absolute; bottom: calc(100% + 9px); right: 0; z-index: 100; box-sizing: border-box;
+  display: flex; flex-direction: column; width: 352px; max-width: calc(100vw - 48px); max-height: 72vh;
+  border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-popover); color: var(--kodo-text); font-size: 12px;
+  /* Subpixel antialiasing, as on .page: the Host body is grayscale-only, which softens small text on 1x displays. */
+  -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto;
+  line-height: 1.45; box-shadow: var(--kodo-shadow); isolation: isolate; }
+/* The panel takes focus only when no action inside can: keep the ring for that fallback. */
+.panel:focus { outline: none; }
+.panel:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.material { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--kodo-surface); pointer-events: none; }
+.body { display: flex; flex: 1; flex-direction: column; gap: 0; min-height: 0; box-sizing: border-box;
+  padding: 10px 16px 14px; overflow-y: auto; overscroll-behavior: contain; --scrollbar-thumb: var(--kodo-border-strong); --scrollbar-track: transparent; scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); }
+.body:hover { --scrollbar-thumb: var(--kodo-muted); }
+.panelHead { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0;
+  color: var(--kodo-text); }
+.panelHead strong { font-family: var(--kodo-display-font); font-size: 15px; font-weight: 600; letter-spacing: 0; line-height: 21px; color: var(--kodo-text); }
+.back { display: grid; place-items: center; width: 24px; height: 26px; margin-left: -5px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); cursor: pointer; }
+.back:hover { color: var(--kodo-text); background: var(--kodo-surface-2); }
+.icon { flex: none; width: 14px; height: 14px; }
+.tick { flex: none; width: 14px; height: 14px; color: var(--kodo-accent); }
+
+/* The reading header carries the active account as its single drill-down entry. */
+.accChip { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; max-width: 100%; min-width: 0;
+  padding: 4px 7px; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted);
+  font-family: var(--kodo-font); font-size: 12px; line-height: 17px; text-align: left; cursor: default; }
+button.accChip { cursor: pointer; }
+button.accChip:hover:not(:disabled) { background: var(--kodo-surface-2); }
+button.accChip:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
+button.accChip:disabled { opacity: .5; cursor: default; }
+.dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--kodo-success); }
+.tag { flex: none; padding: 1px 5px; border-radius: var(--kodo-radius-small); background: var(--kodo-accent-soft); color: var(--kodo-accent); font-size: 11px; line-height: 16px; }
+.accChipName { min-width: 0; max-width: 104px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kodo-text); font-weight: 500; }
+.accChip .icon { width: 11px; height: 11px; }
+
+/* Three quota windows: an information line (label · reset · percent) above a full-width bar. */
+.windows { flex: none; display: flex; flex-direction: column; margin-top: 4px; }
+.win { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+.meta { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 17px; }
+.winLabel { flex: none; font-size: 12px; color: var(--kodo-muted); }
+.winReset { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font-size: 11px; line-height: 15px; color: var(--kodo-muted); }
+.winPercent { flex: none; min-width: 36px; text-align: right; font-family: var(--kodo-number-font); font-size: 13px;
+  font-weight: 600; font-variant-numeric: tabular-nums; }
+.win progress { display: block; width: 100%; min-width: 0; height: 6px; appearance: none; border: 0;
+  border-radius: 99px; background: var(--kodo-track); }
+.win progress::-webkit-progress-bar { background: transparent; border-radius: 99px; }
+.win progress::-webkit-progress-value { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.win progress::-moz-progress-bar { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.win progress.high { --kodo-progress: var(--kodo-warning); }
+.win progress.limited { --kodo-progress: var(--kodo-danger); }
+.progressRolling, .progressWeekly, .progressMonthly { --kodo-progress: var(--kodo-accent); }
+.limitedText { font-size: 10px; line-height: 14px; color: var(--kodo-danger); }
+.winAmount { font-family: var(--kodo-number-font); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; color: var(--kodo-muted); }
+.winNote { font-family: var(--kodo-number-font); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; color: var(--kodo-muted-soft); }
+.diagnostic { margin: 4px 0 0; font-size: 11px; line-height: 1.5; color: var(--kodo-muted); overflow-wrap: anywhere; }
+.sectionTitle { flex: none; margin-top: 6px; font-size: 11px; line-height: 16px; color: var(--kodo-muted); }
+
+.modelSection { flex: none; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--kodo-border); }
+.modelEstimateRow { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; line-height: 16px; }
+.modelEstimateName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kodo-text); }
+.modelEstimateRow[data-active] .modelEstimateName { color: var(--kodo-accent); font-weight: 500; }
+.modelEstimatePeak, .modelEstimateOffPeak { flex: none; padding: 0 4px; border-radius: var(--kodo-radius-small); font-size: 10px; font-weight: 500; cursor: help; }
+.modelEstimatePeak { background: color-mix(in srgb, var(--kodo-warning) 14%, transparent); color: var(--kodo-warning); }
+.modelEstimateOffPeak { background: color-mix(in srgb, var(--kodo-success) 14%, transparent); color: var(--kodo-success); }
+.modelEstimateVal { flex: none; font-family: var(--kodo-number-font); font-variant-numeric: tabular-nums; color: var(--kodo-muted); }
+.modelBottleneck { margin-top: 3px; font-size: 10.5px; line-height: 1.4; color: var(--kodo-muted); text-align: right; }
+
+.actions { flex: none; display: flex; align-items: center; gap: 10px; margin-top: 8px;
+  font-size: 11px; line-height: 17px; color: var(--kodo-muted); }
+.actions .updated { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.actions .refresh { flex: none; padding: 2px 4px; border: 0; border-radius: var(--kodo-radius-small); background: none;
+  color: var(--kodo-accent); font-family: var(--kodo-font); font-size: 11px; line-height: 17px; cursor: pointer; }
+.actions .refresh:hover:not(:disabled) { background: var(--kodo-surface-2); }
+.actions .refresh:disabled { opacity: .5; cursor: default; }
+.actions .refresh:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+
+/* Account drill-down: the list insets its rounded rows so the corners never touch
+   the header rule or the list dividers, and an opaque tint keeps the edge crisp. */
+.list { flex: none; padding: 6px 0 4px; }
+.divider { height: 1px; background: var(--kodo-border); }
+.list .divider { margin: 4px 10px; }
+.option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 11px;
+  border: 0; border-radius: var(--kodo-radius-option); background: none; color: var(--kodo-text); font: inherit;
+  line-height: 19px; text-align: left; cursor: pointer; }
+.option:hover:not(:disabled):not([data-selected]) { background: var(--kodo-surface-2); }
+.option[data-selected] { background: var(--kodo-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kodo-accent) 22%, transparent); }
+.option[data-selected]:hover { background: var(--kodo-accent-soft); }
+.option:disabled { opacity: .5; cursor: default; }
+.option:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
+.optionName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.optionQuota { flex: none; font-family: var(--kodo-number-font); font-size: 11px; font-variant-numeric: tabular-nums; color: var(--kodo-muted); white-space: nowrap; }
+.optionQuota[data-level='high'] { color: var(--kodo-warning); }
+.optionQuota[data-level='limited'] { color: var(--kodo-danger); font-weight: 500; }
+.optionQuotaFailed { flex: none; font-size: 10.5px; color: var(--kodo-muted); opacity: .75; white-space: nowrap; }
+.option[data-selected] .optionName { font-weight: 500; }
+.hint { margin: 10px 0 4px; color: var(--kodo-muted); font-size: 12px; line-height: 18px; }
+.warning { margin: 8px 0; padding: 8px 10px; border-left: 2px solid var(--kodo-warning); border-radius: 0 var(--kodo-radius-small) var(--kodo-radius-small) 0;
+  background: color-mix(in srgb, var(--kodo-warning) 7%, transparent); color: var(--kodo-text); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.warning p { margin: 4px 0 0; }
+.retry { align-self: flex-start; padding: 4px 8px; margin-bottom: 8px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small);
+  background: transparent; color: var(--kodo-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.retry:disabled { opacity: .5; cursor: default; }
+.retry:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
+
+/* The account picker opens above the footer card. */
+.sidebarRoot { display: flex; width: 100%; min-width: 0; }
+.sidebarRoot[data-wide='false'] { width: 36px; min-width: 36px; flex: none; }
+.sidebarCard, .sidebarIcon { box-sizing: border-box; border: 1px solid var(--kodo-border); background: var(--kodo-surface); color: var(--kodo-text); font: inherit; }
+.sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 11px; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
+.sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
+.sidebarHead > strong { flex: none; font-family: var(--kodo-display-font); font-size: 15px; font-weight: var(--kodo-display-weight); white-space: nowrap; letter-spacing: var(--kodo-display-tracking); }
+.sidebarHeadRight { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+.sidebarBadge { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 5px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small);
+  background: transparent; color: var(--kodo-muted); font-size: 11px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebarBadgeText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebarPicker { display: inline-flex; min-width: 0; }
+.sidebarPicker .icon { flex: none; width: 11px; height: 11px; }
+.sidebarAccountButton { font-family: inherit; cursor: pointer; }
+.sidebarAccountButton:hover { color: var(--kodo-accent); border-color: var(--kodo-accent); }
+.sidebarAccountButton:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.sidebarRefresh { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: transparent; color: var(--kodo-muted); cursor: pointer; }
+.sidebarRefresh:hover:not(:disabled) { color: var(--kodo-text); background: var(--kodo-surface-2); }
+.sidebarRefresh:disabled { opacity: .45; cursor: default; }
+.sidebarRefresh:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+.sidebarRefresh .icon { width: 12px; height: 12px; }
+/* Proposal A: the account chip gains a main-account tag while following the
+   session main, and splits into picker + return segments once a backup is viewed. */
+.sidebarAccountGroup { display: inline-flex; align-items: stretch; min-width: 0; }
+.sidebarAccountGroup[data-split] { border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); overflow: hidden; }
+.sidebarAccountGroup[data-split] .sidebarAccountButton { border: 0; border-radius: 0; }
+.sidebarAccountGroup[data-split] .sidebarAccountButton:hover { background: var(--kodo-surface-2); color: var(--kodo-text); }
+.sidebarAccountGroup[data-split] .sidebarAccountButton:focus-visible { outline-offset: -2px; }
+.sidebarBadgeTag { flex: none; padding: 0 4px; border-radius: 3px; background: var(--kodo-accent-soft);
+  color: color-mix(in srgb, var(--kodo-text) 80%, var(--kodo-muted)); font-size: 9.5px; line-height: 15px; letter-spacing: .02em; }
+.sidebarReturn { flex: none; display: inline-grid; place-items: center; width: 22px; padding: 0;
+  border: 0; border-left: 1px solid var(--kodo-border); background: transparent; color: var(--kodo-text); cursor: pointer; }
+.sidebarReturn:hover { background: var(--kodo-surface-2); color: var(--kodo-accent); }
+.sidebarReturn:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
+.sidebarReturn .icon { width: 12px; height: 12px; }
+.sidebarPickerMenu { position: absolute; inset: auto 0 calc(100% + 5px); z-index: 10; display: grid; gap: 6px; padding: 8px;
+  border: 1px solid var(--kodo-border-strong); border-radius: var(--kodo-radius-popover); background: var(--kodo-surface); box-shadow: var(--kodo-shadow); }
+.sidebarPickerMenu input { min-width: 0; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-control); background: var(--kodo-surface-2); color: var(--kodo-text); font: inherit; font-size: 12px; }
+.sidebarPickerOptions { display: grid; gap: 2px; max-height: min(216px, 35vh); overflow-y: auto; overscroll-behavior: contain; }
+.sidebarPickerOptions button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 13px; align-items: center; gap: 6px;
+  width: 100%; min-height: 32px; padding: 4px 6px; border: 0; border-radius: var(--kodo-radius-option);
+  background: transparent; color: var(--kodo-text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.sidebarPickerOptions button:hover { background: var(--kodo-surface-2); }
+.sidebarPickerOptions [aria-pressed='true'] { background: var(--kodo-accent-soft); }
+.sidebarPickerOptions .tick { width: 13px; height: 13px; }
+.sidebarPickerRank, .sidebarNoAccounts { color: var(--kodo-muted); font-size: 11px; }
+.sidebarNoAccounts { padding: 6px; }
+.sidebarPickerMain { color: var(--kodo-accent); font-size: 11px; }
+.sidebarPickerMenu button:focus-visible {
+  outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px;
+}
+/* The search field keeps a quiet light-grey focus cue instead of the near-white
+   accent ring, which used to be the brightest stroke inside the popover. */
+.sidebarPickerMenu input:focus-visible {
+  outline: none;
+  border-color: var(--kodo-border-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kodo-muted) 18%, transparent);
+}
+.sidebarWindow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px; align-items: center; gap: 7px; font-size: 11px; line-height: 1.5; }
+.sidebarWindow > span { color: var(--kodo-muted); white-space: nowrap; }
+.sidebarWindow > strong { text-align: right; font-family: var(--kodo-number-font); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+/* The guardrail row sizes its own columns: the label ellipsises with a title and
+   the request count is never clipped. */
+.sidebarWindow[data-guardrail] { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; }
+.sidebarWindowLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebarWindow progress { display: block; flex: 1; min-width: 0; width: 100%; height: 5px; appearance: none; border: 0; border-radius: 99px; background: var(--kodo-track); }
+.sidebarWindow progress::-webkit-progress-bar { background: transparent; border-radius: 99px; }
+.sidebarWindow progress::-webkit-progress-value { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.sidebarWindow progress::-moz-progress-bar { background: var(--kodo-progress, var(--kodo-accent)); border-radius: 99px; }
+.sidebarWindow progress.high { --kodo-progress: var(--kodo-warning); }
+.sidebarWindow progress.limited { --kodo-progress: var(--kodo-danger); }
+.sidebarStatus { color: var(--kodo-warning); font-size: 11px; }
+.sidebarIcon { display: grid; place-items: center; width: 36px; min-width: 36px; height: 36px; padding: 0; border-radius: var(--kodo-radius-control); color: var(--kodo-accent); }
+.sidebarIcon .icon { width: 17px; height: 17px; }

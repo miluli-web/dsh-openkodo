@@ -1,0 +1,207 @@
+/* Overview tab: current-account card with inline switcher and quota windows,
+   provider/workspace stack. */
+
+.overview { display: flex; flex-direction: column; gap: 12px; }
+
+.note { margin: 12px 0 0; color: var(--kodo-muted); font-size: 12px; line-height: 1.6; }
+
+/* 1.45fr keeps the quota bars readable while the two-card provider/workspace stack matches height. */
+.mainGrid {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; height: 100%; }
+.stack > .card:last-child { flex: 1; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 17px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.cardHeadActions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cardTitle { margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--kodo-text); }
+
+.sectionTitle { margin: 14px 0 0; font-size: 11.5px; line-height: 16px; font-weight: 600; color: var(--kodo-muted); }
+
+.accountSelect {
+  height: 28px;
+  max-width: 170px;
+  padding: 0 8px;
+  border: 1px solid var(--kodo-border-strong);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-sunken);
+  color: var(--kodo-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.accountSelect:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+.accountSelect:disabled { opacity: .55; cursor: default; }
+
+.accountHead { display: flex; align-items: center; gap: 10px; }
+
+.avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--kodo-accent) 28%, var(--kodo-border));
+  border-radius: var(--kodo-radius-control);
+  background: color-mix(in srgb, var(--kodo-accent) 14%, var(--kodo-surface-2));
+  color: var(--kodo-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.accountIdentity { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.accountNameRow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.accountName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--kodo-text);
+}
+.accountMeta { color: var(--kodo-muted); font-size: 11.5px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* 0-account cold-start onboarding card inside Current account. */
+.onboard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--kodo-border-subtle);
+  border-radius: var(--kodo-radius-control);
+  background: var(--kodo-surface-sunken);
+}
+.onboardTitle { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--kodo-text); }
+.onboardSub { margin: 0; font-size: 12px; line-height: 1.5; color: var(--kodo-muted); }
+.onboardSteps {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--kodo-text);
+}
+.onboardSteps li { display: flex; align-items: baseline; gap: 8px; }
+.stepNum {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--kodo-accent-soft);
+  color: var(--kodo-accent);
+  font-family: var(--kodo-number-font);
+  font-size: 11px;
+  font-weight: 600;
+}
+.onboardActions { margin-top: 4px; }
+
+.quotas { display: flex; flex-direction: column; gap: 13px; margin-top: 10px; }
+.quota { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.quotaMeta { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; font-size: 12px; }
+.quotaName { font-weight: 550; color: var(--kodo-text); }
+.quotaReset {
+  flex: 1;
+  min-width: 0;
+  color: var(--kodo-muted-soft);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quotaPct {
+  font-family: var(--kodo-number-font);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--kodo-text);
+}
+.quotaAmount { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--kodo-muted); }
+.quotaNote { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--kodo-muted-soft); }
+
+/* The track mixes the theme text into the backdrop so the bar stays legible on
+   every Host surface, the same trick the plugin's other quota bars use. */
+.bar {
+  height: 7px;
+  border-radius: var(--kodo-radius-pill);
+  background: var(--kodo-track);
+  overflow: hidden;
+}
+.barFill { display: block; height: 100%; border-radius: inherit; background: var(--kodo-accent); }
+.bar[data-level='high'] .barFill { background: var(--kodo-warning); }
+.bar[data-level='limited'] .barFill { background: var(--kodo-danger); }
+
+.fallbackChain {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--kodo-border-subtle);
+  border-radius: var(--kodo-radius-option);
+  background: var(--kodo-surface-sunken);
+  font-size: 11.5px;
+}
+.fallbackLabel { flex: none; color: var(--kodo-muted); }
+.fallbackValue { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kodo-text); text-align: right; }
+
+.divider { height: 1px; background: var(--kodo-border-subtle); margin: 14px 0; }
+
+.switchRow { display: flex; align-items: flex-start; gap: 12px; }
+.switchText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.switchTitle { font-size: 12.5px; font-weight: 550; line-height: 1.5; color: var(--kodo-text); }
+.switchHint { color: var(--kodo-muted-soft); font-size: 11.5px; line-height: 1.5; }
+.switchRow + .switchRow { margin-top: 9px; padding-top: 9px; border-top: 0.5px solid var(--kodo-border-subtle); }
+
+.failed { margin: 8px 0 0; color: var(--kodo-danger); font-size: 12px; line-height: 1.5; }
+
+.cardActions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mainGrid > .card .cardActions,
+.stack > .card:last-child .cardActions { margin-top: auto; padding-top: 12px; }
+.stamp { flex: 1 1 auto; min-width: 0; color: var(--kodo-muted-soft); font-size: 11px; line-height: 1.5; }
+
+.statRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  font-size: 12.5px;
+}
+.statLabel { flex: none; color: var(--kodo-muted); }
+.statValue {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--kodo-text);
+}
+
+@media (max-width: 1080px) {
+  .mainGrid { grid-template-columns: 1fr; }
+}

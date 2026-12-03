@@ -1,0 +1,20 @@
+node_modules/
+# 默认忽略临时打包产物，仅追踪根目录与当前版本一致的手动安装压缩包（例如 dsh-openkodo-0.1.0.tgz）
+*.tgz
+!/dsh-openkodo-*.tgz
+coverage/
+.env
+.verification-root
+mockups/
+review/
+
+# 本地构建产物与检查缓存（不入库）
+/out/
+.tmp-dist-check/
+
+# macOS / Windows OS metadata（不提交）
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini

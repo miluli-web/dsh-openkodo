@@ -1,0 +1,18 @@
+# Headless profile patch: point the default agent model at OpenKodo and name the
+# credential reference the plugin resolves.
+#
+# A patch with an `id` and no `insert` targets the existing row with that id, and
+# `config` is replaced wholesale, so restate every field the row needs.
+#
+# The key itself is never written here. Store `OPENKODO_API_KEY` through the DSH
+# credential service, or export it in the environment that launches `dsh`.
+
+- id: openkodo
+  config:
+    apiKeyEnv: OPENKODO_API_KEY
+
+- id: agent-default-model
+  config:
+    provider: dsh-openkodo
+    # Replace with a model id from your OpenKodo plan (Settings → OpenKodo → Models).
+    model: your-openkodo-model-id
