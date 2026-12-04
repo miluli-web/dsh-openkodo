@@ -7,6 +7,15 @@
 
 ### Added
 
+- **DSH 插件索引**：`plugin-index/index.json` 与 `scripts/plugin-index.mjs`，把已发布版本整理成 DSH Discover 可用的索引（git 源 + commit，不依赖 npm），并把 `check:index` 接进 `npm run verify`。托管与使用说明见 [plugin-index/README.md](plugin-index/README.md)。
+- **安装方式**：README 增加「直接从 GitHub 安装」（`dsh plugin add github:miluli-web/dsh-openkodo`）与 DSH 官方徽章。
+
+### Changed
+
+- README 移除「私有仓库」说明，补上 `0.2.1` 的安装包文件名。
+
+### Added
+
 - **README 实景截图**：补充控制台概览、账号管理、模型与容量、外观设置、侧边栏额度面板与输入栏额度弹层六张截图（`docs/assets/screenshots/`），中英文 README 各自排在对应章节。
 
 ## [0.2.1] - 2026-12-05

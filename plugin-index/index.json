@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "title": {
+    "en": "dsh-openkodo index",
+    "zh": "dsh-openkodo 插件索引"
+  },
+  "description": {
+    "en": "Releases of the OpenKodo bundle for DeepSeek Harness.",
+    "zh": "DeepSeek Harness 的 OpenKodo 插件发布源。"
+  },
+  "metadata": {
+    "categories": {
+      "providers": {
+        "title": {
+          "en": "Model providers",
+          "zh": "模型接入"
+        }
+      },
+      "usage": {
+        "title": {
+          "en": "Usage and quota",
+          "zh": "用量与额度"
+        }
+      }
+    },
+    "labels": {
+      "openkodo": {
+        "title": {
+          "en": "OpenKodo",
+          "zh": "OpenKodo"
+        }
+      },
+      "quota": {
+        "title": {
+          "en": "Quota insight",
+          "zh": "配额透视"
+        }
+      },
+      "multi_account": {
+        "title": {
+          "en": "Multiple accounts",
+          "zh": "多账号"
+        }
+      }
+    },
+    "sortKeys": {
+      "github_stars": {
+        "title": {
+          "en": "GitHub stars",
+          "zh": "GitHub 星标"
+        },
+        "order": "desc"
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-openkodo",
+      "title": {
+        "zh": "OpenKodo",
+        "en": "OpenKodo"
+      },
+      "description": {
+        "zh": "OpenKodo 专属接入、配额透视与多账号管理",
+        "en": "OpenKodo model access, quota insight and multi-account management for DeepSeek Harness"
+      },
+      "icon": "icons/icon.svg",
+      "author": "miluli-web",
+      "homepage": "https://github.com/miluli-web/dsh-openkodo#readme",
+      "repository": {
+        "url": "https://github.com/miluli-web/dsh-openkodo"
+      },
+      "metadata": {
+        "category": "providers",
+        "labels": [
+          "openkodo",
+          "quota",
+          "multi_account"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.2.1",
+          "publishTimestamp": 1796402959,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/miluli-web/dsh-openkodo",
+            "commit": "75972e454eb5391330df24f432bb00bd6a8bdbc6"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.5"
+          }
+        },
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1796400680,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/miluli-web/dsh-openkodo",
+            "commit": "1297b47d4d262d60452b7f2f912fd320aeeaea44"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.5"
+          }
+        },
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796330179,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/miluli-web/dsh-openkodo",
+            "commit": "cdc88142ac15f68f47663e2ec9dec8fb1bc4edc5"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.5"
+          }
+        }
+      ]
+    }
+  ]
+}

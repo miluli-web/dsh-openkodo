@@ -29,24 +29,32 @@ Current version `0.2.1`; requires DSH `0.2.1-rc.5` or newer.
 
 ### 1. Install the plugin
 
-The repository is private, so access is required. Pick one of the two ways:
+The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.2.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.2.1.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.2.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.2.1.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.2.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.2.1.tgz
    ```
 
 **Option B: install from a local clone**
 
 1. Clone the repository; `lib/` is committed, so no build is needed first.
 2. In DSH open **Plugins → Add plugin**, choose that local directory, install it and enable it.
+
+**Option C: install straight from GitHub**
+
+```sh
+dsh plugin --profile web add github:miluli-web/dsh-openkodo
+```
+
+The package ships its built `lib/`, so no install script has to run. If pnpm still asks for an `allowBuilds` entry, add the package name to the profile's `pnpm-workspace.yaml` as it suggests.
 
 The plugin normally takes effect immediately (a first install activates through hot reload). Restart the client or `dsh web` if the OpenKodo entry does not appear in settings or in the sidebar, and after upgrading from an older version.
 
@@ -250,3 +258,5 @@ Release flow: change the sources → `npm run compile` → commit `lib/` → `np
 ## License
 
 [MIT](LICENSE). Third-party notices are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the security policy in [SECURITY.md](SECURITY.md) and the change log in [CHANGELOG.md](CHANGELOG.md).
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

@@ -29,24 +29,32 @@
 
 ### 1. 安装插件
 
-仓库为私有仓库，需要访问权限。两种方式任选其一：
+仓库为公开仓库。三种方式任选其一：
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.2.0.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.2.1.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.2.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.2.1.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.2.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.2.1.tgz
    ```
 
 **方式 B：从本地克隆安装**
 
 1. 克隆仓库；`lib/` 已提交，无需先构建。
 2. 在 DSH 中打开 **插件 → 添加插件**，选择该本地目录，安装并启用。
+
+**方式 C：直接从 GitHub 安装**
+
+```sh
+dsh plugin --profile web add github:miluli-web/dsh-openkodo
+```
+
+这个包自带已构建的 `lib/`，因此不需要允许安装脚本执行。如果 pnpm 仍然提示需要 `allowBuilds`，请按提示把包名写进 profile 的 `pnpm-workspace.yaml`。
 
 插件通常会立即生效（首次安装通过热重载激活）。如果设置或侧边栏中没有出现 OpenKodo 入口，或是从旧版本升级，请重启客户端或 `dsh web`。
 
@@ -250,3 +258,5 @@ npm run verify         # typecheck + check:hygiene + test:ci + verify:installed
 ## 许可证
 
 [MIT](LICENSE)。第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，安全说明见 [SECURITY.md](SECURITY.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
