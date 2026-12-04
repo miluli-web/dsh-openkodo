@@ -1248,6 +1248,13 @@ export function themeStyle(tokens: KodoThemeTokens): CSSProperties {
        over this scheme's opaque fallback. */
     '--kodo-page-bg': `linear-gradient(${tokens.bg}, ${tokens.bg}), ${solid.bg}`,
     '--kodo-popover-bg': `linear-gradient(${tokens.surface}, ${tokens.surface}), ${solid.surface}`,
+    /* The sheet the settings section is mounted on. The settings dialog paints
+       its own surface with the Host's layer-1 token, one step lighter than the
+       application base the console page fills the main column with; the section
+       has to continue that sheet instead of drawing a second, darker plane
+       inside it. The fallback keeps the page's own opaque composite for hosts
+       that publish no layer token. */
+    '--kodo-sheet-bg': `var(--dsw-alias-bg-layer-1, linear-gradient(${tokens.bg}, ${tokens.bg}), ${solid.bg})`,
     '--kodo-surface-2': tokens.surface2,
     '--kodo-surface-sunken': dark
       ? `color-mix(in srgb, ${tokens.bg} 55%, ${tokens.surface})`

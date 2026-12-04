@@ -5,18 +5,24 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-05
+
 ### Added
 
 - **DSH 插件索引**：`plugin-index/index.json` 与 `scripts/plugin-index.mjs`，把已发布版本整理成 DSH Discover 可用的索引（git 源 + commit，不依赖 npm），并把 `check:index` 接进 `npm run verify`。托管与使用说明见 [plugin-index/README.md](plugin-index/README.md)。
 - **安装方式**：README 增加「直接从 GitHub 安装」（`dsh plugin add github:miluli-web/dsh-openkodo`）与 DSH 官方徽章。
+- **README 实景截图**：补充控制台概览、账号管理、模型与容量、外观设置、侧边栏额度面板与输入栏额度弹层六张截图（`docs/assets/screenshots/`），中英文 README 各自排在对应章节。
 
 ### Changed
 
-- README 移除「私有仓库」说明，补上 `0.2.1` 的安装包文件名。
+- README 移除「私有仓库」说明，补上安装包文件名。
+- **设置弹窗内的表面与宿主一致**：设置分区改为延续宿主设置弹窗自身的层表面（经 `presentation.ts` 新增的 `--kodo-sheet-bg` 解析），不再沿用控制台的页面底色。此前它在弹窗里是一块明显更暗、四角带可见接缝的浮板；标签栏遮罩与外观页预览底色同步改用同一 token，滚动时不会露出色带。
 
-### Added
+### Fixed
 
-- **README 实景截图**：补充控制台概览、账号管理、模型与容量、外观设置、侧边栏额度面板与输入栏额度弹层六张截图（`docs/assets/screenshots/`），中英文 README 各自排在对应章节。
+- **设置弹窗窄列下的标签栏消失**：标签栏是滚动容器的 flex 子项，而标签面板占 `flex: 1 0 auto`，在弹窗约 440px 的内容盒里被压缩到只剩 1px 边框，四个标签从画面上消失，页面的唯一导航随之不可用。标签栏改为不参与缩放（`flex: none`），由面板自身滚动。
+- **设置弹窗窄列下的模型浏览器挤压**：620px 断点把列表与详情堆叠后仍各自保留 240px / 460px 的高度上限并独立滚动，形成页面、列表、详情三层滚动条互相抢高度。堆叠时改为展开到内容高度、只保留页面一个滚动区；440px 断点里重复的同类规则随之删除。
+- **账号页脚在窄列下的空档**：`space-between` 在两栏换行后把「添加账号」与「自动使用备用账号」撑到两端，中间留下大片空白；堆叠时改为紧凑排列。
 
 ## [0.2.1] - 2026-12-05
 

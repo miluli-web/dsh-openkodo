@@ -212,11 +212,14 @@
   box-sizing: border-box;
   padding: 22px 24px 0;
   border-radius: var(--kodo-radius-popover);
-  /* Opaque even when a Host colour is translucent: the settings dialog floats
-     over the conversation column, and a see-through page would show the home
-     hero through its card gaps. `isolation` keeps the page's negative-z-index
-     children inside its own layer. */
-  background: var(--kodo-page-bg, var(--kodo-bg));
+  /* This section is mounted inside the Host's settings dialog, so it has to read
+     as a pane of that dialog rather than as a page dropped on top of it.
+     `--kodo-sheet-bg` is the dialog's own surface, resolved in presentation.ts
+     the way every other Host colour is; the console page keeps painting
+     `--kodo-page-bg` because it fills the main column instead. Painting the page
+     background here drew a visibly darker slab inside the lighter dialog, whose
+     rounded corners then cut a seam against the surrounding sheet. */
+  background: var(--kodo-sheet-bg);
   isolation: isolate;
   color: var(--kodo-text);
   font-family: var(--kodo-font);
@@ -473,12 +476,12 @@
 .appearanceChoice[data-disabled='true'] { opacity: .5; cursor: default; }
 .appearanceChoiceHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 500; line-height: 1.5; color: var(--kodo-text); }
 .appearanceRadio { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--kodo-accent); cursor: inherit; }
-.appearancePreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 52px; padding: 8px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); background: var(--kodo-bg); color: var(--kodo-text); }
+.appearancePreview { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 52px; padding: 8px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); background: var(--kodo-sheet-bg); color: var(--kodo-text); }
 .appearanceLegendHint { font-size: 10px; line-height: 1.3; color: var(--kodo-muted); white-space: nowrap; }
 .appearanceSample { max-width: 100%; box-sizing: border-box; overflow: hidden; pointer-events: none; }
 
 /* 6th cell of the 3x2 pill style grid: live sandbox combining active style, border and states. */
-.appearanceSandbox { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px dashed var(--kodo-border-elevated); border-radius: var(--kodo-radius-option); background: var(--kodo-bg); color: var(--kodo-text); }
+.appearanceSandbox { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px dashed var(--kodo-border-elevated); border-radius: var(--kodo-radius-option); background: var(--kodo-sheet-bg); color: var(--kodo-text); }
 .sandboxHead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; line-height: 1.4; }
 .sandboxTitle { font-weight: 600; color: var(--kodo-text); }
 .sandboxTag { font-size: 10.5px; color: var(--kodo-accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -552,15 +555,23 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  /* The strip is a flex child of the scrolling page body, whose panel takes
+     `flex: 1 0 auto`. With the default `flex-shrink: 1` a tall panel shrinks the
+     strip first: in the settings dialog's narrow column (a ~440px content box)
+     it collapsed to its 1px border, leaving the tabs invisible and the only
+     navigation gone. The strip keeps its own height and the panel scrolls. */
+  flex: none;
   margin: 0 0 10px;
   padding: 0 2px;
   border-bottom: 1px solid var(--kodo-border-subtle);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  background: var(--kodo-bg);
+  /* Masked with the page's own surface, never a second colour: a strip painted
+     differently from the page would band across the top of every scrolled tab. */
+  background: var(--kodo-sheet-bg);
   /* Mask the rounded top corners and soften scrolled content passing underneath. */
-  box-shadow: 0 -2px 0 2px var(--kodo-bg), 0 6px 12px -2px var(--kodo-bg);
+  box-shadow: 0 -2px 0 2px var(--kodo-sheet-bg), 0 6px 12px -2px var(--kodo-sheet-bg);
 }
 
 .pageTabs::-webkit-scrollbar { display: none; }
@@ -1244,11 +1255,24 @@
   .appearancePillGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* The settings dialog is a narrow column: a two-track model browser there
      squeezes both panes below their readable width, so the list stacks above
-     the detail card as soon as the page is narrower than a wide dialog. */
+     the detail card as soon as the page is narrower than a wide dialog.
+     Stacked, the panes stop being independent scrollers: the page body is then
+     the only scrollport, so neither pane can trap the reader inside a ~240px
+     window with its own scrollbar. */
   .modelLayout,
-  .cardModelsPage .modelLayout { flex: none; max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .modelList { max-height: 240px; border-right: 0; border-bottom: 0.5px solid var(--kodo-border); }
-  .modelDetails { max-height: 460px; }
+  .cardModelsPage .modelLayout {
+    flex: none;
+    max-height: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .modelList {
+    max-height: none;
+    overflow-y: visible;
+    border-right: 0;
+    border-bottom: 0.5px solid var(--kodo-border);
+  }
+  .modelDetails { max-height: none; overflow-y: visible; }
   .capacityGrid { grid-template-columns: minmax(0, 1fr); }
 }
 
@@ -1262,16 +1286,16 @@
   /* One column cannot stretch: each row stacks its control under its label. */
   .row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .appearancePillGrid { grid-template-columns: minmax(0, 1fr); }
-  /* One column cannot stretch: the list and the card stack, and each keeps its
-     own ceiling. */
-  .modelLayout,
-  .cardModelsPage .modelLayout { flex: none; max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .modelList { max-height: 240px; border-right: 0; border-bottom: 0.5px solid var(--kodo-border); }
-  .modelDetails { max-height: 460px; }
-  .capacityGrid { grid-template-columns: minmax(0, 1fr); }
+  /* The model browser already stacked at 620px, where its panes also stopped
+     being their own scrollers; this tier only narrows the controls. */
   .modelSearchRow > .input { flex-basis: 100%; }
   .modelToolbar .modelTools { width: 100%; margin-left: 0; justify-content: space-between; }
   .cardStamp { display: none; }
+  /* The account foot is a two-ended bar: `space-between` is what separates the
+     add button from the fallback switch. Once the two wrap onto separate lines
+     that distribution strands them at opposite edges with dead space between,
+     so a stacked bar packs its rows tightly instead. */
+  .accountsFoot { justify-content: flex-start; }
   .accountMain { column-gap: 6px; padding: 10px; grid-template-columns: 18px 26px minmax(56px, 1fr) 20px 64px minmax(56px, 1fr) 22px; }
   .accountStateText { display: none; }
   .accountManageStrip { padding: 8px; }
