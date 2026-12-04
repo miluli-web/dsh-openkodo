@@ -60,8 +60,9 @@ function localized(field) {
 
 const versions = (() => {
   const list = []
+  let tags = []
   try {
-    const tags = execFileSync('git', ['-C', root, 'tag', '--list', 'v*'], { encoding: 'utf8' }).split('\n').filter(Boolean)
+    tags = execFileSync('git', ['-C', root, 'tag', '--list', 'v*'], { encoding: 'utf8' }).split('\n').filter(Boolean)
     for (const tag of tags) {
       const version = tag.replace(/^v/, '')
       if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) continue
@@ -69,7 +70,13 @@ const versions = (() => {
       const published = Number(execFileSync('git', ['-C', root, 'log', '-1', '--format=%ct', tag], { encoding: 'utf8' }).trim())
       list.push({ version, publishTimestamp: published, source: { type: 'git', url: repositoryUrl(), commit }, engines: { dsh: pkg.engines?.dsh } })
     }
-  } catch { /* fall back to the version in package.json */ }
+  } catch { /* not a git checkout: fall back to the version in package.json */ }
+  // A shallow checkout has no tags, so the index cannot be reproduced there.
+  // Say so instead of reporting a diff the reader cannot act on.
+  if (list.length === 0 && check) {
+    console.error('plugin-index/index.json cannot be checked: this checkout has no release tags (use a full clone, `fetch-depth: 0` in CI)')
+    process.exit(1)
+  }
   if (!list.some(entry => entry.version === pkg.version)) {
     list.push({ version: pkg.version, publishTimestamp: publishTimestamp(), source: { type: 'git', url: repositoryUrl(), commit: releaseCommit() }, engines: { dsh: pkg.engines?.dsh } })
   }
