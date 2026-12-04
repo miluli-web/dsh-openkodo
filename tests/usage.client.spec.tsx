@@ -656,7 +656,7 @@ describe('sidebar card failures', () => {
 })
 
 describe('collapsed sidebar glyph', () => {
-  it('sweeps each arc with what its window still allows and labels both levels', async () => {
+  it('sweeps one bar with what the tighter window still allows and labels both levels', async () => {
     const { props } = harness({
       settings: { showSidebarQuota: true },
       usage: usageOf({
@@ -665,31 +665,45 @@ describe('collapsed sidebar glyph', () => {
       }),
     })
     const view = render(<SidebarQuota {...props} wide={false} />)
-    await waitFor(() => { expect(view.container.querySelector('path[data-role="rolling"]')).not.toBeNull() })
-    const rolling = view.container.querySelector('path[data-role="rolling"]')!
-    const weekly = view.container.querySelector('path[data-role="weekly"]')!
-    expect(rolling.getAttribute('data-level')).toBe('normal')
-    expect(rolling.getAttribute('stroke-dasharray')).toBe('76 100')
-    expect(weekly.getAttribute('stroke-dasharray')).toBe('82 100')
+    await waitFor(() => { expect(view.container.querySelector('path[data-role="quota"]')).not.toBeNull() })
+    const bar = view.container.querySelector('path[data-role="quota"]')!
+    expect(bar.getAttribute('data-level')).toBe('normal')
+    // The 5-hour window allows 76%, the week 82%: the bar follows the tighter one.
+    expect(bar.getAttribute('stroke-dasharray')).toBe('76 100')
+    // The mark itself stays under the bar.
+    expect(view.container.querySelectorAll('svg path').length).toBe(4)
     expect(view.container.querySelector('[role="group"]')!.getAttribute('aria-label')).toContain('5h 76% left')
   })
 
-  it('draws a limited window in the danger tone and keeps a minimum arc', async () => {
+  it('follows the week when it is the tighter window', async () => {
+    const { props } = harness({
+      settings: { showSidebarQuota: true },
+      usage: usageOf({
+        rolling: { status: 'ok', percent: 10, used: 2.5, limit: 25 },
+        weekly: { status: 'ok', percent: 70, used: 35, limit: 50 },
+      }),
+    })
+    const view = render(<SidebarQuota {...props} wide={false} />)
+    await waitFor(() => { expect(view.container.querySelector('path[data-role="quota"]')).not.toBeNull() })
+    expect(view.container.querySelector('path[data-role="quota"]')!.getAttribute('stroke-dasharray')).toBe('30 100')
+  })
+
+  it('draws a limited window in the danger tone and keeps a minimum bar', async () => {
     const { props } = harness({
       settings: { showSidebarQuota: true },
       usage: usageOf({ rolling: { status: 'rate-limited', percent: 100, used: 25, limit: 25 } }),
     })
     const view = render(<SidebarQuota {...props} wide={false} />)
-    await waitFor(() => { expect(view.container.querySelector('path[data-role="rolling"]')).not.toBeNull() })
-    const rolling = view.container.querySelector('path[data-role="rolling"]')!
-    expect(rolling.getAttribute('data-level')).toBe('limited')
-    expect(rolling.getAttribute('stroke-dasharray')).toBe('8 100')
+    await waitFor(() => { expect(view.container.querySelector('path[data-role="quota"]')).not.toBeNull() })
+    const bar = view.container.querySelector('path[data-role="quota"]')!
+    expect(bar.getAttribute('data-level')).toBe('limited')
+    expect(bar.getAttribute('stroke-dasharray')).toBe('8 100')
   })
 
   it('keeps the static mark while no usage has been read', () => {
     const { props } = harness({ settings: { showSidebarQuota: true }, usage: () => new Promise<KodoUsage>(() => {}) })
     const view = render(<SidebarQuota {...props} wide={false} />)
-    expect(view.container.querySelector('path[data-role="rolling"]')).toBeNull()
+    expect(view.container.querySelector('path[data-role="quota"]')).toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
   })
 })

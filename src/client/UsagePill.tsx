@@ -547,20 +547,29 @@ function remainingShare(window: UsageWindow): number {
   return Math.max(0, Math.min(100, Math.floor(100 - window.percent)))
 }
 
-/** A window that allows nothing still keeps this much of its arc visible. */
-const MIN_ARC_SWEEP = 8
+/** A window that allows nothing still keeps this much of its bar visible. */
+const MIN_BAR_SWEEP = 8
+
+/** The progress bar the collapsed glyph draws under the mark, in glyph units. */
+const QUOTA_BAR = 'M8.4 32.7H27.6'
+
+/** The window a glance should follow: whichever spend window allows least. */
+function tightestWindow(usage: KodoUsage): UsageWindow {
+  return remainingShare(usage.rolling) <= remainingShare(usage.weekly) ? usage.rolling : usage.weekly
+}
 
 /**
- * The collapsed sidebar glyph: the mark's two arcs sweep with what the 5-hour
- * (outer) and 7-day (inner) windows still allow, and a window that refuses
- * requests draws in the danger tone.
+ * The collapsed sidebar glyph: the brand mark, with one progress bar under it
+ * whose sweep follows the tighter of the 5-hour and 7-day windows; a window that
+ * refuses requests draws in the danger tone.
+ *
+ * The accessible label on the surrounding row still names both windows, and the
+ * expanded card carries the exact numbers, so the bar only has to answer "is
+ * there room".
  */
 function QuotaMark({ usage, size }: { usage: KodoUsage; size: number }) {
   const glyph = KODO_ROW_GEOMETRY
-  const arcs = [
-    { d: glyph.outer, window: usage.rolling, role: 'rolling' },
-    { d: glyph.inner, window: usage.weekly, role: 'weekly' },
-  ] as const
+  const window = tightestWindow(usage)
   return <svg
     viewBox={`0 0 ${glyph.viewBox} ${glyph.viewBox}`}
     width={size}
@@ -569,20 +578,26 @@ function QuotaMark({ usage, size }: { usage: KodoUsage; size: number }) {
     aria-hidden="true"
     style={{ display: 'block' }}
   >
-    {arcs.map(arc => <path
-      key={arc.role}
-      d={arc.d}
-      pathLength={100}
-      strokeDasharray={`${Math.max(MIN_ARC_SWEEP, remainingShare(arc.window))} 100`}
-      className={css.iconArc}
-      data-role={arc.role}
-      data-level={windowTone(arc.window)}
+    {[glyph.stem, glyph.upper, glyph.lower].map(d => <path
+      key={d}
+      d={d}
       stroke="currentColor"
       strokeWidth={glyph.strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
     />)}
     <circle cx={glyph.dot.cx} cy={glyph.dot.cy} r={glyph.dot.r} fill="currentColor" />
+    <path
+      d={QUOTA_BAR}
+      pathLength={100}
+      strokeDasharray={`${Math.max(MIN_BAR_SWEEP, remainingShare(window))} 100`}
+      className={css.iconBar}
+      data-role="quota"
+      data-level={windowTone(window)}
+      stroke="currentColor"
+      strokeWidth={2.2}
+      strokeLinecap="round"
+    />
   </svg>
 }
 

@@ -263,8 +263,8 @@ button.accChip:disabled { opacity: .5; cursor: default; }
 .sidebarDiagnostic { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--kodo-muted); font-size: 10.5px; }
 .sidebarNote { color: var(--kodo-muted); font-size: 10.5px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The collapsed glyph draws each window's remaining share on its own arc. */
-.iconArc { fill: none; stroke: currentColor; }
-.iconArc[data-level='high'] { stroke: var(--kodo-warning); }
-.iconArc[data-level='limited'] { stroke: var(--kodo-danger); }
+.iconBar { fill: none; stroke: currentColor; }
+.iconBar[data-level='high'] { stroke: var(--kodo-warning); }
+.iconBar[data-level='limited'] { stroke: var(--kodo-danger); }
 .sidebarIcon { display: grid; place-items: center; width: 36px; min-width: 36px; height: 36px; padding: 0; border-radius: var(--kodo-radius-control); color: var(--kodo-accent); }
 .sidebarIcon .icon { width: 17px; height: 17px; }
