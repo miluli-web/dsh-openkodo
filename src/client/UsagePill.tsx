@@ -553,6 +553,12 @@ const MIN_BAR_SWEEP = 8
 /** The progress bar the collapsed glyph draws under the mark, in glyph units. */
 const QUOTA_BAR = 'M8.4 32.7H27.6'
 
+/** Rendered popover width, matching `.panel` in the stylesheet. */
+const PANEL_WIDTH = 352
+
+/** Gap between the trigger and the popover. */
+const PANEL_GAP = 9
+
 /** The window a glance should follow: whichever spend window allows least. */
 function tightestWindow(usage: KodoUsage): UsageWindow {
   return remainingShare(usage.rolling) <= remainingShare(usage.weekly) ? usage.rolling : usage.weekly
@@ -646,6 +652,8 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const [rovingIndex, setRovingIndex] = useState(0)
   const [accountQuotas, setAccountQuotas] = useState<Readonly<Record<string, KodoUsage | 'failed'>>>({})
   const [panelShiftX, setPanelShiftX] = useState(0)
+  /** Viewport coordinates of the popover, measured from the trigger. */
+  const [panelAnchor, setPanelAnchor] = useState<{ left: number; bottom: number } | undefined>(undefined)
   const [localCatalogModels, setLocalCatalogModels] = useState<readonly KodoModel[] | null>(null)
   const readSharedCatalog = useCallback(() => catalog?.store.getSnapshot() ?? null, [catalog])
   const subscribeSharedCatalog = useCallback(
@@ -784,6 +792,31 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
     setRovingIndex(index)
     ;(options[index] ?? panel).focus()
   }, [open, accountsView, selectedIndex])
+  // The popover is a fixed layer pinned to the trigger, the way the Host's own
+  // composer popovers behave. An absolutely positioned panel is trapped by the
+  // composer's stacking context: on a fresh session the home hero paints over
+  // it, and the docked composer clips it at narrow widths.
+  useEffect(() => {
+    if (sidebar || !open) { setPanelAnchor(undefined); return }
+    const place = (): void => {
+      const trigger = triggerRef.current
+      if (!trigger || typeof window === 'undefined') return
+      const rect = trigger.getBoundingClientRect()
+      const width = Math.min(PANEL_WIDTH, window.innerWidth - 24)
+      const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12))
+      const bottom = Math.max(12, Math.round(window.innerHeight - rect.top + PANEL_GAP))
+      setPanelAnchor(previous => previous !== undefined && previous.left === Math.round(left) && previous.bottom === bottom
+        ? previous : { left: Math.round(left), bottom })
+    }
+    place()
+    window.addEventListener('resize', place)
+    // Capture scroll so a scrolling conversation keeps the panel on its trigger.
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [sidebar, open])
   // Keep the non-modal popover inside viewport bounds on narrow windows so it
   // never clips past the left/right viewport edges.
   useEffect(() => {
@@ -928,7 +961,10 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
         : unavailableSegments}
     </Trigger>
     {!sidebar && open && <div className={css.panel} id={panelId} ref={panelRef} role="dialog"
-      style={panelShiftX !== 0 ? { transform: `translateX(${panelShiftX}px)` } : undefined}
+      style={{
+        ...panelAnchor === undefined ? {} : { left: panelAnchor.left, bottom: panelAnchor.bottom },
+        ...panelShiftX === 0 ? {} : { transform: `translateX(${panelShiftX}px)` },
+      }}
       aria-label={t('usageTitle')} aria-busy={refreshing} tabIndex={-1}>
       {/* Keep the surface separate from the scroller so its border stays fixed. */}
       <div className={css.material} aria-hidden="true" />

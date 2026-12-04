@@ -83,8 +83,11 @@
 
 /* The popover keeps its own line-height so the Host's inherited 24px rhythm cannot
    stretch single-line rows; every text block below declares its own line box. */
-.panel { position: absolute; bottom: calc(100% + 9px); right: 0; z-index: 100; box-sizing: border-box;
-  display: flex; flex-direction: column; width: 352px; max-width: calc(100vw - 48px); max-height: 72vh;
+.panel { position: fixed; z-index: 1100; box-sizing: border-box;
+  display: flex; flex-direction: column; width: 352px; max-width: calc(100vw - 24px); max-height: 72vh;
+  /* Before the trigger is measured, keep the panel off-screen instead of flashing
+     at the viewport corner. The anchor effect replaces these on the first frame. */
+  left: 12px; bottom: 96px;
   border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-popover); color: var(--kodo-text); font-size: 12px;
   /* Subpixel antialiasing, as on .page: the Host body is grayscale-only, which softens small text on 1x displays. */
   -webkit-font-smoothing: auto; -moz-osx-font-smoothing: auto;

@@ -212,7 +212,12 @@
   box-sizing: border-box;
   padding: 22px 24px 0;
   border-radius: var(--kodo-radius-popover);
+  /* Opaque even when a Host token is unavailable: the settings dialog floats
+     over the conversation column, and a transparent page would show the home
+     hero through its card gaps. `isolation` keeps the page's negative-z-index
+     children inside its own layer. */
   background: var(--kodo-bg);
+  isolation: isolate;
   color: var(--kodo-text);
   font-family: var(--kodo-font);
   font-size: 13px;
@@ -1235,6 +1240,14 @@
   .cardHead > .cardTrigger { flex: 1 1 180px; min-width: 0; }
   .cardHead > .trailing { margin-left: auto; }
   .appearancePillGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* The settings dialog is a narrow column: a two-track model browser there
+     squeezes both panes below their readable width, so the list stacks above
+     the detail card as soon as the page is narrower than a wide dialog. */
+  .modelLayout,
+  .cardModelsPage .modelLayout { flex: none; max-height: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .modelList { max-height: 240px; border-right: 0; border-bottom: 0.5px solid var(--kodo-border); }
+  .modelDetails { max-height: 460px; }
+  .capacityGrid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Narrow page columns keep the seven cells aligned by tightening the fixed
