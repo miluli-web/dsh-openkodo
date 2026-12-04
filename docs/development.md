@@ -1,6 +1,6 @@
 # Development
 
-The development and full-acceptance baseline is DSH `0.2.1-rc.5`, Cordis `4.0.5` and Schemastery `3.18.5`. The published package requires DSH `>=0.2.1-rc.5`, Cordis `^4.0.5` and `@deepseek-ai/schemastery >=3.18.5 <4` as Host-provided peer dependencies. Node.js must satisfy `^22.19.0 || >=24.0.0`. Install the locked dependencies with `npm ci` (CI uses `npm ci --strict-peer-deps`).
+The development and full-acceptance baseline is DSH `0.2.1-rc.5`, Cordis `4.0.5` and Schemastery `3.18.5`. The published package requires DSH `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.1`, Cordis `^4.0.5` and `@deepseek-ai/schemastery >=3.18.5 <4` as Host-provided peer dependencies. The `||` branch is not decoration: node-semver only lets a prerelease satisfy a range when a comparator on the same `major.minor.patch` tuple itself carries a prerelease tag, so a plain `>=0.2.1-rc.5` silently excludes every `0.2.2-rc.*` host build. Node.js must satisfy `^22.19.0 || >=24.0.0`. Install the locked dependencies with `npm ci` (CI uses `npm ci --strict-peer-deps`).
 
 ## Commands
 
@@ -91,6 +91,7 @@ The settings UI uses a single Save gesture: only the **Advanced settings** tab s
 - The `.` and `./client` exports point at the built host entry (`lib/index.js`) and browser factory (`lib/client.js`); `./locale/*.json` exposes the Plugin Manager metadata.
 - `package.json` → `files` packs `assets/icon.svg`, `lib`, `cordis.patch.yml`, `locale/*.json`, `docs/*.md`, `THIRD_PARTY_NOTICES.md`, `scripts/licenses`, `CHANGELOG.md` and `SECURITY.md`; npm always adds `package.json`, the README files and `LICENSE`.
 - `package.json` → `icon` points at `assets/icon.svg`, the only icon the package ships. `check:pack` asserts that the manifest icon is one of the required packed files.
+- `assets/icon-180.png` is the same mark rasterised at 180×180. Storefronts and the plugin list only accept a GitHub-hosted raster, so it is committed for `raw.githubusercontent.com` links and deliberately kept out of `files`. Regenerate it from the SVG rather than editing it by hand.
 - The package declares no install scripts, so installing the tarball needs no build approval.
 
 ## Test strategy

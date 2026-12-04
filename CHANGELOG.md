@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Host peer ranges cover the 0.2.2 prereleases**：所有 `@deepseek-ai/dsh-*` peer 从 `>=0.2.1-rc.5` 改为 `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.1`。node-semver 只在范围里存在**同一 major.minor.patch 元组且自带预发布标签**的比较符时才放行预发布版本，所以原写法虽然看着是开放下界，实际静默排除了全部 `0.2.2-rc.*`——装上 0.2.2-rc.5 的宿主会得到一条本该匹配却匹配不上的 peer 警告，`pnpm peers check` 里表现为 `missing peer`。新增的 `tests/plugin.spec.ts` 用例把这条规则钉住。
+
+### Added
+
+- **`screenshots.json`**：在仓库根声明 6 张截图，供 DSH 市场详情页按固定顺序展示，替代从 README 自动抽取。
+- **`assets/icon-180.png`**：由 `assets/icon.svg` 渲染的 180×180 位图。DSH 市场与插件列表只收 GitHub 托管的位图图标，`package.json` 的 `icon` 仍指向 SVG（宿主直接读取，不进 npm 包）。重新生成用 `python scripts/render-icon.py`（需要 `resvg-py`），不要手工改这张图。
+
 ## [0.2.2] - 2026-12-05
 
 ### Added

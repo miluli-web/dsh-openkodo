@@ -994,6 +994,25 @@ describe('profile forms and live configuration', () => {
     expect(pkg.name).toBe('dsh-openkodo')
     expect(pkg.devDependencies['openkodo-pi-ai']).toBe('npm:@earendil-works/pi-ai@1.5.0')
   })
+
+  // node-semver only lets a prerelease satisfy a range when some comparator on
+  // the same major.minor.patch tuple carries a prerelease tag. A plain
+  // `>=0.2.1-rc.5` therefore excludes every 0.2.2-rc.* build even though it
+  // reads as an open floor, which is the silent ERESOLVE the host plugins are
+  // told to avoid. The Host peers must cover each prerelease tuple they claim.
+  it('lets every host prerelease the peers accept reach the range', async () => {
+    const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+    const peers = Object.entries(pkg.peerDependencies).filter(([name]) => name.startsWith('@deepseek-ai/dsh'))
+    expect(peers.length).toBeGreaterThan(0)
+    for (const [name, range] of peers) {
+      for (const version of ['0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.2']) {
+        expect([name, version, satisfies(version, range)]).toEqual([name, version, true])
+      }
+      for (const version of ['0.2.0', '0.2.1-rc.4']) {
+        expect([name, version, satisfies(version, range)]).toEqual([name, version, false])
+      }
+    }
+  })
 })
 
 describe('independent provider identity and durable continuation', () => {
