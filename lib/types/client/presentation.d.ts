@@ -485,9 +485,13 @@ export declare function isWindowLimited(window: {
     percent: number;
 }): boolean;
 /**
- * The whole-number reading of one window: percentages arrive with two decimals
- * that overflow fixed columns, and 100% must mean "this window refuses
- * requests", not "rounded up to the cap".
+ * The one-decimal reading of one window.
+ *
+ * Percentages arrive with two decimals; one decimal keeps a fine-grained window
+ * readable without overflowing the fixed columns. A whole value renders without
+ * the fraction (`46.92` → `46.9`, `25` → `25`) because a JS number drops a
+ * trailing zero. 100% keeps meaning "this window refuses requests" rather than
+ * "rounded up to the cap", so a nearly spent window reads 99.9%.
  */
 export declare function displayPercent(window: {
     status?: string;

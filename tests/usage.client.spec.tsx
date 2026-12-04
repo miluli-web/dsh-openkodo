@@ -405,22 +405,27 @@ describe('sidebar quota card', () => {
 })
 
 describe('number formatting', () => {
-  it('floors a two-decimal percentage and shows 100% only when limited', async () => {
+  it('keeps one decimal, drops a zero fraction and shows 100% only when limited', async () => {
     const { props } = harness({
       usage: usageOf({
         rolling: { status: 'ok', percent: 46.92, used: 11.73, limit: 25 },
         weekly: { status: 'ok', percent: 99.99, used: 49.995, limit: 50 },
+        monthly: { status: 'ok', percent: 25, used: 25, limit: 100 },
       }),
     })
     await openPanel(props)
     const dialog = screen.getByRole('dialog')
     const rolling = within(dialog).getByText('5h').closest('div')!.parentElement!
-    expect(rolling.textContent).toContain('46%')
+    expect(rolling.textContent).toContain('46.9%')
     expect(rolling.textContent).not.toContain('46.92')
     const weekly = within(dialog).getByText('7d').closest('div')!.parentElement!
     // 99.99% is not limited yet, so it must not read as a spent window.
-    expect(weekly.textContent).toContain('99%')
+    expect(weekly.textContent).toContain('99.9%')
     expect(weekly.textContent).not.toContain('100%')
+    // A whole percentage keeps no fraction at all.
+    const monthly = within(dialog).getByText('mo').closest('div')!.parentElement!
+    expect(monthly.textContent).toContain('25%')
+    expect(monthly.textContent).not.toContain('25.0%')
   })
 
   it('reads 100% once the window actually refuses requests', async () => {

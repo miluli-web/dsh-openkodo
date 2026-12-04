@@ -92,12 +92,12 @@ describe('accounts card', () => {
     expect(detail.textContent).toContain('Resets')
   })
 
-  it('floors a two-decimal percentage in the row and the tiles', () => {
+  it('keeps one decimal in the row and the tiles', () => {
     renderAccounts([{ ...primary, usage: usageOf({ rolling: { status: 'ok', percent: 46.92, used: 11.73, limit: 25 } }) }])
-    expect(document.querySelector('[data-account-row]')!.textContent).toContain('46%')
+    expect(document.querySelector('[data-account-row]')!.textContent).toContain('46.9%')
     fireEvent.click(screen.getByRole('button', { name: en.accountsDetails.replace('{name}', 'Primary') }))
     const detail = document.querySelector('[data-account-quotas]') as HTMLElement
-    expect(detail.textContent).toContain('46%')
+    expect(detail.textContent).toContain('46.9%')
     expect(detail.textContent).not.toContain('46.92')
   })
 

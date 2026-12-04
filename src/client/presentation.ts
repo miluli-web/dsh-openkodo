@@ -1043,12 +1043,19 @@ export function isWindowLimited(window: { status?: string; percent: number }): b
 }
 
 /**
- * The whole-number reading of one window: percentages arrive with two decimals
- * that overflow fixed columns, and 100% must mean "this window refuses
- * requests", not "rounded up to the cap".
+ * The one-decimal reading of one window.
+ *
+ * Percentages arrive with two decimals; one decimal keeps a fine-grained window
+ * readable without overflowing the fixed columns. A whole value renders without
+ * the fraction (`46.92` → `46.9`, `25` → `25`) because a JS number drops a
+ * trailing zero. 100% keeps meaning "this window refuses requests" rather than
+ * "rounded up to the cap", so a nearly spent window reads 99.9%.
  */
 export function displayPercent(window: { status?: string; percent: number }): number {
-  return isWindowLimited(window) ? 100 : Math.min(99, Math.max(0, Math.floor(window.percent)))
+  if (isWindowLimited(window)) return 100
+  const clamped = Math.min(100, Math.max(0, window.percent))
+  // 99.9, not 100: an unspent window must never read as a refusing one.
+  return Math.min(99.9, Math.round(clamped * 10) / 10)
 }
 
 /** `$used / $limit` for a window whose absolute amounts the Host reported. */
