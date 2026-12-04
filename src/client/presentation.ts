@@ -1230,9 +1230,17 @@ export function themeStyle(tokens: KodoThemeTokens): CSSProperties {
   if (style) return style
   const scheme = tokenSchemes.get(tokens) ?? (tokens.bg.trim().toLowerCase().startsWith('#f') ? 'light' : 'dark')
   const dark = scheme === 'dark'
+  const solid = KODO_THEME_FALLBACKS[scheme]
   style = {
     '--kodo-bg': tokens.bg,
     '--kodo-surface': tokens.surface,
+    /* Full background values for the two surfaces that float over Host content:
+       the settings page over the conversation column and the composer popover
+       over the home hero. A Host colour that is translucent would let the layer
+       underneath show through the card gaps, so the theme colour is composited
+       over this scheme's opaque fallback. */
+    '--kodo-page-bg': `linear-gradient(${tokens.bg}, ${tokens.bg}), ${solid.bg}`,
+    '--kodo-popover-bg': `linear-gradient(${tokens.surface}, ${tokens.surface}), ${solid.surface}`,
     '--kodo-surface-2': tokens.surface2,
     '--kodo-surface-sunken': dark
       ? `color-mix(in srgb, ${tokens.bg} 55%, ${tokens.surface})`

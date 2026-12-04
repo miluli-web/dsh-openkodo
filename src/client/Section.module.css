@@ -212,11 +212,11 @@
   box-sizing: border-box;
   padding: 22px 24px 0;
   border-radius: var(--kodo-radius-popover);
-  /* Opaque even when a Host token is unavailable: the settings dialog floats
-     over the conversation column, and a transparent page would show the home
+  /* Opaque even when a Host colour is translucent: the settings dialog floats
+     over the conversation column, and a see-through page would show the home
      hero through its card gaps. `isolation` keeps the page's negative-z-index
      children inside its own layer. */
-  background: var(--kodo-bg);
+  background: var(--kodo-page-bg, var(--kodo-bg));
   isolation: isolate;
   color: var(--kodo-text);
   font-family: var(--kodo-font);
