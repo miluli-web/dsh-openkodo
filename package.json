@@ -69,7 +69,8 @@
     "test:ci": "npm run check:dist && npm test",
     "prepack": "npm run check:dist",
     "verify:installed": "node --expose-internals scripts/installed-smoke.mjs",
-    "verify": "npm run typecheck && npm run check:hygiene && npm run test:ci && npm run verify:installed && npm run check:index"
+    "verify": "npm run typecheck && npm run check:hygiene && npm run test:ci && npm run verify:installed && npm run check:index",
+    "verify:release": "npm run typecheck && npm run check:hygiene && npm run test:ci && npm run verify:installed"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.5",
