@@ -22,7 +22,12 @@ import { pageShellOf, usageOf } from './support/pages.tsx'
 import type { KodoModelCatalog, KodoUsage } from '../src/contracts.ts'
 
 afterEach(() => { cleanup() })
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  // The section remembers its open tab for the session; each test starts on the
+  // overview landing state.
+  sessionStorage.clear()
+})
 
 const t = translator('en')
 
@@ -331,6 +336,19 @@ describe('settings section', () => {
       en.settingsTabOverview, en.settingsTabModels, en.settingsTabAppearance, en.settingsTabAdvanced,
     ])
     expect(screen.getByRole('tabpanel').getAttribute('id')).toMatch(/^openkodo-.+-panel-overview$/)
+  })
+
+  it('keeps the reading view, the tab and its panel across a re-mount', () => {
+    const { view } = renderSection()
+    fireEvent.click(screen.getByRole('tab', { name: en.settingsTabModels }))
+    expect(screen.getByRole('tab', { name: en.settingsTabModels }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tabpanel').getAttribute('id')).toMatch(/-panel-models$/)
+    // The Host may recreate the section while the store ticks: the open tab is
+    // remembered for the session, so a re-mount must not snap back to Overview.
+    view.unmount()
+    renderSection()
+    expect(screen.getByRole('tab', { name: en.settingsTabModels }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByRole('tabpanel').getAttribute('id')).toMatch(/-panel-models$/)
   })
 
   it('moves between tabs with the arrow, Home and End keys', () => {

@@ -23,7 +23,7 @@ import {
   useKodoThemeTokens,
   themeStyle,
 } from './presentation.ts'
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type {
   KodoAccountsActions,
   KodoAccountsState,
@@ -1318,6 +1318,26 @@ const APPEARANCE_TAB_FIELDS = [...APPEARANCE_FIELDS, 'usageDisplay'] as const
 const SETTINGS_TABS = ['overview', 'models', 'appearance', 'advanced'] as const
 type SettingsTab = typeof SETTINGS_TABS[number]
 
+/** Session key holding the open tab, so the page reopens where it was left. */
+const SETTINGS_TAB_KEY = 'dsh-openkodo:settings-tab'
+
+/** Read the remembered tab, falling back to the overview landing state. */
+function storedTab(): SettingsTab {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(SETTINGS_TAB_KEY)
+    return (SETTINGS_TABS as readonly string[]).includes(raw ?? '') ? raw as SettingsTab : 'overview'
+  } catch {
+    return 'overview'
+  }
+}
+
+/** Remember the open tab for the rest of the session. */
+function rememberTab(tab: SettingsTab): void {
+  try {
+    globalThis.sessionStorage?.setItem(SETTINGS_TAB_KEY, tab)
+  } catch { /* private mode or no storage: the tab just does not persist */ }
+}
+
 export type { OpenKodoSectionState } from './controller.ts'
 
 /** Section copy lookup, including the optional `{name}` template params. */
@@ -2237,8 +2257,15 @@ function Loaded(props: {
   const domId = useDomId()
   const tokens = useKodoThemeTokens()
   // Tabs keep one class of settings on screen at a time: the overview is the
-  // landing state, and the other tabs carry the former cards' contents.
-  const [tab, setTab] = useState<SettingsTab>('overview')
+  // landing state, and the other tabs carry the former cards' contents. The
+  // choice is remembered in session storage because the Host can re-create the
+  // section while the store ticks, which would otherwise throw the reader back
+  // to the overview tab and make every click look ignored.
+  const [tab, setTabState] = useState<SettingsTab>(storedTab)
+  const setTab = useCallback((next: SettingsTab) => {
+    rememberTab(next)
+    setTabState(next)
+  }, [])
   const pageBodyRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     if (pageBodyRef.current && pageBodyRef.current.scrollTop > 0) {

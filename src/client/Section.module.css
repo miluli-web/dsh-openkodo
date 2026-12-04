@@ -546,7 +546,9 @@
 .pageTabs {
   position: sticky;
   top: 0;
-  z-index: 3;
+  /* Above every card the page scrolls under it, including the sticky headers
+     inside the model browser. */
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 2px;
