@@ -8,7 +8,9 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.2.0`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.2.1`，需要 DSH `0.2.1-rc.5` 及以上。
+
+![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
 ## 核心特性
 
@@ -88,6 +90,24 @@ dsh plugin --profile web remove dsh-openkodo
 
 **单一保存手势**：只有 **高级设置** 需要点击底部「保存」；其余开关、外观、账号与模型改动即时生效。
 
+### 账号
+
+账号顺序即优先级，可以增删改、拖动排序、为每个账号选择套餐档位，并逐个查看额度。
+
+![控制台账号管理：账号列表、优先级顺序与各账号额度](docs/assets/screenshots/02-console-accounts.png)
+
+### 模型与容量
+
+目录刷新与来源状态、搜索与筛选排序、批量开启/关闭、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖，以及单模型 5 小时请求护栏与满额预估请求数。
+
+![控制台模型管理与容量覆盖](docs/assets/screenshots/03-console-models.png)
+
+### 外观
+
+额度显示模式、输入栏胶囊样式与边框、侧边栏额度开关与模型选择器请求预估开关，改动即时生效。
+
+![控制台外观设置：胶囊样式预览与各开关](docs/assets/screenshots/04-console-appearance.png)
+
 ## 配额透视
 
 所有数字来自只读的 `GET /api/plugin/usage`（上游以微美元计价，界面换算为美元）。
@@ -114,6 +134,12 @@ dsh plugin --profile web remove dsh-openkodo
 价格取自公开目录：DeepSeek 模型的非高峰价即标准价，高峰时段倍率单独标注；超过阈值的超长提示按高价档计算；未公布价格的模型不显示估算。
 
 估算值仅供选型与规划参考，真实成本取决于每轮对话的上下文长度与缓存命中率。额度缺失时插件会报错而不是显示 0；读取失败时界面会给出本地化的原因与下一步——该账号没有可用的 Key（提供「添加 API Key」入口）、401/403（Key 无效或已吊销，请到 OpenKodo 控制台核对后替换）、402（额度已用尽，可等待下一周期、充值或切换账号）、429（已触发 5 小时或并发上限，可等待额度释放或切换账号）——可重试的失败会保留上一次成功的数据。
+
+额度在三个位置常驻：侧边栏底部的额度面板、输入栏右侧的胶囊与它的弹层。
+
+![侧边栏额度面板：三档窗口、请求护栏与上一轮花费](docs/assets/screenshots/06-sidebar-quota.png)
+
+![输入栏额度弹层：窗口百分比、重置时间、瓶颈窗口与剩余次数估算](docs/assets/screenshots/07-composer-quota.png)
 
 ## 多账号与自动容灾
 

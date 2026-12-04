@@ -8,7 +8,9 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.2.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.2.1`; requires DSH `0.2.1-rc.5` or newer.
+
+![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
 ## Features
 
@@ -88,6 +90,24 @@ After **Sidebar entry** (`sidebarEntry`) is turned on in **Settings → OpenKodo
 
 **Single save gesture**: only **Advanced** waits for the Save button at the bottom; every other switch, appearance, account and model change applies immediately.
 
+### Accounts
+
+Order is priority: add, edit, remove and drag accounts, pick a plan tier per account, and read each account's quota.
+
+![Console account management with the account list, priority order and per-account quota](docs/assets/screenshots/02-console-accounts.png)
+
+### Models and capacities
+
+Catalog refresh and source status, search, filters and sorting, bulk enable/disable, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count.
+
+![Console model management and capacity overrides](docs/assets/screenshots/03-console-models.png)
+
+### Appearance
+
+Usage display mode, composer pill style and border, the sidebar quota switch and the model-picker request estimate switch all apply immediately.
+
+![Console appearance settings with the pill style preview and switches](docs/assets/screenshots/04-console-appearance.png)
+
 ## Quota insight
 
 Every figure comes from the read-only `GET /api/plugin/usage` endpoint (the gateway reports micro-USD; the UI shows US dollars).
@@ -114,6 +134,12 @@ The `≈N/5h` badge in the model picker uses the pricing page's standard basis (
 Prices come from the public catalog: for DeepSeek models the off-peak rate is the standard one and the peak-window ratio is shown separately; prompts above a published threshold use the high-rate tier; models without a published price show no estimate.
 
 Estimates are for planning only, because the real cost depends on each turn's context length and cache-hit rate. Missing statistics fail instead of showing zero, and a failed read is explained in the UI with a next step — no usable key for the account (with an **Add API key** action), 401/403 (the key is invalid or was revoked: check it in the OpenKodo console, then replace it), 402 (credits are exhausted: wait for the next period, top up or switch account) or 429 (the 5-hour or concurrency limit was reached: wait for capacity to free up or switch account) — while a retryable failure keeps the last successful data.
+
+Quota stays in view in three places: the quota panel at the foot of the sidebar, the pill at the right of the composer, and the pill's popover.
+
+![Sidebar quota panel with the three windows, the request guardrail and the last request cost](docs/assets/screenshots/06-sidebar-quota.png)
+
+![Composer quota popover with window percentages, reset times, the limiting window and the remaining-request estimate](docs/assets/screenshots/07-composer-quota.png)
 
 ## Multiple accounts and failover
 

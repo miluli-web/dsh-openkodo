@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **README 实景截图**：补充控制台概览、账号管理、模型与容量、外观设置、侧边栏额度面板与输入栏额度弹层六张截图（`docs/assets/screenshots/`），中英文 README 各自排在对应章节。
+
 ## [0.2.1] - 2026-12-05
 
 ### Changed
