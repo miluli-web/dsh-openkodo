@@ -12,6 +12,7 @@ import {
 import {
   type en,
   displayPercent,
+  failoverNoticeText,
   formatDateTime,
   formatTokenCount,
   formatTokenPrice,
@@ -613,6 +614,9 @@ export function AccountsCard({ state, actions, writable, t, locale, fallbackPlan
                 <button type="button" className={css.accountRetry} disabled={state.refreshing}
                   onClick={actions.loadAccounts}>{t('usageRetry')}</button>
               </div> : null}
+              {account.usage?.lastSwitch ? <p className={css.accountNotice} role="status">
+                {failoverNoticeText(account.usage.lastSwitch, state.entries, t)}
+              </p> : null}
               {expanded ? detail(account, label, index, isActive, panelId, rowPlan) : null}
               {editor?.ref === account.apiKeyEnv ? editorForm(label) : null}
             </div>

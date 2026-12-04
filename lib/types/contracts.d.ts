@@ -222,6 +222,12 @@ export interface OpenKodoConfig {
     modelLimits: OpenKodoModelLimits;
     /** Per-model wire protocol overrides; absent entries follow the catalog's protocol choice. */
     modelProtocols: Record<string, KodoProtocol>;
+    /**
+     * Read `X-OpenKodo-Credits-*` response headers and HTTP trailers so the UI can
+     * show what the last request cost. Turning it off sends every request through
+     * the standard fetch transport.
+     */
+    requestCredits: boolean;
 }
 /** Settings snapshots may omit fields inherited from their base layer. */
 export type OpenKodoSettings = Partial<OpenKodoConfig>;
@@ -366,6 +372,19 @@ export interface RequestWindow {
     percent: number;
     resetsAt?: string;
 }
+/** Credits the gateway reported for one finished request of an account. */
+export interface KodoRequestCredits {
+    /** Credits this request deducted, in US dollars. */
+    used: number;
+    /** Shared-pool balance after the request, in US dollars. */
+    remaining: number;
+    /** Model the gateway billed, when it names one. */
+    model?: string;
+    /** Gateway request id, for support diagnostics. */
+    requestId?: string;
+    /** Unix milliseconds when the response finished. */
+    at: number;
+}
 export interface KodoUsage {
     /** Opaque Host identity for this endpoint/account; never a credential or its hash. */
     source?: string;
@@ -393,6 +412,8 @@ export interface KodoUsage {
     };
     /** When the monthly pool resets. */
     periodEnd?: string;
+    /** Credits of the most recent finished request, when the gateway reported them. */
+    lastRequest?: KodoRequestCredits;
 }
 export declare function parseAccountSwitch(value: unknown): KodoAccountSwitch;
 /** Reject missing statistics rather than turning unavailable data into zero. */

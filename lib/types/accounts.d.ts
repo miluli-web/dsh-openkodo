@@ -6,6 +6,7 @@ import { type OpenKodoConfig } from './config.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { ProxyTransport } from './transport.ts';
+import type { RequestCreditMicros } from './credits.ts';
 export interface AccountSettingsWriter {
     describe(): readonly {
         ns: string;
@@ -139,6 +140,17 @@ export declare class KodoUsageService extends TypertRemoteService {
     constructor(ctx: Context, options: UsageOptions);
     read(): Promise<KodoUsage>;
     readAccount(ref: string): Promise<KodoUsage>;
+    /**
+     * Record what the gateway said one finished request cost.
+     *
+     * The value arrives between quota reads, so the pool balance is patched into
+     * the last reading instead of forcing another upstream call; the next read
+     * inside the spacing window then returns the patched snapshot, and a later one
+     * refreshes the rolling windows from upstream.
+     * @param ref - the account that served the request.
+     * @param credits - the amounts the gateway reported, in micro-credits.
+     */
+    recordRequestCredits(ref: string, credits: RequestCreditMicros): void;
     private readRef;
     private fetchUsage;
 }

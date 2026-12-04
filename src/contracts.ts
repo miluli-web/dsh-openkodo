@@ -374,6 +374,12 @@ export interface OpenKodoConfig {
   modelLimits: OpenKodoModelLimits
   /** Per-model wire protocol overrides; absent entries follow the catalog's protocol choice. */
   modelProtocols: Record<string, KodoProtocol>
+  /**
+   * Read `X-OpenKodo-Credits-*` response headers and HTTP trailers so the UI can
+   * show what the last request cost. Turning it off sends every request through
+   * the standard fetch transport.
+   */
+  requestCredits: boolean
 }
 
 /** Settings snapshots may omit fields inherited from their base layer. */
@@ -736,6 +742,20 @@ export interface RequestWindow {
   resetsAt?: string
 }
 
+/** Credits the gateway reported for one finished request of an account. */
+export interface KodoRequestCredits {
+  /** Credits this request deducted, in US dollars. */
+  used: number
+  /** Shared-pool balance after the request, in US dollars. */
+  remaining: number
+  /** Model the gateway billed, when it names one. */
+  model?: string
+  /** Gateway request id, for support diagnostics. */
+  requestId?: string
+  /** Unix milliseconds when the response finished. */
+  at: number
+}
+
 export interface KodoUsage {
   /** Opaque Host identity for this endpoint/account; never a credential or its hash. */
   source?: string
@@ -760,6 +780,27 @@ export interface KodoUsage {
   requests5h?: { used: number; limit: number }
   /** When the monthly pool resets. */
   periodEnd?: string
+  /** Credits of the most recent finished request, when the gateway reported them. */
+  lastRequest?: KodoRequestCredits
+}
+
+function parseRequestCredits(value: unknown): KodoRequestCredits {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo request credits')
+  const row = value as Record<string, unknown>
+  if (!finiteNumber(row.used) || row.used < 0 || !finiteNumber(row.remaining) || row.remaining < 0
+    || typeof row.at !== 'number' || !Number.isSafeInteger(row.at) || row.at < 0 || row.at > 8_640_000_000_000_000) {
+    throw new Error('Invalid OpenKodo request credits')
+  }
+  const credits: KodoRequestCredits = { used: row.used, remaining: row.remaining, at: row.at }
+  if (row.model !== undefined) {
+    if (!textField(row.model, 128)) throw new Error('Invalid OpenKodo request credits model')
+    credits.model = row.model
+  }
+  if (row.requestId !== undefined) {
+    if (!textField(row.requestId, 128)) throw new Error('Invalid OpenKodo request credits request id')
+    credits.requestId = row.requestId
+  }
+  return credits
 }
 
 export function parseAccountSwitch(value: unknown): KodoAccountSwitch {
@@ -873,6 +914,7 @@ export function parseKodoUsage(value: unknown): KodoUsage {
     }
     result.periodEnd = source.periodEnd
   }
+  if (source.lastRequest !== undefined) result.lastRequest = parseRequestCredits(source.lastRequest)
   return result
 }
 

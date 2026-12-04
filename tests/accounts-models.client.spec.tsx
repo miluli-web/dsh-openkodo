@@ -134,6 +134,33 @@ describe('accounts card', () => {
     expect(view.container.querySelector('[data-account-row]')).not.toBeNull()
   })
 
+  it('names both accounts and the reason in a row failover notice', () => {
+    renderAccounts([
+      {
+        ...primary,
+        usage: usageOf({
+          lastSwitch: { fromRef: 'OPENKODO_API_KEY', toRef: 'DSH_OPENKODO_ACCOUNT_AA', reason: 'quota', at: Date.now() - 3 * 3_600_000 - 500 },
+        }),
+      },
+      backup,
+    ])
+    const notice = document.querySelector('[class*="accountNotice"]') as HTMLElement
+    expect(notice.textContent).toContain('Quota reached on Primary; this request used Backup')
+    expect(notice.textContent).toContain('3h ago')
+  })
+
+  it('falls back to the reference when the other account is unknown', () => {
+    renderAccounts([{
+      ...primary,
+      usage: usageOf({
+        lastSwitch: { fromRef: 'OPENKODO_API_KEY', toRef: 'DSH_OPENKODO_ACCOUNT_MISSING', reason: 'credential', at: Date.now() - 500 },
+      }),
+    }])
+    const notice = document.querySelector('[class*="accountNotice"]') as HTMLElement
+    expect(notice.textContent).toContain('Key rejected on Primary; this request temporarily used DSH_OPENKODO_ACCOUNT_MISSING')
+    expect(notice.textContent).toContain('just now')
+  })
+
   it('offers the manage strip and the per-account plan selector', async () => {
     const { actions } = renderAccounts([primary, backup])
     fireEvent.click(screen.getByRole('button', { name: en.accountsDetails.replace('{name}', 'Backup') }))

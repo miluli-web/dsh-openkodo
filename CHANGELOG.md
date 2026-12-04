@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
+### Added
+
+- **单次请求花费**：读取上游 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`（非流式响应头、流式响应的 HTTP trailers），在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费，并在两次额度读取之间据此更新共享额度池余额；新增配置字段 `requestCredits`（默认 `true`，设为 `false` 时所有请求走标准 fetch 传输）。trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers。
+- **最近一次账号切换提示**：除输入栏胶囊外，控制台概览、账号页与侧边栏额度卡也会显示最近一次账号切换。
+- **收起状态的侧边栏图标**：两道弧分别对应 5 小时与 7 天窗口，达到限额时使用告警色调。
+
+### Changed
+
+- **协议默认值**：公开目录能力包含 `responses` 的模型默认使用 OpenAI Responses（厂商为 Anthropic 的模型仍使用 Anthropic Messages，其余使用 OpenAI Chat Completions）；若 Responses 请求在输出任何内容之前被拒绝（404/405/501，或 400/422 指明不支持的字段或参数），插件会在 Chat Completions 上重试一次并记住该模型。`modelProtocols` 仍可按模型覆盖。
+- **可访问性与度量**：可点击区域不小于 24px，输入框与分段控件对齐宿主度量；侧边栏额度卡与概览页的额度失败文案已本地化。
+
+### Notes
+
+- 版本号升至 `0.2.0`，安装包为 `dsh-openkodo-0.2.0.tgz`。
+- 需要 DSH `0.2.1-rc.5` 及以上；v0.2 仍不包含历史用量看板与统计导出，也不支持 Google 协议。
+
 ## [0.1.0] - 2026-12-04
 
 首个版本。

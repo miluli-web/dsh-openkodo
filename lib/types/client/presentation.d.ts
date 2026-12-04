@@ -1,6 +1,6 @@
 /** English and Chinese copy, shared formatters and the native Host-token theme. */
 import { type CSSProperties } from 'react';
-import type { KodoUsage } from '../contracts.ts';
+import type { KodoAccountSwitch, KodoUsage } from '../contracts.ts';
 /** Copy dictionaries for the OpenKodo settings page. English is the key-set source of truth. */
 export declare const en: {
     accountsTitle: string;
@@ -45,6 +45,16 @@ export declare const en: {
     accountFallbackQuota: string;
     accountFallbackRateLimit: string;
     accountFallbackCredential: string;
+    switchNotice_quota: string;
+    'switchNotice_rate-limit': string;
+    switchNotice_credential: string;
+    lastRequestLabel: string;
+    relativeNow: string;
+    relativeSeconds: string;
+    relativeMinutes: string;
+    relativeHours: string;
+    relativeDays: string;
+    quotaIconLabel: string;
     accountsSummary: string;
     accountsSummaryEmpty: string;
     accountsAvailability: string;
@@ -138,7 +148,6 @@ export declare const en: {
     limitsFilterLabel: string;
     limitsFilterPlaceholder: string;
     limitsSummary: string;
-    limitsModel: string;
     limitsContext: string;
     limitsOutput: string;
     thinkingBudgets: string;
@@ -500,6 +509,45 @@ export declare function monthlyLines(usage: KodoUsage, t: CopyTranslate, locale?
 };
 /** Keep a Host diagnostic to the length the surfaces can show. */
 export declare function truncateDiagnostic(message: string, max?: number): string;
+/**
+ * The credits of one finished request. Per-request amounts are tiny, so they
+ * keep enough decimals to stay readable and a non-zero value never prints as
+ * "$0.00".
+ * @param amount - the credits the gateway reported, in US dollars.
+ * @param locale - active client locale.
+ * @returns the formatted amount.
+ */
+export declare function formatRequestCredits(amount: number, locale?: string): string;
+/**
+ * A compact relative time, in the same units the quota windows use.
+ * @param at - the event time in Unix milliseconds.
+ * @param t - copy lookup.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the relative time.
+ */
+export declare function formatRelativeTime(at: number, t: CopyTranslate, now?: number): string;
+/**
+ * The per-request credits line, or undefined when the gateway reported none.
+ * @param usage - the account's live usage.
+ * @param t - copy lookup.
+ * @param locale - active client locale.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the line, or undefined.
+ */
+export declare function lastRequestText(usage: KodoUsage, t: CopyTranslate, locale?: string, now?: number): string | undefined;
+/**
+ * One account-switch notice naming both accounts, the reason and when it
+ * happened. An account without a display name falls back to its reference.
+ * @param notice - the switch the Host recorded for this account.
+ * @param accounts - the account set the notice refers to.
+ * @param t - copy lookup.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the notice text.
+ */
+export declare function failoverNoticeText(notice: KodoAccountSwitch, accounts: readonly {
+    apiKeyEnv: string;
+    name?: string;
+}[], t: CopyTranslate, now?: number): string;
 /**
  * The localized reason and next step for one refused usage read. The Host
  * message stays English and is only ever a secondary diagnostic line.

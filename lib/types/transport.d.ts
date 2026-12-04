@@ -1,5 +1,5 @@
 /** Proxy and HTTP transport, cancellation, bounded reads and redacted errors. */
-import { buildConnector } from 'undici';
+import { buildConnector, type Dispatcher } from 'undici';
 /** Cancel a wait even when an external service does not observe its signal. */
 export declare function waitWithSignal<T>(work: () => PromiseLike<T>, signal?: AbortSignal): Promise<T>;
 /**
@@ -14,6 +14,16 @@ export declare class ProxyTransport {
     private readonly retired;
     private disposed;
     forProxy(raw?: string): typeof globalThis.fetch | undefined;
+    /**
+     * The dispatcher a proxy address resolves to, created on first use.
+     *
+     * The credits path drives undici's dispatcher API directly, so it needs the
+     * same pooled agent the fetch path uses; sharing it keeps one connection pool
+     * and one retirement path per address.
+     * @param raw - the configured proxy URL; blank selects the direct transport.
+     * @returns the dispatcher, or undefined for the direct transport.
+     */
+    dispatcherFor(raw?: string): Dispatcher | undefined;
     /** Close replaced pools after their in-flight response bodies have finished. */
     private retire;
     /** Unloading the mount cancels remaining requests and releases every pool. */

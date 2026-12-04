@@ -4,6 +4,7 @@
 .overview { display: flex; flex-direction: column; gap: 12px; }
 
 .note { margin: 12px 0 0; color: var(--kodo-muted); font-size: 12px; line-height: 1.6; }
+.diagnostic { margin: 4px 0 0; color: var(--kodo-muted-soft); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 
 /* 1.45fr keeps the quota bars readable while the two-card provider/workspace stack matches height. */
 .mainGrid {

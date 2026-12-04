@@ -8,17 +8,19 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.1.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.2.0`; requires DSH `0.2.1-rc.5` or newer.
 
 ## Features
 
 - **One OpenKodo route**: registers `dsh-openkodo` (display name **DSH OpenKodo**) only while the plugin is enabled and at least one account has a usable credential. Disabling it withdraws the route immediately; a stream that already started is allowed to finish.
 - **Two-source model catalog**: the authenticated `GET /v1/models` decides which models your plan includes, while the public `GET /api/public/models` supplies prices, vendor, capabilities and release dates. Both are cached with ETag revalidation.
-- **Per-model protocol**: OpenAI Chat Completions by default; models whose public catalog vendor is Anthropic use Anthropic Messages. Override it per model through the `modelProtocols` configuration field, including `openai-responses`.
-- **Quota insight**: rolling 5-hour, 7-day and monthly credit windows plus a per-model 5-hour request guardrail, shown in the composer usage pill, the sidebar quota card and the model picker's request-estimate badge.
+- **Per-model protocol**: models whose public catalog capabilities include `responses` use OpenAI Responses by default, models whose vendor is Anthropic use Anthropic Messages, and everything else uses OpenAI Chat Completions. If a Responses request is refused before any output (404/405/501, or 400/422 naming an unsupported field or parameter), the plugin retries once on Chat Completions and remembers that model. Override it per model through the `modelProtocols` configuration field.
+- **Quota insight**: rolling 5-hour, 7-day and monthly credit windows plus a per-model 5-hour request guardrail, shown in the composer usage pill, the sidebar quota card and the model picker's request-estimate badge. The collapsed sidebar icon shows quota as two arcs — the outer one for the 5-hour window and the inner one for the 7-day window — whose sweep follows what each window still allows, drawn in the danger tone when a window refuses requests.
+- **Per-request credits**: reads the upstream `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros` (response headers on non-streaming responses, HTTP trailers on streams), shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting the configuration field `requestCredits` to `false` turns this off and sends every request through the standard fetch transport.
 - **Remaining-request estimates**: "about X requests left" for three workload profiles (chat / coding / long-context agent), labelled with the limiting window.
-- **Multiple accounts with failover before output**: up to 20 accounts, keys kept by the host credential service, and a backup account tried when a request fails for quota, credential or rate-limit reasons before anything was emitted.
+- **Multiple accounts with failover before output**: up to 20 accounts, keys kept by the host credential service, and a backup account tried when a request fails for quota, credential or rate-limit reasons before anything was emitted. The last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
 - **Sidebar console (opt-in)**: six tabs — Overview / Accounts / Models / Appearance / Advanced / About — sharing one state with the settings section.
+- **Accessibility and consistency**: hit targets are at least 24px, inputs and segmented controls follow the host metrics, and the quota-failure copy in the sidebar card and the Overview is localized.
 - **Security boundaries**: keys are never written to the settings document, logs or diagnostics; when a key is added or replaced it crosses the local browser→Host RPC once and goes straight to the host credential service, and the UI never echoes it after saving; the usage endpoint is read-only; the plugin contains no telemetry.
 
 ## Quick start
@@ -29,14 +31,14 @@ The repository is private, so access is required. Pick one of the two ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.1.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.2.0.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.1.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.2.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.1.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.2.0.tgz
    ```
 
 **Option B: install from a local clone**
@@ -77,8 +79,8 @@ After **Sidebar entry** (`sidebarEntry`) is turned on in **Settings → OpenKodo
 
 | Tab | Contents |
 | --- | --- |
-| **Overview** | The current account's three quota windows, inline account switching, the "Automatic fallback" switch, a summary of the account fallback chain, the plugin enable switch and shortcuts |
-| **Accounts** | Add, edit and remove accounts, reorder them (order is priority), choose a plan tier per account and read each account's quota |
+| **Overview** | The current account's three quota windows, what the last request cost, inline account switching, the "Automatic fallback" switch, a summary of the account fallback chain, the last account switch, the plugin enable switch and shortcuts |
+| **Accounts** | Add, edit and remove accounts, reorder them (order is priority), choose a plan tier per account, read each account's quota and see the last account switch |
 | **Models** | Catalog refresh and source status, search plus filters and sorting, visibility switches, bulk enable/disable with undo, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count |
 | **Appearance** | Usage display mode, composer pill style and border switch, sidebar quota switch, model-picker request estimate switch |
 | **Advanced** | Gateway address, HTTP(S)/SOCKS5 proxy, catalog refresh and the three timeouts, request retry policy, image budgets |
@@ -107,6 +109,8 @@ Every figure comes from the read-only `GET /api/plugin/usage` endpoint (the gate
 
 The `≈N/5h` badge in the model picker uses the pricing page's standard basis (`100K` input with a 90% cache hit plus `500` output) and states how many requests one full 5-hour window allows; it is no longer published once "Show request estimates in model picker" is turned off.
 
+**Per-request credits**: besides the periodic quota reads, the plugin reads the upstream `X-OpenKodo-Credits-Used-Micros` and `X-OpenKodo-Credits-Remaining-Micros` — response headers on non-streaming responses, HTTP trailers on streams — shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting the configuration field `requestCredits` to `false` turns this off, and every request then goes through the standard fetch transport.
+
 Prices come from the public catalog: for DeepSeek models the off-peak rate is the standard one and the peak-window ratio is shown separately; prompts above a published threshold use the high-rate tier; models without a published price show no estimate.
 
 Estimates are for planning only, because the real cost depends on each turn's context length and cache-hit rate. Missing statistics fail instead of showing zero, and a failed read is explained in the UI with a next step — no usable key for the account (with an **Add API key** action), 401/403 (the key is invalid or was revoked: check it in the OpenKodo console, then replace it), 402 (credits are exhausted: wait for the next period, top up or switch account) or 429 (the 5-hour or concurrency limit was reached: wait for capacity to free up or switch account) — while a retryable failure keeps the last successful data.
@@ -119,6 +123,7 @@ Estimates are for planning only, because the real cost depends on each turn's co
   - Quota or credential reason: the serving account becomes the session's main account and the rejected key cools down for 5 minutes.
   - Transient rate limit: a backup account is only borrowed, the order is unchanged, and the cooldown follows the upstream `Retry-After` (clamped to 1–300 seconds).
   - A request that already emitted output or incurred usage is never resent.
+- **Switch notice**: the last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
 - **Model-scoped errors never switch accounts**: `403 model_not_in_plan` triggers neither failover nor a cooldown.
 
 ## Coexistence with other plugins
@@ -159,7 +164,8 @@ The fields below are the plugin's configuration (the `config` of a profile patch
 | `requestImageMaxBytes` | `1048576` | Encoded-byte target for one request image |
 | `modelVisibility` | `{}` | Per-model visibility switches |
 | `modelLimits` | `{}` | Per-model context window / max output / thinking budget overrides |
-| `modelProtocols` | `{}` | Per-model protocol overrides: `openai-completions` / `openai-responses` / `anthropic-messages` (a configuration field; the settings section has no editor for it) |
+| `modelProtocols` | `{}` | Per-model protocol overrides: `openai-completions` / `openai-responses` / `anthropic-messages` (a configuration field; the settings section has no editor for it — without an override the protocol follows the public catalog capabilities and vendor) |
+| `requestCredits` | `true` | Whether the `X-OpenKodo-Credits-*` response headers and HTTP trailers are read to show what the last request cost; `false` sends every request through the standard fetch transport |
 
 A headless profile patch example is in [examples/headless.patch.yml](examples/headless.patch.yml).
 
@@ -190,7 +196,10 @@ Usually the context plus the output budget exceeds the model's context window. R
 No. Requests go only to the `baseURL` you configured (models, public catalog, usage and inference) and to the proxy you configured. Keys live only in the host credential service: adding or replacing a key sends it over the local browser→Host RPC once, the UI never echoes it after saving, and it is never written to the settings document, logs or diagnostics.
 
 **Q: Which protocols are supported?**
-Each model uses exactly one protocol: OpenAI Chat Completions by default, Anthropic Messages for models whose vendor is Anthropic, and a per-model override through the `modelProtocols` configuration field (for example `openai-responses`). v0.1 has no Google protocol.
+Each model uses exactly one protocol, chosen from the public catalog: models whose capabilities include `responses` use OpenAI Responses, models whose vendor is Anthropic use Anthropic Messages, and everything else uses OpenAI Chat Completions. If a Responses request is refused before any output (404/405/501, or 400/422 naming an unsupported field or parameter), the plugin retries once on Chat Completions and remembers that model. A per-model override is still available through the `modelProtocols` configuration field. This plugin has no Google protocol.
+
+**Q: What did the last request cost?**
+The plugin reads the upstream `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros` (response headers on non-streaming responses, HTTP trailers on streams) and shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting `requestCredits` to `false` turns this off.
 
 **Q: Can the usage endpoint change my subscription or billing?**
 No. `GET /api/plugin/usage` is read-only, and the plugin never creates, modifies or revokes keys.

@@ -191,6 +191,12 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
       warnedModelSettings.add(key)
       ctx.logger.warn(`llm-openkodo: model "${detail.model}": ${detail.reason}`)
     },
+    // The credits of one finished response patch the account's cached reading, so
+    // the pool balance moves between quota polls instead of waiting for one.
+    onRequestCredits: (detail: { ref: string; credits: import('./credits.ts').RequestCreditMicros }) => {
+      const usage = ctx.get('openkodoUsage') as { recordRequestCredits?: (ref: string, credits: typeof detail.credits) => void } | undefined
+      usage?.recordRequestCredits?.(detail.ref, detail.credits)
+    },
   }
   const adapter = new OpenKodoAdapter({ ...adapterOptions, catalog: config => catalogs.forConfig(config) })
   ctx.plugin(KodoModelsService, {

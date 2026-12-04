@@ -394,6 +394,61 @@ describe('declared Responses routing', () => {
       expect(postPaths(gateway)).toEqual(['/v1/responses'])
     } finally { await adapter.dispose() }
   })
+
+  it('retries once on chat completions when the Responses body names an unaccepted parameter', async () => {
+    const gateway = await mockGateway()
+    gateway.setListings([id])
+    gateway.pushCompletions({ status: 400, body: '{"error":{"message":"unsupported parameter: text.format"}}' })
+    gateway.pushCompletions({ events: textEvents })
+    gateway.pushCompletions({ events: textEvents })
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL), resolveApiKey: async () => 'fixture-key' })
+    try {
+      expect((await drain(adapter.stream(request()))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+      expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/chat/completions'])
+      // The refusal is remembered, so the next call does not pay for it again.
+      expect((await drain(adapter.stream(request()))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+      expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/chat/completions', '/v1/chat/completions'])
+    } finally { await adapter.dispose() }
+  })
+  it('retries once on chat completions when the Responses endpoint is missing', async () => {
+    const gateway = await mockGateway()
+    gateway.setListings([id])
+    gateway.pushCompletions({ status: 404, body: '{"error":{"message":"Not found"}}' })
+    gateway.pushCompletions({ events: textEvents })
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL), resolveApiKey: async () => 'fixture-key' })
+    try {
+      expect((await drain(adapter.stream(request()))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+      expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/chat/completions'])
+    } finally { await adapter.dispose() }
+  })
+
+  it('never retries a Responses rejection that is not about the protocol', async () => {
+    const gateway = await mockGateway()
+    gateway.setListings([id])
+    // 402 is an account-level failure: it belongs to account failover, not to a
+    // protocol retry, and must reach the caller once.
+    gateway.pushCompletions({ status: 402, body: '{"error":{"message":"Out of credits","code":"insufficient_credits"}}' })
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL), resolveApiKey: async () => 'fixture-key' })
+    try {
+      const failure = (await drain(adapter.stream(request()))).at(-1)
+      expect(failure).toMatchObject({ type: 'finish', reason: { kind: 'error', failure: { code: 'QUOTA' } } })
+      expect(postPaths(gateway)).toEqual(['/v1/responses'])
+    } finally { await adapter.dispose() }
+  })
+
+  it('keeps a rejection that arrives after output instead of retrying', async () => {
+    const gateway = await mockGateway()
+    gateway.setListings([id])
+    // A stream that ends without a completion is a mid-stream fault: tokens were
+    // already delivered, so no protocol retry may replay them.
+    gateway.pushCompletions({ events: [responsesEvents()[0]!] })
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL), resolveApiKey: async () => 'fixture-key' })
+    try {
+      const chunks = await drain(adapter.stream(request()))
+      expect(chunks.at(-1)).toMatchObject({ type: 'finish', reason: { kind: 'error' } })
+      expect(postPaths(gateway)).toEqual(['/v1/responses'])
+    } finally { await adapter.dispose() }
+  })
 })
 
 describe('inference base selection', () => {

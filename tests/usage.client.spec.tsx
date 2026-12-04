@@ -544,6 +544,156 @@ describe('focus and disclosure', () => {
   })
 })
 
+describe('last request', () => {
+  /** A finished request the gateway reported a moment ago. */
+  const lastRequest = (overrides: Partial<NonNullable<KodoUsage['lastRequest']>> = {}) => ({
+    used: 0.0018, remaining: 12.34, model: 'deepseek-v4.1-flash-1017', requestId: 'req_abc',
+    at: Date.now() - 12_500,
+    ...overrides,
+  })
+
+  it('shows the credits, model and relative time, with the request id in a title', async () => {
+    const { props } = harness({ usage: usageOf({ lastRequest: lastRequest() }) })
+    await openPanel(props)
+    const line = screen.getByText(/Last request/)
+    expect(line.textContent).toContain('$0.0018')
+    expect(line.textContent).toContain('deepseek-v4.1-flash-1017')
+    expect(line.textContent).toContain('12s ago')
+    expect(line.getAttribute('title')).toBe('req_abc')
+  })
+
+  it('keeps enough decimals that a tiny request never reads as $0.00', async () => {
+    const { props } = harness({
+      usage: usageOf({ lastRequest: lastRequest({ used: 0.000004, remaining: 1, model: undefined, at: Date.now() - 5 * 60_000 - 500 }) }),
+    })
+    await openPanel(props)
+    const line = screen.getByText(/Last request/)
+    const amount = /\$\d[\d.,]*/.exec(line.textContent!)![0]
+    expect(amount).not.toBe('$0.00')
+    expect(amount.split('.')[1]!.length).toBeGreaterThanOrEqual(4)
+    expect(line.textContent).toContain('5m ago')
+  })
+
+  it('renders nothing when the gateway reported no finished request', async () => {
+    const { props } = harness()
+    await openPanel(props)
+    expect(screen.getByRole('dialog').textContent).not.toContain(en.lastRequestLabel)
+  })
+
+  it('stays calm when the request remainder is newer than the balance', async () => {
+    const { props } = harness({
+      usage: usageOf({ balance: 12, lastRequest: lastRequest({ remaining: 40 }) }),
+    })
+    await openPanel(props)
+    // The Host already patched the balance; the line still reads as one request.
+    expect(screen.getByText(/Last request/).textContent).toContain('$0.0018')
+    expect(screen.getByRole('dialog').textContent).toContain('Remaining $12.00')
+  })
+
+  it('shows the same fact compactly in the sidebar card', async () => {
+    const { props, readAccountUsage } = harness({
+      settings: { showSidebarQuota: true },
+      usage: usageOf({ lastRequest: lastRequest() }),
+    })
+    render(<SidebarQuota {...props} wide />)
+    await waitFor(() => { expect(readAccountUsage).toHaveBeenCalled() })
+    const note = document.querySelector('[class*="sidebarNote"]') as HTMLElement
+    expect(note.textContent).toContain('$0.0018')
+    expect(note.getAttribute('title')).toBe('req_abc')
+  })
+})
+
+describe('failover notice beyond the composer', () => {
+  const accounts = [
+    { id: '1', name: 'Primary', apiKeyEnv: 'OPENKODO_API_KEY' },
+    { id: '2', name: 'Backup', apiKeyEnv: 'DSH_OPENKODO_ACCOUNT_AA' },
+  ]
+
+  it('names both accounts, the reason and a relative time in the sidebar card', async () => {
+    const { props, readAccountUsage } = harness({
+      accounts,
+      settings: { showSidebarQuota: true },
+      usage: usageOf({
+        lastSwitch: { fromRef: 'OPENKODO_API_KEY', toRef: 'DSH_OPENKODO_ACCOUNT_AA', reason: 'rate-limit', at: Date.now() - 60_000 - 500 },
+      }),
+    })
+    render(<SidebarQuota {...props} wide />)
+    await waitFor(() => { expect(readAccountUsage).toHaveBeenCalled() })
+    const card = screen.getByRole('group')
+    expect(card.textContent).toContain('Rate-limited on Primary; this request temporarily used Backup')
+    expect(card.textContent).toContain('1m ago')
+  })
+
+  it('falls back to the reference when an account has no name', async () => {
+    const { props, readAccountUsage } = harness({
+      accounts,
+      settings: { showSidebarQuota: true },
+      usage: usageOf({
+        lastSwitch: { fromRef: 'OPENKODO_API_KEY', toRef: 'DSH_OPENKODO_ACCOUNT_MISSING', reason: 'quota', at: Date.now() - 3_600_000 - 500 },
+      }),
+    })
+    render(<SidebarQuota {...props} wide />)
+    await waitFor(() => { expect(readAccountUsage).toHaveBeenCalled() })
+    expect(screen.getByRole('group').textContent).toContain('Quota reached on Primary; this request used DSH_OPENKODO_ACCOUNT_MISSING')
+  })
+})
+
+describe('sidebar card failures', () => {
+  it('shows the localized reason and the truncated diagnostic', async () => {
+    const { props } = harness({
+      settings: { showSidebarQuota: true },
+      usage: () => {
+        throw new RemoteError('openkodo/usage-unavailable', 'y'.repeat(700), {
+          retryable: true, retainPrevious: false, status: 402,
+        })
+      },
+    })
+    render(<SidebarQuota {...props} wide />)
+    await waitFor(() => { expect(screen.getByRole('status').textContent).toContain(en.usageErrorQuota) })
+    const diagnostic = document.querySelector('[class*="sidebarDiagnostic"]') as HTMLElement
+    expect(diagnostic.textContent!.length).toBeLessThanOrEqual(513)
+  })
+})
+
+describe('collapsed sidebar glyph', () => {
+  it('sweeps each arc with what its window still allows and labels both levels', async () => {
+    const { props } = harness({
+      settings: { showSidebarQuota: true },
+      usage: usageOf({
+        rolling: { status: 'ok', percent: 24, used: 6, limit: 25 },
+        weekly: { status: 'ok', percent: 18, used: 9, limit: 50 },
+      }),
+    })
+    const view = render(<SidebarQuota {...props} wide={false} />)
+    await waitFor(() => { expect(view.container.querySelector('path[data-role="rolling"]')).not.toBeNull() })
+    const rolling = view.container.querySelector('path[data-role="rolling"]')!
+    const weekly = view.container.querySelector('path[data-role="weekly"]')!
+    expect(rolling.getAttribute('data-level')).toBe('normal')
+    expect(rolling.getAttribute('stroke-dasharray')).toBe('76 100')
+    expect(weekly.getAttribute('stroke-dasharray')).toBe('82 100')
+    expect(view.container.querySelector('[role="group"]')!.getAttribute('aria-label')).toContain('5h 76% left')
+  })
+
+  it('draws a limited window in the danger tone and keeps a minimum arc', async () => {
+    const { props } = harness({
+      settings: { showSidebarQuota: true },
+      usage: usageOf({ rolling: { status: 'rate-limited', percent: 100, used: 25, limit: 25 } }),
+    })
+    const view = render(<SidebarQuota {...props} wide={false} />)
+    await waitFor(() => { expect(view.container.querySelector('path[data-role="rolling"]')).not.toBeNull() })
+    const rolling = view.container.querySelector('path[data-role="rolling"]')!
+    expect(rolling.getAttribute('data-level')).toBe('limited')
+    expect(rolling.getAttribute('stroke-dasharray')).toBe('8 100')
+  })
+
+  it('keeps the static mark while no usage has been read', () => {
+    const { props } = harness({ settings: { showSidebarQuota: true }, usage: () => new Promise<KodoUsage>(() => {}) })
+    const view = render(<SidebarQuota {...props} wide={false} />)
+    expect(view.container.querySelector('path[data-role="rolling"]')).toBeNull()
+    expect(view.container.querySelector('svg')).not.toBeNull()
+  })
+})
+
 describe('theme tokens', () => {
   it('paints only --kodo-* custom properties on the root', async () => {
     const { props } = harness()

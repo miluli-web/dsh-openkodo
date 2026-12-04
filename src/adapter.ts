@@ -43,6 +43,7 @@ import {
   type PiImageRequestContext,
 } from './conversion.ts'
 import { GatewayDiagnostics, waitWithSignal, ProxyTransport } from './transport.ts'
+import { creditObservingFetch, type FetchLike, type RequestCreditMicros } from './credits.ts'
 import {
   reasoningChoices,
   reasoningIntent,
@@ -126,6 +127,11 @@ export interface OpenKodoRequestExecutorOptions {
    * signal that a stale setting was dropped.
    */
   onModelWarning?: (detail: { model: string; reason: string }) => void
+  /**
+   * Observe the credits the gateway reported for one finished response, with the
+   * account that served it. Only reported while `requestCredits` is on.
+   */
+  onRequestCredits?: (detail: { ref: string; credits: RequestCreditMicros }) => void
 }
 
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
@@ -226,9 +232,21 @@ export class OpenKodoRequestExecutor {
       // Context itself. Preserve prompts and tool declarations on every host.
       const transcript = normalizeContext(context)
       const usageContext = piContextUsageKey(context, options.provider, model.id)
+      // Trailers carry the credits of a streamed answer, and the diagnostics
+      // layer must still read every response, so the observation wraps the
+      // transport underneath it. With the reader's switch off, the request stays
+      // on the standard fetch path.
+      const servedRef = snapshot.config.apiKeyEnv
+      const transported: FetchLike = this.transport.forProxy(config.proxyURL) ?? globalThis.fetch
+      const creditedFetch: FetchLike = config.requestCredits === false ? transported
+        : creditObservingFetch(
+          transported,
+          () => this.transport.dispatcherFor(config.proxyURL),
+          credits => { observe(() => this.options.onRequestCredits?.({ ref: servedRef, credits })) },
+        )
       const diagnostics = new GatewayDiagnostics({
         provider: String(options.provider), model: model.id, apiKey, proxyURL: config.proxyURL,
-        fetch: this.transport.forProxy(config.proxyURL),
+        fetch: creditedFetch,
         contextWindow: model.contextWindow, maxTokens: maxTokens ?? model.maxTokens,
         get estimatedContextTokens(): number { return estimateContextTokens(transcript).tokens },
       })
@@ -425,6 +443,34 @@ function kodoSessionValue(sessionId: string | undefined): string {
  * so a refresh between two requests never mixes model generations inside one
  * call.
  */
+/** A body-level refusal that names which request member it did not accept. */
+const REFUSED_MEMBER_REASON = new RegExp([
+  // `unsupported parameter: text.format`, `unknown field "foo"`, `invalid option bar`
+  String.raw`(?:unsupported|not supported|does not support|unrecognized|unknown|invalid)\s+(?:field|parameter|property|option|argument|key|attribute)\b`,
+  // `unsupported 'text.format'`, `unknown "foo"`
+  String.raw`(?:unsupported|not supported|unrecognized|unknown|invalid)\s+["'\x60][^"'\x60]+["'\x60]`,
+].join('|'), 'i')
+
+/**
+ * A Responses refusal that a Chat Completions retry can answer.
+ *
+ * Only endpoint-level rejections qualify: a missing or unimplemented endpoint,
+ * or a body-level rejection that names the member it refused. A bare "unsupported
+ * protocol" is a gateway decision about the request as a whole, so retrying it
+ * over another wire format would only hide the answer. Account-level failures
+ * (authentication, quota, rate limit) and transient ones (server, timeout,
+ * abort) keep their own recovery paths.
+ * @param failure - the finish failure of one attempt.
+ * @returns whether the request may be retried on Chat Completions.
+ */
+function responsesFallbackEligible(failure: { code: string; message?: string; status?: number }): boolean {
+  if (['AUTH', 'QUOTA', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'ABORTED', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL']
+    .includes(failure.code)) return false
+  if (failure.status === 404 || failure.status === 405 || failure.status === 501) return true
+  if (failure.status !== 400 && failure.status !== 422) return false
+  return REFUSED_MEMBER_REASON.test(failure.message ?? '')
+}
+
 export class OpenKodoAdapter extends LlmAdapter {
   private readonly resolveCatalog: (config: OpenKodoConfig) => OpenKodoCatalog
   private readonly transport: ProxyTransport
@@ -443,6 +489,14 @@ export class OpenKodoAdapter extends LlmAdapter {
 
   /** Monotonic sequence of the latest request this adapter started. */
   private callSeq = 0
+
+  /**
+   * Models that refused the Responses protocol. A gateway that advertises
+   * `responses` in its public catalog can still refuse the endpoint for one
+   * model, so the refusal is remembered and later requests go straight to Chat
+   * Completions instead of paying for a rejection per call.
+   */
+  private readonly responsesUnsupported = new Set<string>()
 
   private nextCallSequence(): number { return this.options.nextCallSequence?.() ?? ++this.callSeq }
 
@@ -734,7 +788,7 @@ export class OpenKodoAdapter extends LlmAdapter {
         observe(() => this.options.onAccountSwitch?.(notice, snapshot.config, seq))
       }
       try {
-        for await (const chunk of this.requestExecutor.stream(options, {
+        for await (const chunk of this.attemptWithProtocolFallback(options, {
           config: { ...snapshot.config, apiKeyEnv: ref },
           model: snapshot.model, provider: snapshot.catalog.provider, sessionId: snapshot.sessionId,
           ...apiKey === undefined ? {} : { apiKey },
@@ -756,6 +810,47 @@ export class OpenKodoAdapter extends LlmAdapter {
       } catch (error) {
         if (!await retryFailure(error instanceof LlmError ? error : undefined)) throw error
       }
+    }
+  }
+
+  /**
+   * Run one attempt, retrying once on Chat Completions when the Responses
+   * protocol is refused before anything was emitted.
+   * @param options - the assembled request.
+   * @param snapshot - one attempt's account, model and provider.
+   * @returns the chunk stream, from the primary protocol or the fallback.
+   */
+  private async *attemptWithProtocolFallback(
+    options: GenerateOptions, snapshot: OpenKodoRequestSnapshot,
+  ): AsyncIterable<StreamChunk> {
+    const model = snapshot.model
+    if (String(model.api) !== 'openai-responses') {
+      yield* this.requestExecutor.stream(options, snapshot)
+      return
+    }
+    const fallback = { ...model, api: 'openai-completions' as Api }
+    const first = this.responsesUnsupported.has(model.id) ? fallback : model
+    for (const [index, attempt] of [first, fallback].entries()) {
+      let emitted = false
+      let charged = false
+      let fallthrough = false
+      for await (const chunk of this.requestExecutor.stream(options, { ...snapshot, model: attempt })) {
+        if (chunk.type === 'usage') { charged = true; yield chunk; continue }
+        if (chunk.type === 'finish') {
+          const failure = chunk.reason.kind === 'error' ? chunk.reason.failure : undefined
+          if (failure !== undefined && index === 0 && attempt === model && !emitted && !charged
+            && responsesFallbackEligible(failure)) {
+            this.responsesUnsupported.add(model.id)
+            fallthrough = true
+            break
+          }
+          yield chunk
+          return
+        }
+        emitted = true
+        yield chunk
+      }
+      if (!fallthrough) return
     }
   }
 

@@ -6,6 +6,7 @@ import type { Api, Model, Provider } from './sdk-types.ts';
 import { type OpenKodoConfig } from './config.ts';
 import { type CompatibleImageRequestTarget } from './conversion.ts';
 import { ProxyTransport } from './transport.ts';
+import { type RequestCreditMicros } from './credits.ts';
 import { OpenKodoCatalog } from './catalog.ts';
 /**
  * Cap large models at 64k unless the caller or settings specify an allowance.
@@ -45,6 +46,14 @@ export interface OpenKodoRequestExecutorOptions {
     onModelWarning?: (detail: {
         model: string;
         reason: string;
+    }) => void;
+    /**
+     * Observe the credits the gateway reported for one finished response, with the
+     * account that served it. Only reported while `requestCredits` is on.
+     */
+    onRequestCredits?: (detail: {
+        ref: string;
+        credits: RequestCreditMicros;
     }) => void;
 }
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
@@ -114,11 +123,6 @@ export interface OpenKodoAdapterOptions extends OpenKodoRequestExecutorOptions {
     /** Legacy notice observer. Hosts that persist selection should use onAccountSettled. */
     onAccountSwitch?: (notice: KodoAccountSwitch | undefined, config: OpenKodoConfig, seq: number) => void;
 }
-/**
- * The OpenKodo route adapter. The catalog snapshot freezes at each operation,
- * so a refresh between two requests never mixes model generations inside one
- * call.
- */
 export declare class OpenKodoAdapter extends LlmAdapter {
     private readonly options;
     private readonly resolveCatalog;
@@ -136,6 +140,13 @@ export declare class OpenKodoAdapter extends LlmAdapter {
     private credentialEpoch;
     /** Monotonic sequence of the latest request this adapter started. */
     private callSeq;
+    /**
+     * Models that refused the Responses protocol. A gateway that advertises
+     * `responses` in its public catalog can still refuse the endpoint for one
+     * model, so the refusal is remembered and later requests go straight to Chat
+     * Completions instead of paying for a rejection per call.
+     */
+    private readonly responsesUnsupported;
     private nextCallSequence;
     constructor(options: OpenKodoAdapterOptions);
     /**
@@ -199,6 +210,14 @@ export declare class OpenKodoAdapter extends LlmAdapter {
     private streamWithSnapshot;
     private dispatch;
     private streamAccounts;
+    /**
+     * Run one attempt, retrying once on Chat Completions when the Responses
+     * protocol is refused before anything was emitted.
+     * @param options - the assembled request.
+     * @param snapshot - one attempt's account, model and provider.
+     * @returns the chunk stream, from the primary protocol or the fallback.
+     */
+    private attemptWithProtocolFallback;
     /** Every candidate is attempted; the executor resolves each key itself. */
     private accountCandidates;
     /** Drop expired rejections so the maps stay bounded by the recent window. */

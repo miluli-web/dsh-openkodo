@@ -151,14 +151,14 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 11px;
+  height: var(--kodo-tab-height);
+  padding: var(--kodo-tab-padding);
   border: 0;
   border-radius: var(--kodo-radius-small) var(--kodo-radius-small) 0 0;
   background: none;
   color: var(--kodo-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--kodo-tab-font-size);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;

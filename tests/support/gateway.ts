@@ -11,6 +11,24 @@ export interface ListingFixture {
   responseHeaders?: Record<string, string>
 }
 
+/** Credit fields one response reports, matching OpenKodo's documented headers. */
+export interface CreditFixture {
+  usedMicros: number
+  remainingMicros: number
+  model?: string
+  requestId?: string
+}
+
+/** The header names OpenKodo uses for the per-request credit report. */
+export function creditHeaders(credits: CreditFixture, model?: string): Record<string, string> {
+  return {
+    'x-openkodo-request-id': credits.requestId ?? 'req_fixture',
+    'x-openkodo-model': credits.model ?? model ?? 'unknown',
+    'x-openkodo-credits-used-micros': String(credits.usedMicros),
+    'x-openkodo-credits-remaining-micros': String(credits.remainingMicros),
+  }
+}
+
 /** One scripted chat-completions/messages/responses behavior. */
 export interface CompletionsScript {
   status?: number
@@ -19,6 +37,8 @@ export interface CompletionsScript {
   namedEvents?: boolean
   body?: string
   headers?: Record<string, string>
+  /** Credits to report: headers on a buffered answer, HTTP trailers on a stream. */
+  credits?: CreditFixture
   /** Milliseconds between SSE events; exceeding the idle timeout fails the stream. */
   delayMs?: number
   /** Write the events and leave the response open, until the caller aborts. */
@@ -97,6 +117,15 @@ export function responsesEvents(callingTool = false): string[] {
 function bearer(request: IncomingMessage): string | undefined {
   const header = request.headers.authorization
   return typeof header === 'string' && header.startsWith('Bearer ') ? header.slice(7) : undefined
+}
+
+/** The model a scripted request named, for the credit trailer's model field. */
+function modelOf(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    return parsed && typeof parsed === 'object' && typeof (parsed as { model?: unknown }).model === 'string'
+      ? (parsed as { model: string }).model : undefined
+  } catch { return undefined }
 }
 
 function unauthorized(response: ServerResponse, message: string): void {
@@ -187,11 +216,22 @@ export async function mockGateway(options: {
         return
       }
       if (behavior.body !== undefined) {
-        response.writeHead(200, { 'content-type': 'application/json', ...behavior.headers })
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          ...behavior.credits === undefined ? {} : creditHeaders(behavior.credits, modelOf(body)),
+          ...behavior.headers,
+        })
         response.end(behavior.body)
         return
       }
-      response.writeHead(200, { 'content-type': 'text/event-stream', ...behavior.headers })
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        ...behavior.credits === undefined ? {} : {
+          // A stream reports the credits after the body, as HTTP trailers.
+          trailer: 'x-openkodo-request-id, x-openkodo-model, x-openkodo-credits-used-micros, x-openkodo-credits-remaining-micros',
+        },
+        ...behavior.headers,
+      })
       if (behavior.hangOpen === true) {
         for (const event of behavior.events ?? []) response.write(`data: ${event}\n\n`)
         return
@@ -199,7 +239,11 @@ export async function mockGateway(options: {
       let index = 0
       const writeNext = (): void => {
         const event = behavior.events?.[index++]
-        if (event === undefined) { response.end(); return }
+        if (event === undefined) {
+          if (behavior.credits !== undefined) response.addTrailers(creditHeaders(behavior.credits, modelOf(body)))
+          response.end()
+          return
+        }
         response.write(`${behavior.namedEvents ? `event: ${JSON.parse(event).type}\n` : ''}data: ${event}\n\n`)
         if (behavior.delayMs === undefined) writeNext()
         else setTimeout(writeNext, behavior.delayMs)

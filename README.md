@@ -8,17 +8,19 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.1.0`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.2.0`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ## 核心特性
 
 - **单一路由的 OpenKodo 接入**：注册 `dsh-openkodo`（显示名 **DSH OpenKodo**），仅在插件启用且至少一个账号有可用密钥时注册；关闭后立即撤回路由，已开始的流式回复允许完成。
 - **双来源模型目录**：带鉴权的 `GET /v1/models` 决定「你的套餐包含哪些模型」，公开的 `GET /api/public/models` 提供价格、厂商、能力与发布日期；带 ETag 复验与磁盘缓存。
-- **按模型选择协议**：默认 OpenAI Chat Completions；公开目录标记厂商为 Anthropic 的模型使用 Anthropic Messages；可通过配置字段 `modelProtocols` 按模型覆盖（含 `openai-responses`）。
-- **配额透视**：滚动 5 小时 / 7 天 / 月度三个额度窗口，外加单模型 5 小时请求护栏；输入栏用量胶囊、侧边栏额度卡与模型选择器请求预估标记。
+- **按模型选择协议**：公开目录能力包含 `responses` 的模型默认使用 OpenAI Responses，厂商为 Anthropic 的模型使用 Anthropic Messages，其余使用 OpenAI Chat Completions；若 Responses 请求在输出任何内容之前被拒绝（404/405/501，或 400/422 指明不支持的字段或参数），插件会在 Chat Completions 上重试一次并记住该模型。可通过配置字段 `modelProtocols` 按模型覆盖。
+- **配额透视**：滚动 5 小时 / 7 天 / 月度三个额度窗口，外加单模型 5 小时请求护栏；输入栏用量胶囊、侧边栏额度卡与模型选择器请求预估标记。收起状态的侧边栏图标用两道弧表示额度：外弧对应 5 小时窗口、内弧对应 7 天窗口，弧长随各窗口剩余额度变化，窗口拒绝请求时使用告警色调。
+- **单次请求花费**：读取上游 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`（非流式响应头、流式响应的 HTTP trailers），在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费，并在两次额度读取之间据此更新共享额度池余额。trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers；配置字段 `requestCredits` 设为 `false` 时关闭该能力，所有请求走标准 fetch 传输。
 - **剩余次数估算**：按「轻度问答 / 标准编码 / 长上下文 Agent」三档画像换算「还可调用约 X 次」，并标注瓶颈窗口。
-- **多账号与出词前容灾**：最多 20 个账号，密钥交给宿主凭据服务保管；额度、凭据或限流失败可在输出前切换到备用账号。
+- **多账号与出词前容灾**：最多 20 个账号，密钥交给宿主凭据服务保管；额度、凭据或限流失败可在输出前切换到备用账号，最近一次切换会显示在输入栏胶囊、控制台概览、账号页与侧边栏额度卡。
 - **侧边栏控制台（opt-in）**：概览 / 账号 / 模型 / 外观 / 高级设置 / 关于六个子页，与设置页共享同一状态。
+- **可访问性与一致性**：可点击区域不小于 24px，输入框与分段控件对齐宿主度量；侧边栏额度卡与概览页的额度失败文案已本地化。
 - **安全边界**：密钥不写入设置文档、日志或诊断信息；添加或替换 Key 时，密钥只经本机浏览器 → Host 的 RPC 传递一次并直接进入宿主凭据服务，保存后界面不再回显；额度接口只读；插件不包含任何遥测。
 
 ## 快速开始
@@ -29,14 +31,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.1.0.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.2.0.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.1.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.2.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.1.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.2.0.tgz
    ```
 
 **方式 B：从本地克隆安装**
@@ -77,8 +79,8 @@ dsh plugin --profile web remove dsh-openkodo
 
 | 子页面 | 内容 |
 | --- | --- |
-| **概览** | 当前账号的三档额度、内联切换账号、「自动使用备用账号」开关、账号回退链摘要、插件启用开关与快捷入口 |
-| **账号** | 账号增删改、调整优先级（顺序即优先级）、为每个账号选择套餐档位、查看各账号额度 |
+| **概览** | 当前账号的三档额度、上一轮请求的花费、内联切换账号、「自动使用备用账号」开关、账号回退链摘要、最近一次账号切换、插件启用开关与快捷入口 |
+| **账号** | 账号增删改、调整优先级（顺序即优先级）、为每个账号选择套餐档位、查看各账号额度、最近一次账号切换 |
 | **模型** | 目录刷新与来源状态、搜索与筛选排序、显示开关、批量开启/关闭（可撤销）、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖、单模型 5 小时请求护栏与满额预估请求数 |
 | **外观** | 额度显示模式、输入栏胶囊样式与边框开关、侧边栏额度开关、模型选择器请求预估开关 |
 | **高级设置** | 网关地址、HTTP(S)/SOCKS5 代理、目录刷新与三类超时、请求重试策略、图片预算 |
@@ -107,6 +109,8 @@ dsh plugin --profile web remove dsh-openkodo
 
 模型选择器上的 `≈N/5h` 标记使用定价页的标准口径（`100K` 输入、90% 命中缓存 + `500` 输出），表示「一个满额 5 小时窗口可调用多少次」；关闭「在模型选择器显示请求预估」后不再发布。
 
+**单次请求花费**：除定期读取额度外，插件还读取上游返回的 `X-OpenKodo-Credits-Used-Micros` 与 `X-OpenKodo-Credits-Remaining-Micros`——非流式响应放在响应头里，流式响应放在 HTTP trailers 里——并在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费；两次额度读取之间，共享额度池余额会按这个值更新。trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers；把配置字段 `requestCredits` 设为 `false` 可关闭该能力，此时所有请求都走标准 fetch 传输。
+
 价格取自公开目录：DeepSeek 模型的非高峰价即标准价，高峰时段倍率单独标注；超过阈值的超长提示按高价档计算；未公布价格的模型不显示估算。
 
 估算值仅供选型与规划参考，真实成本取决于每轮对话的上下文长度与缓存命中率。额度缺失时插件会报错而不是显示 0；读取失败时界面会给出本地化的原因与下一步——该账号没有可用的 Key（提供「添加 API Key」入口）、401/403（Key 无效或已吊销，请到 OpenKodo 控制台核对后替换）、402（额度已用尽，可等待下一周期、充值或切换账号）、429（已触发 5 小时或并发上限，可等待额度释放或切换账号）——可重试的失败会保留上一次成功的数据。
@@ -119,6 +123,7 @@ dsh plugin --profile web remove dsh-openkodo
   - 额度 / 凭据原因：接手的账号成为该会话的主力，被拒绝的密钥冷却 5 分钟。
   - 瞬时限流：只临时借用备用账号，不改顺序；冷却遵循上游 `Retry-After`（限制在 1–300 秒）。
   - 已有输出或已计费用量的请求不会重发。
+- **切换提示**：最近一次账号切换会显示在输入栏胶囊、控制台概览、账号页与侧边栏额度卡。
 - **模型级错误不切号**：`403 model_not_in_plan`（模型不在套餐内）既不触发切换也不进入冷却。
 
 ## 与其他插件共存
@@ -159,7 +164,8 @@ dsh plugin --profile web remove dsh-openkodo
 | `requestImageMaxBytes` | `1048576` | 单张图片编码后的字节目标 |
 | `modelVisibility` | `{}` | 每个模型的显示开关 |
 | `modelLimits` | `{}` | 每个模型的上下文窗口 / 最大输出 / 思考预算覆盖 |
-| `modelProtocols` | `{}` | 每个模型的协议覆盖：`openai-completions` / `openai-responses` / `anthropic-messages`（配置字段，设置页不提供编辑器） |
+| `modelProtocols` | `{}` | 每个模型的协议覆盖：`openai-completions` / `openai-responses` / `anthropic-messages`（配置字段，设置页不提供编辑器；未覆盖时按公开目录能力与厂商自动选择） |
+| `requestCredits` | `true` | 是否读取 `X-OpenKodo-Credits-*` 响应头与 HTTP trailers 以显示上一轮请求的花费；`false` 时所有请求走标准 fetch 传输 |
 
 Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/headless.patch.yml)。
 
@@ -190,7 +196,10 @@ Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/head
 不会。请求只发往你配置的 `baseURL`（模型、公开目录、额度与推理）以及你配置的代理；密钥只保存在宿主凭据服务中——添加或替换 Key 时它会经本机浏览器 → Host 的 RPC 传递一次，保存后界面不再回显，也不会写入设置文档、日志或诊断信息。
 
 **Q：支持哪些协议？**
-每个模型只使用一种协议：默认 OpenAI Chat Completions，厂商为 Anthropic 的模型使用 Anthropic Messages；需要时通过配置字段 `modelProtocols` 按模型覆盖（例如 `openai-responses`）。v0.1 不支持 Google 协议。
+每个模型只使用一种协议，按公开目录自动选择：能力包含 `responses` 的模型使用 OpenAI Responses，厂商为 Anthropic 的模型使用 Anthropic Messages，其余使用 OpenAI Chat Completions。若 Responses 请求在输出任何内容之前被拒绝（404/405/501，或 400/422 指明不支持的字段或参数），插件会在 Chat Completions 上重试一次并记住该模型。需要时仍可通过配置字段 `modelProtocols` 按模型覆盖。本插件不支持 Google 协议。
+
+**Q：上一轮请求花了多少额度？**
+插件读取上游返回的 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`（非流式响应头、流式响应的 HTTP trailers），在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费；trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers。把 `requestCredits` 设为 `false` 可关闭该能力。
 
 **Q：额度接口会修改我的订阅或账单吗？**
 不会。`GET /api/plugin/usage` 是只读接口，插件也不会创建、修改或吊销密钥。

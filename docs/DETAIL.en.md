@@ -7,9 +7,11 @@ Connects **OpenKodo** models to DeepSeek Harness (DSH), shows quota inside the c
 ## What it does
 
 - **Model access**: registers the `dsh-openkodo` route (display name **DSH OpenKodo**). The catalog merges two sources: the authenticated `GET /v1/models` (which models your plan actually includes) and the public `GET /api/public/models` (prices, vendor, capabilities, release date).
-- **Protocol choice**: OpenAI Chat Completions by default; models whose public catalog vendor is Anthropic use Anthropic Messages. Override it per model through the `modelProtocols` configuration field.
-- **Quota insight**: a usage pill in the conversation composer, a sidebar quota card, a request-estimate badge in the model picker, and an opt-in sidebar console (Overview / Accounts / Models / Appearance / Advanced / About).
-- **Multiple accounts**: up to 20 accounts, with keys kept by the host credential service and optional failover to a backup account before any output.
+- **Protocol choice**: models whose public catalog capabilities include `responses` use OpenAI Responses by default, models whose vendor is Anthropic use Anthropic Messages, and everything else uses OpenAI Chat Completions. If a Responses request is refused before any output (404/405/501, or 400/422 naming an unsupported field or parameter), the plugin retries once on Chat Completions and remembers that model. Override it per model through the `modelProtocols` configuration field.
+- **Quota insight**: a usage pill in the conversation composer, a sidebar quota card, a request-estimate badge in the model picker, and an opt-in sidebar console (Overview / Accounts / Models / Appearance / Advanced / About). The collapsed sidebar icon shows quota as two arcs — the outer one for the 5-hour window and the inner one for the 7-day window — whose sweep follows what each window still allows, drawn in the danger tone when a window refuses requests.
+- **Per-request credits**: reads the upstream `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros` (response headers on non-streaming responses, HTTP trailers on streams), shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting `requestCredits` to `false` turns this off.
+- **Multiple accounts**: up to 20 accounts, with keys kept by the host credential service and optional failover to a backup account before any output. The last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
+- **Accessibility and consistency**: hit targets are at least 24px, inputs and segmented controls follow the host metrics, and the quota-failure copy in the sidebar card and the Overview is localized.
 
 ## Getting started
 
@@ -39,6 +41,8 @@ Every figure comes from the read-only `GET /api/plugin/usage` endpoint; amounts 
 
 The `≈N/5h` badge in the model picker uses the pricing page's standard basis (`100K` input with a 90% cache hit plus `500` output) to state how many requests one full 5-hour window allows. Prices come from the public catalog: for DeepSeek models the off-peak rate is the standard one and the peak-window ratio is shown separately; prompts above a published threshold use the high-rate tier.
 
+**Per-request credits**: besides the periodic quota reads, the plugin reads the upstream `X-OpenKodo-Credits-Used-Micros` and `X-OpenKodo-Credits-Remaining-Micros` — response headers on non-streaming responses, HTTP trailers on streams — shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting the configuration field `requestCredits` (default `true`) to `false` turns this off, and every request then goes through the standard fetch transport.
+
 Estimates are for planning only: the real cost depends on each turn's context length and cache-hit rate. The plugin never reads usage more often than the gateway allows (at most once per 10 seconds per account). A failed read is explained in the UI with a next step — no usable key for the account (with an **Add API key** action), 401/403 (the key is invalid or was revoked: check it in the OpenKodo console, then replace it), 402 (credits are exhausted: wait for the next period, top up or switch account) or 429 (the 5-hour or concurrency limit was reached: wait for capacity to free up or switch account) — and a retryable failure keeps the last successful data.
 
 ## Multiple accounts and failover
@@ -46,6 +50,7 @@ Estimates are for planning only: the real cost depends on each turn's context le
 - Account order is priority; the first account is the default for new sessions, and switching from the pill affects the current session only.
 - With **Automatic fallback** on, a quota, credential or rate-limit failure **before any output has been emitted** makes the plugin try the next usable account in order. A quota or credential reason promotes the serving account to the session's main account; a transient rate limit only borrows a backup without reordering.
 - A rejected key is cooled down: 5 minutes for credential or quota reasons, and the upstream `Retry-After` (clamped to 1–300 seconds) for rate limits.
+- The last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
 - "Model not in plan" (403 `model_not_in_plan`) is a model-scoped error: it triggers neither failover nor a cooldown.
 
 ## Coexistence with other plugins
@@ -58,7 +63,7 @@ Installed alongside `dsh-opencode-go`, neither plugin overrides the other: each 
 - The usage endpoint is read-only: the plugin never changes subscriptions, keys or billing.
 - API keys are stored only through the host credential service and are never written to the settings document, logs or diagnostics; when a key is added or replaced it crosses the local browser→Host RPC once and goes straight to the credential service, and the UI never echoes it after saving; `ok_live_` keys can be revoked in the OpenKodo console.
 - Missing statistics fail instead of showing zero, and all estimates are approximations.
-- v0.1 has no historical usage dashboard or export, and does not read the upstream `X-OpenKodo-*` response headers.
+- v0.2 still has no historical usage dashboard or export, and reads no upstream `X-OpenKodo-*` response headers other than `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`.
 - Requires DSH `0.2.1-rc.5` or newer; host seats such as the settings navigation icon exist only on DSH 0.2.2+, and older hosts use the plugin's own icon.
 
 Project home: https://github.com/miluli-web/dsh-openkodo

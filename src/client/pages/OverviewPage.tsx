@@ -3,7 +3,18 @@ import css from './OverviewPage.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
 import { isModelEnabled, type KodoUsage } from '../../contracts.ts'
-import { displayPercent, formatDateTime, monthlyLines, spendAmount, type en } from '../presentation.ts'
+import {
+  displayPercent,
+  failoverNoticeText,
+  formatDateTime,
+  lastRequestText,
+  monthlyLines,
+  spendAmount,
+  truncateDiagnostic,
+  usageFailureCopy,
+  type en,
+} from '../presentation.ts'
+import { classifyUsageFailure, type UsageFailure } from '../usage-failure.ts'
 import type { PageTranslate, PageViewProps } from './types.ts'
 
 /** The three quota windows, in the order the gateway reports them. */
@@ -51,7 +62,7 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   const accountRef = state.accounts.activeRef
   const usageReady = readUsage !== undefined
   const [quota, setQuota] = useState<{ value: KodoUsage; updatedAt: number } | null>(null)
-  const [quotaFailed, setQuotaFailed] = useState(false)
+  const [quotaFailure, setQuotaFailure] = useState<UsageFailure | null>(null)
   const [quotaRevision, setQuotaRevision] = useState(0)
   // The injected face is rebuilt on some host events (a locale change, for one),
   // so the readers travel through a ref and only the identity of the data being
@@ -60,13 +71,13 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   readers.current = { readUsage }
   useEffect(() => {
     if (quotaRevision === 0) setQuota(null)
-    setQuotaFailed(false)
+    setQuotaFailure(null)
     const read = readers.current.readUsage
     if (read === undefined) return
     let stopped = false
     void (quotaRevision > 0 ? read(true) : read()).then(
       next => { if (!stopped) setQuota({ value: next, updatedAt: Date.now() }) },
-      () => { if (!stopped) setQuotaFailed(true) },
+      (error: unknown) => { if (!stopped) setQuotaFailure(classifyUsageFailure(error)) },
     )
     return () => { stopped = true }
   }, [accountRef, usageReady, quotaRevision])
@@ -102,8 +113,10 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
     setQuotaRevision(value => value + 1)
     actions.loadAccounts()
   }
-  const usageNote = readUsage === undefined || quotaFailed ? t('usageUnavailable') : t('overviewLoading')
+  const usageNote = readUsage === undefined || quotaFailure ? t('usageUnavailable') : t('overviewLoading')
   const retained = active?.stale === true
+  const lastRequest = usage ? lastRequestText(usage, t, locale) : undefined
+  const switchNotice = usage?.lastSwitch ? failoverNoticeText(usage.lastSwitch, accounts, t) : undefined
   const modelEntries = state.models.status === 'ready' ? state.models.entries : undefined
   const enabledModels = modelEntries ? modelEntries.filter(model => isModelEnabled(model, state.modelVisibility)).length : 0
   const guardrails = usage
@@ -157,7 +170,13 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
             </div>
           </div>
           {retained ? <p className={css.note} role="status">{t('usageStaleHint')}</p> : null}
-          {usage === null ? <p className={css.note} role={readUsage === undefined || quotaFailed ? undefined : 'status'}>{usageNote}</p> : <>
+          {usage === null ? <div className={css.note}>
+            <p role={readUsage === undefined || quotaFailure ? undefined : 'status'}>{usageNote}</p>
+            {quotaFailure ? <>
+              <p className={css.failed} role="alert">{usageFailureCopy(quotaFailure, t)}</p>
+              {quotaFailure.message ? <p className={css.diagnostic}>{truncateDiagnostic(quotaFailure.message)}</p> : null}
+            </> : null}
+          </div> : <>
             <h3 className={css.sectionTitle}>{t('overviewQuotaTitle')}</h3>
             <div className={css.quotas}>
               {WINDOWS.map(window => {
@@ -206,6 +225,8 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
                 })}
               </div>
             </> : null}
+            {lastRequest ? <p className={css.note} title={usage?.lastRequest?.requestId}>{lastRequest}</p> : null}
+            {switchNotice ? <p className={css.note} role="status">{switchNotice}</p> : null}
           </>}
           {accounts.length > 1 ? <div className={css.fallbackChain}>
             <span className={css.fallbackLabel}>{t('overviewFallbackOrder')}</span>

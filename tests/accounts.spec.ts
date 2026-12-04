@@ -252,7 +252,10 @@ describe('seamless account fallback', () => {
         return fetcher(input, init)
       })
       let keyA = 'old-key', generation = 0
-      const config = configOf(gateway.baseURL, { accounts, apiKeyEnv: 'ACCOUNT_A', autoSwitch: true })
+      // The stub holds the old-key attempt in flight through the standard fetch
+      // path; the credits transport would bypass it, while the fencing under test
+      // is transport-independent.
+      const config = configOf(gateway.baseURL, { accounts, apiKeyEnv: 'ACCOUNT_A', autoSwitch: true, requestCredits: false })
       const adapter = new OpenKodoAdapter({ config: () => config, accountGeneration: () => generation,
         resolveApiKey: async config => config.apiKeyEnv === 'ACCOUNT_A' ? keyA : 'backup-key' })
       const old = drain(adapter.stream(request()))

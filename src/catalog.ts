@@ -366,11 +366,25 @@ function isServablePublicRow(row: Record<string, unknown>): boolean {
   return row.kind === 'chat' && row.is_active !== false && row.coming_soon !== true
 }
 
+/**
+ * The wire protocol one model speaks.
+ *
+ * The public catalog decides: an Anthropic vendor speaks Anthropic Messages, and
+ * every other model speaks OpenAI Responses when the catalog says the model
+ * supports it — that is the documented default for OpenKodo's OpenAI-compatible
+ * models. Chat Completions remains the base every other model uses, and a
+ * profile override always wins.
+ * @param id - model id.
+ * @param publicRow - the model's public catalog row, when it has one.
+ * @param overrides - per-model protocol overrides from the profile.
+ * @returns the protocol the adapter dispatches for this model.
+ */
 function protocolOf(id: string, publicRow: Record<string, unknown> | undefined,
   overrides: Readonly<Record<string, KodoProtocol>> | undefined): KodoProtocol {
   const override = overrides?.[id]
   if (override !== undefined && isKodoProtocol(override)) return override
-  return publicRow?.provider === 'anthropic' ? 'anthropic-messages' : 'openai-completions'
+  if (publicRow?.provider === 'anthropic') return 'anthropic-messages'
+  return capabilityList(publicRow).includes('responses') ? 'openai-responses' : 'openai-completions'
 }
 
 function capabilityList(row: Record<string, unknown> | undefined): string[] {
@@ -543,15 +557,21 @@ function waitForSnapshot(pending: Promise<CatalogSnapshot>, signal?: AbortSignal
   })
 }
 
-/** Hand pi-ai exactly the protocols the served models use, and nothing else. */
+/**
+ * Hand pi-ai exactly the protocols the served models use, plus Chat Completions.
+ *
+ * Chat Completions is always registered because it is the fallback a refused
+ * Responses request retries on; registering it unconditionally costs nothing and
+ * keeps that recovery available even when every served model prefers Responses.
+ * @param baseURL - the OpenAI-compatible base URL.
+ * @param models - the served models.
+ * @returns the provider the adapter dispatches through.
+ */
 function buildProvider(baseURL: string, models: readonly Model<Api>[]): Provider {
   const apis = new Set(models.map(model => model.api))
-  const api: Partial<Record<Api, ProviderStreams>> = {}
+  const api: Partial<Record<Api, ProviderStreams>> = { 'openai-completions': openAICompletionsApi }
   if (apis.has('anthropic-messages')) api['anthropic-messages'] = anthropicMessagesApi
-  if (apis.has('openai-completions')) api['openai-completions'] = openAICompletionsApi
   if (apis.has('openai-responses')) api['openai-responses'] = openAIResponsesApi
-  // `createProvider` rejects an empty map; a directory without models dispatches nothing.
-  if (Object.keys(api).length === 0) api['openai-completions'] = openAICompletionsApi
   return createProvider({
     id: SDK_PROVIDER_ID, name: DISPLAY_NAME, baseUrl: baseURL,
     auth: { apiKey: { name: 'OpenKodo API key', resolve: () => Promise.resolve({ auth: {}, source: 'OpenKodo API key' }) } },

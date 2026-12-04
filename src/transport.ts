@@ -46,15 +46,32 @@ export class ProxyTransport {
     if (!address) { this.retire(); return undefined }
     return (input, init) => {
       if (this.disposed) return Promise.reject(new Error('OpenKodo proxy transport is disposed'))
-      if (this.current?.address !== address) {
-        const url = new URL(address)
-        const dispatcher = url.protocol === 'socks5:' ? new Socks5ProxyAgent(url, { connect: socksProxyConnector }) : new ProxyAgent(address)
-        this.retire()
-        this.current = { address, dispatcher }
-      }
-      const options: RequestInit & { dispatcher: Dispatcher } = { ...init, dispatcher: this.current.dispatcher }
+      const dispatcher = this.dispatcherFor(address)
+      const options: RequestInit & { dispatcher?: Dispatcher } = { ...init, ...dispatcher === undefined ? {} : { dispatcher } }
       return globalThis.fetch(input, options)
     }
+  }
+
+  /**
+   * The dispatcher a proxy address resolves to, created on first use.
+   *
+   * The credits path drives undici's dispatcher API directly, so it needs the
+   * same pooled agent the fetch path uses; sharing it keeps one connection pool
+   * and one retirement path per address.
+   * @param raw - the configured proxy URL; blank selects the direct transport.
+   * @returns the dispatcher, or undefined for the direct transport.
+   */
+  dispatcherFor(raw?: string): Dispatcher | undefined {
+    if (this.disposed) return undefined
+    const address = assertProxyURL(raw)
+    if (!address) return undefined
+    if (this.current?.address !== address) {
+      const url = new URL(address)
+      const dispatcher = url.protocol === 'socks5:' ? new Socks5ProxyAgent(url, { connect: socksProxyConnector }) : new ProxyAgent(address)
+      this.retire()
+      this.current = { address, dispatcher }
+    }
+    return this.current.dispatcher
   }
 
   /** Close replaced pools after their in-flight response bodies have finished. */

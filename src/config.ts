@@ -87,6 +87,8 @@ const fields = {
     thinkingBudgets: z.union([z.const(null), z.array(z.number().step(1).min(1).max(MAX_THINKING_BUDGET_TOKENS).required()).max(16)]),
   })])).default({}),
   modelProtocols: z.dict(z.union(KODO_PROTOCOLS.map(protocol => z.const(protocol))).required()).default({}),
+  // Trailers need undici's dispatcher API, so this switch also selects the transport.
+  requestCredits: z.boolean().default(true),
 }
 
 /** Plain configuration values used by validation and direct adapter consumers. */

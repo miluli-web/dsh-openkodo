@@ -1,6 +1,6 @@
 /** English and Chinese copy, shared formatters and the native Host-token theme. */
 import { useSyncExternalStore, type CSSProperties } from 'react'
-import type { KodoUsage } from '../contracts.ts'
+import type { KodoAccountSwitch, KodoUsage } from '../contracts.ts'
 
 /** Copy dictionaries for the OpenKodo settings page. English is the key-set source of truth. */
 
@@ -47,6 +47,16 @@ export const en = {
   accountFallbackQuota: 'The account reached its quota; this request temporarily used',
   accountFallbackRateLimit: 'The account was rate-limited; this request temporarily used',
   accountFallbackCredential: 'The key was unavailable or rejected; this request temporarily used',
+  switchNotice_quota: 'Quota reached on {from}; this request used {to}',
+  'switchNotice_rate-limit': 'Rate-limited on {from}; this request temporarily used {to}',
+  switchNotice_credential: 'Key rejected on {from}; this request temporarily used {to}',
+  lastRequestLabel: 'Last request',
+  relativeNow: 'just now',
+  relativeSeconds: '{value}s ago',
+  relativeMinutes: '{value}m ago',
+  relativeHours: '{value}h ago',
+  relativeDays: '{value}d ago',
+  quotaIconLabel: 'OpenKodo quota: {rolling} {rollingLeft}% left · {weekly} {weeklyLeft}% left',
   accountsSummary: '{count} accounts · New chats use {name}',
   accountsSummaryEmpty: 'No accounts yet',
   accountsAvailability: '{ready}/{total} configured',
@@ -140,7 +150,6 @@ export const en = {
   limitsFilterLabel: 'Find a model',
   limitsFilterPlaceholder: 'Search by model name or id…',
   limitsSummary: '{count} customized',
-  limitsModel: 'Model',
   limitsContext: 'Context window',
   limitsOutput: 'Max output',
   thinkingBudgets: 'Thinking budgets',
@@ -450,6 +459,16 @@ export const zh: typeof en = {
   accountFallbackQuota: '当前账号额度耗尽，本次请求已临时改用：',
   accountFallbackRateLimit: '当前账号触发请求限流，本次请求已临时改用：',
   accountFallbackCredential: '当前 Key 不可用或被拒绝，本次请求已临时改用：',
+  switchNotice_quota: '{from} 额度耗尽，本次请求改用 {to}',
+  'switchNotice_rate-limit': '{from} 触发限流，本次请求已临时改用 {to}',
+  switchNotice_credential: '{from} 的 Key 不可用或被拒绝，本次请求已临时改用 {to}',
+  lastRequestLabel: '上次请求',
+  relativeNow: '刚刚',
+  relativeSeconds: '{value} 秒前',
+  relativeMinutes: '{value} 分钟前',
+  relativeHours: '{value} 小时前',
+  relativeDays: '{value} 天前',
+  quotaIconLabel: 'OpenKodo 额度：{rolling} 剩余 {rollingLeft}% · {weekly} 剩余 {weeklyLeft}%',
   accountsSummary: '{count} 个 · 新会话默认 {name}',
   accountsSummaryEmpty: '尚未添加账号',
   accountsAvailability: '{ready}/{total} 已配置',
@@ -543,7 +562,6 @@ export const zh: typeof en = {
   limitsFilterLabel: '查找模型',
   limitsFilterPlaceholder: '按模型名称或 ID 搜索…',
   limitsSummary: '{count} 个已自定义',
-  limitsModel: '模型',
   limitsContext: '上下文窗口',
   limitsOutput: '最大输出',
   thinkingBudgets: '思考预算',
@@ -1072,6 +1090,91 @@ export function truncateDiagnostic(message: string, max = 512): string {
   return message.length > max ? `${message.slice(0, max)}…` : message
 }
 
+const requestCreditFormatters = new Map<string, Intl.NumberFormat>()
+
+/**
+ * The credits of one finished request. Per-request amounts are tiny, so they
+ * keep enough decimals to stay readable and a non-zero value never prints as
+ * "$0.00".
+ * @param amount - the credits the gateway reported, in US dollars.
+ * @param locale - active client locale.
+ * @returns the formatted amount.
+ */
+export function formatRequestCredits(amount: number, locale?: string): string {
+  if (!Number.isFinite(amount) || amount === 0) return formatCredits(0, locale)
+  const digits = Math.min(8, Math.max(4, Math.ceil(-Math.log10(Math.abs(amount))) + 1))
+  const key = `${locale ?? ''}:${digits}`
+  let formatter = requestCreditFormatters.get(key)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol',
+      minimumFractionDigits: digits, maximumFractionDigits: digits })
+    requestCreditFormatters.set(key, formatter)
+  }
+  return formatter.format(amount)
+}
+
+/**
+ * A compact relative time, in the same units the quota windows use.
+ * @param at - the event time in Unix milliseconds.
+ * @param t - copy lookup.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the relative time.
+ */
+export function formatRelativeTime(at: number, t: CopyTranslate, now = Date.now()): string {
+  const elapsed = Math.max(0, now - at)
+  const seconds = Math.floor(elapsed / 1000)
+  if (seconds < 3) return t('relativeNow')
+  if (seconds < 60) return t('relativeSeconds', { value: seconds })
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return t('relativeMinutes', { value: minutes })
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return t('relativeHours', { value: hours })
+  return t('relativeDays', { value: Math.floor(hours / 24) })
+}
+
+/**
+ * The per-request credits line, or undefined when the gateway reported none.
+ * @param usage - the account's live usage.
+ * @param t - copy lookup.
+ * @param locale - active client locale.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the line, or undefined.
+ */
+export function lastRequestText(
+  usage: KodoUsage,
+  t: CopyTranslate,
+  locale?: string,
+  now = Date.now(),
+): string | undefined {
+  const last = usage.lastRequest
+  if (last === undefined) return undefined
+  const parts = [formatRequestCredits(last.used, locale)]
+  if (last.model !== undefined) parts.push(last.model)
+  parts.push(formatRelativeTime(last.at, t, now))
+  return `${t('lastRequestLabel')} ${parts.join(' · ')}`
+}
+
+/**
+ * One account-switch notice naming both accounts, the reason and when it
+ * happened. An account without a display name falls back to its reference.
+ * @param notice - the switch the Host recorded for this account.
+ * @param accounts - the account set the notice refers to.
+ * @param t - copy lookup.
+ * @param now - the current time in Unix milliseconds.
+ * @returns the notice text.
+ */
+export function failoverNoticeText(
+  notice: KodoAccountSwitch,
+  accounts: readonly { apiKeyEnv: string; name?: string }[],
+  t: CopyTranslate,
+  now = Date.now(),
+): string {
+  const nameOf = (ref: string): string => accounts.find(account => account.apiKeyEnv === ref)?.name || ref
+  const key = notice.reason === 'quota' ? 'switchNotice_quota'
+    : notice.reason === 'rate-limit' ? 'switchNotice_rate-limit' : 'switchNotice_credential'
+  return `${t(key, { from: nameOf(notice.fromRef), to: nameOf(notice.toRef) })} · ${formatRelativeTime(notice.at, t, now)}`
+}
+
 /**
  * The localized reason and next step for one refused usage read. The Host
  * message stays English and is only ever a secondary diagnostic line.
@@ -1180,6 +1283,18 @@ export function themeStyle(tokens: KodoThemeTokens): CSSProperties {
     '--kodo-radius-card': tokens.radiusCard,
     '--kodo-radius-popover': tokens.radiusPopover,
     '--kodo-radius-modal': tokens.radiusModal,
+    /* Control metrics shared by every surface, so the settings section and the
+       console page cannot drift apart. */
+    '--kodo-radius-input': tokens.radiusCard,
+    '--kodo-hairline': '0.5px',
+    '--kodo-control-height': '32px',
+    '--kodo-control-font-size': '14px',
+    '--kodo-chip-height': '28px',
+    '--kodo-chip-font-size': '13px',
+    '--kodo-tab-height': '38px',
+    '--kodo-tab-font-size': '13px',
+    '--kodo-tab-padding': '0 11px',
+    '--kodo-hit-target': '24px',
     '--kodo-focus-width': tokens.focusWidth,
     '--kodo-display-weight': tokens.displayWeight,
     '--kodo-display-tracking': tokens.displayTracking,

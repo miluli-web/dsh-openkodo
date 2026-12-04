@@ -17,6 +17,8 @@ import {
   type KodoPlan,
   parseKodoUsage,
   type KodoUsage,
+  type KodoRequestCredits,
+  type UsageWindow,
   assertProxyURL,
 } from './contracts.ts'
 import { credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
@@ -34,6 +36,7 @@ import {
   readUsageError,
 } from './transport.ts'
 import { readOpenKodoUsage } from './usage.ts'
+import type { RequestCreditMicros } from './credits.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 
 export interface AccountSettingsWriter {
@@ -454,6 +457,26 @@ interface UsageIdentity {
   lastResult?: KodoUsage
 }
 
+/**
+ * Move the monthly pool to a balance the gateway just reported.
+ *
+ * The pool's cap is a plan fact, so only the spend side moves. An account
+ * without a pool (welcome credits or wallet only) keeps its balance-shaped row.
+ * @param window - the last reading's monthly window.
+ * @param remaining - the pool balance after the request, in US dollars.
+ * @returns the patched window.
+ */
+function patchMonthlyWindow(window: UsageWindow, remaining: number): UsageWindow {
+  if (window.limit === undefined || window.limit <= 0) return window
+  const used = Math.round(Math.max(0, window.limit - remaining) * 100) / 100
+  return {
+    ...window,
+    status: remaining <= 0 ? 'rate-limited' : 'ok',
+    percent: Math.round(Math.min(100, Math.max(0, (used / window.limit) * 100)) * 100) / 100,
+    used,
+  }
+}
+
 /** Account statistics are fetched on the Host; credentials never enter the browser. */
 export class KodoUsageService extends TypertRemoteService {
   private readonly identities = new Map<string, UsageIdentity>()
@@ -485,6 +508,39 @@ export class KodoUsageService extends TypertRemoteService {
       throw new RemoteError('gateway/bad-request', 'Unknown OpenKodo account', {})
     }
     return this.readRef(ref)
+  }
+
+  /**
+   * Record what the gateway said one finished request cost.
+   *
+   * The value arrives between quota reads, so the pool balance is patched into
+   * the last reading instead of forcing another upstream call; the next read
+   * inside the spacing window then returns the patched snapshot, and a later one
+   * refreshes the rolling windows from upstream.
+   * @param ref - the account that served the request.
+   * @param credits - the amounts the gateway reported, in micro-credits.
+   */
+  recordRequestCredits(ref: string, credits: RequestCreditMicros): void {
+    const refs = this.options.accountRefs?.()
+    if (refs && !refs.includes(ref)) return
+    const record = this.identities.get(ref)
+    // Without a cached reading there is nothing to patch: the next read reports
+    // the same facts from upstream and carries the credits as `lastRequest`.
+    if (record?.lastResult === undefined) return
+    const remaining = credits.remainingMicros / 1_000_000
+    const reported: KodoRequestCredits = {
+      used: credits.usedMicros / 1_000_000,
+      remaining,
+      at: Number.isSafeInteger(credits.at) && credits.at >= 0 ? credits.at : Date.now(),
+      ...credits.model === undefined ? {} : { model: credits.model },
+      ...credits.requestId === undefined ? {} : { requestId: credits.requestId },
+    }
+    record.lastResult = {
+      ...record.lastResult,
+      monthly: patchMonthlyWindow(record.lastResult.monthly, remaining),
+      balance: Math.round(remaining * 100) / 100,
+      lastRequest: reported,
+    }
   }
 
   private async readRef(ref?: string): Promise<KodoUsage> {

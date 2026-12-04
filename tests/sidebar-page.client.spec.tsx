@@ -13,6 +13,7 @@ import { pageTabStore, resetPageTab } from '../src/client/pages/nav.ts'
 import { CLIENT_BUILD_INFO } from '../src/client/build-info.ts'
 import { buildDiagnosticsMarkdown } from '../src/client/pages/AboutPage.tsx'
 import { en } from '../src/client/presentation.ts'
+import { RemoteError } from './support/client.tsx'
 import { pageShellOf, pageStateOf, usageOf } from './support/pages.tsx'
 
 afterEach(() => { cleanup(); resetPageTab() })
@@ -183,6 +184,53 @@ describe('overview tab', () => {
     expect(screen.getByText(en.overviewOnboardTitle)).toBeTruthy()
     expect(screen.getByRole('button', { name: en.usageAddKey })).toBeTruthy()
     expect(screen.queryByText(en.usageUnavailable)).toBeNull()
+  })
+
+  it('shows the last request and the failover notice on the account card', async () => {
+    const usage = usageOf({
+      lastRequest: { used: 0.0018, remaining: 12.34, model: 'deepseek-v4.1-flash-1017', requestId: 'req_abc', at: Date.now() - 12_500 },
+      lastSwitch: { fromRef: 'OPENKODO_API_KEY', toRef: 'DSH_OPENKODO_ACCOUNT_AA', reason: 'rate-limit', at: Date.now() - 60_000 - 500 },
+    })
+    const shell = pageShellOf({
+      state: {
+        accounts: {
+          entries: [
+            { id: '1', name: 'Primary', apiKeyEnv: 'OPENKODO_API_KEY', configured: true, usage, updatedAt: Date.now() },
+            { id: '2', name: 'Backup', apiKeyEnv: 'DSH_OPENKODO_ACCOUNT_AA', configured: true },
+          ],
+          activeRef: 'OPENKODO_API_KEY', autoSwitch: true, busy: false, blocked: false, refreshing: false,
+        },
+      },
+      readers: { readUsage: vi.fn(async () => usage) },
+    })
+    render(<KodoPage {...shell} />)
+    await waitFor(() => { expect(screen.getByText(/Last request/)).toBeTruthy() })
+    const line = screen.getByText(/Last request/)
+    expect(line.textContent).toContain('$0.0018')
+    expect(line.textContent).toContain('deepseek-v4.1-flash-1017')
+    expect(line.getAttribute('title')).toBe('req_abc')
+    expect(screen.getByText(/Rate-limited on Primary; this request temporarily used Backup/)).toBeTruthy()
+  })
+
+  it('shows the localized failure reason when the quota read is refused', async () => {
+    const shell = pageShellOf({
+      state: {
+        accounts: {
+          entries: [{ id: '1', name: 'Primary', apiKeyEnv: 'OPENKODO_API_KEY', configured: true }],
+          activeRef: 'OPENKODO_API_KEY', autoSwitch: true, busy: false, blocked: false, refreshing: false,
+        },
+      },
+      readers: {
+        readUsage: vi.fn(async () => {
+          throw new RemoteError('openkodo/usage-unavailable', 'Host diagnostic', {
+            retryable: true, retainPrevious: false, status: 429,
+          })
+        }),
+      },
+    })
+    render(<KodoPage {...shell} />)
+    await waitFor(() => { expect(screen.getByRole('alert').textContent).toContain(en.usageErrorRateLimit) })
+    expect(screen.getByText('Host diagnostic')).toBeTruthy()
   })
 
   it('shows the onboarding guide while no account exists', () => {

@@ -28,13 +28,15 @@ import {
 } from '../contracts.ts'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { OpenKodoSettings } from './controller.ts'
-import { KodoMark } from './KodoMark.tsx'
+import { classifyUsageFailure, type UsageFailure } from './usage-failure.ts'
 import type { SharedModelCatalog } from './model-catalog-store.ts'
 import {
   displayPercent,
+  failoverNoticeText,
   formatDateTime,
   formatTokenCount,
   isWindowLimited,
+  lastRequestText,
   monthlyLines,
   spendAmount,
   themeStyle,
@@ -42,6 +44,7 @@ import {
   usageFailureCopy,
   useKodoThemeTokens,
 } from './presentation.ts'
+import { KODO_ROW_GEOMETRY, KodoMark } from './KodoMark.tsx'
 import { estimateModelQuota } from '../quota-estimate.ts'
 
 export interface UsagePillProps {
@@ -78,41 +81,7 @@ const noConversation = () => undefined
 
 const noSubscription = () => () => {}
 
-interface UsageFailure {
-  /** The Host's own diagnostic; only ever a secondary line, never the headline. */
-  message?: string
-  retainPrevious: boolean
-  source?: string
-  lastSwitch?: KodoAccountSwitch
-  /** Upstream HTTP status of the refused read, when the Host reported one. */
-  status?: number
-  /** The active account has no usable credential at all. */
-  missingCredential?: boolean
-}
-
-/**
- * Classify one refused read. A domain failure keeps the Host's bounded,
- * redacted message as a secondary diagnostic; anything else still shows a
- * reason instead of an empty notice.
- */
-function usageFailure(error: unknown): UsageFailure {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : undefined
-  if (error && typeof error === 'object' && 'code' in error && error.code === 'openkodo/usage-unavailable'
-    && 'details' in error && error.details && typeof error.details === 'object') {
-    const details = error.details as Record<string, unknown>
-    let lastSwitch: KodoAccountSwitch | undefined
-    try { if (details.lastSwitch) lastSwitch = parseAccountSwitch(details.lastSwitch) } catch { /* Ignore malformed notices. */ }
-    return {
-      ...(message === undefined ? {} : { message }),
-      retainPrevious: details.retryable === true && details.retainPrevious === true,
-      ...(typeof details.source === 'string' ? { source: details.source } : {}),
-      ...(lastSwitch ? { lastSwitch } : {}),
-      ...(typeof details.status === 'number' && Number.isSafeInteger(details.status) ? { status: details.status } : {}),
-      ...(details.missingCredential === true ? { missingCredential: true } : {}),
-    }
-  }
-  return { retainPrevious: false, ...(message === undefined ? {} : { message }) }
-}
+const usageFailure = classifyUsageFailure
 
 /** A hung readUsage must not hold the refresh latch forever: after this long the
  *  cycle gives up, keeping the last reading but flagging it stale, so the minute
@@ -572,6 +541,51 @@ function SidebarAccountPicker({ accounts, activeRef, callingRef, accountName, t,
   </span>
 }
 
+/** What one window still allows, as a whole percentage. */
+function remainingShare(window: UsageWindow): number {
+  if (isWindowLimited(window)) return 0
+  return Math.max(0, Math.min(100, Math.floor(100 - window.percent)))
+}
+
+/** A window that allows nothing still keeps this much of its arc visible. */
+const MIN_ARC_SWEEP = 8
+
+/**
+ * The collapsed sidebar glyph: the mark's two arcs sweep with what the 5-hour
+ * (outer) and 7-day (inner) windows still allow, and a window that refuses
+ * requests draws in the danger tone.
+ */
+function QuotaMark({ usage, size }: { usage: KodoUsage; size: number }) {
+  const glyph = KODO_ROW_GEOMETRY
+  const arcs = [
+    { d: glyph.outer, window: usage.rolling, role: 'rolling' },
+    { d: glyph.inner, window: usage.weekly, role: 'weekly' },
+  ] as const
+  return <svg
+    viewBox={`0 0 ${glyph.viewBox} ${glyph.viewBox}`}
+    width={size}
+    height={size}
+    fill="none"
+    aria-hidden="true"
+    style={{ display: 'block' }}
+  >
+    {arcs.map(arc => <path
+      key={arc.role}
+      d={arc.d}
+      pathLength={100}
+      strokeDasharray={`${Math.max(MIN_ARC_SWEEP, remainingShare(arc.window))} 100`}
+      className={css.iconArc}
+      data-role={arc.role}
+      data-level={windowTone(arc.window)}
+      stroke="currentColor"
+      strokeWidth={glyph.strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />)}
+    <circle cx={glyph.dot.cx} cy={glyph.dot.cy} r={glyph.dot.r} fill="currentColor" />
+  </svg>
+}
+
 /** The per-model 5-hour request guardrails the gateway reports for this account. */
 function GuardrailRows({ usage, t, getLocale }: {
   usage: KodoUsage
@@ -812,6 +826,13 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
     : ''
   const monthlyAlert = Boolean(usage && windowTone(usage.monthly) !== 'normal')
   const limited = Boolean(usage && (isWindowLimited(usage.rolling) || isWindowLimited(usage.weekly) || isWindowLimited(usage.monthly)))
+  const lastRequest = usage ? lastRequestText(usage, t, getLocale?.()) : undefined
+  const iconLabel = usage
+    ? t('quotaIconLabel', {
+      rolling: t('usageRollingShort'), rollingLeft: remainingShare(usage.rolling),
+      weekly: t('usageWeekShort'), weeklyLeft: remainingShare(usage.weekly),
+    })
+    : undefined
   const label = usage
     ? `${t('usageRollingShort')} ${displayPercent(usage.rolling)}% · ${t('usageWeekShort')} ${displayPercent(usage.weekly)}%${sidebar ? ` · ${t('usage_monthly')} ${displayPercent(usage.monthly)}%` : monthlyAlert ? ` · ${t('usageMonthShort')} ${displayPercent(usage.monthly)}%` : ''}${limited ? ` · ${t('usageLimited')}` : ''}${failure || stale ? ` · ${t('usageStaleShort')}` : ''}${staleUpdated}${notice ? ` · ${t('usageFallbackShort')}` : ''}${accounts.length > 1 ? ` · ${accountName}` : ''}`
     : `${failure ? t('usageUnavailable') : stale ? t('usageRefreshFailed') : '…'}${notice ? ` · ${t('usageFallbackShort')}` : ''}${accounts.length > 1 ? ` · ${accountName}` : ''}`
@@ -840,7 +861,8 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
       aria-controls={!sidebar ? panelId : undefined}
       aria-haspopup={sidebar ? undefined : 'dialog'} data-fallback={notice ? '' : undefined}
       data-stale={failure || stale ? '' : undefined}
-      aria-label={`${t('usageTitle')}: ${label}`} title={label}
+      aria-label={variant === 'sidebar-icon' && iconLabel ? iconLabel : `${t('usageTitle')}: ${label}`}
+      title={variant === 'sidebar-icon' && iconLabel ? iconLabel : label}
       onClick={sidebar ? undefined : () => {
         if (open) { setOpen(false); focusTrigger() } else { setView('usage'); setOpen(true) }
       }}>
@@ -871,9 +893,18 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
             className={requestLevel(usage.requests) ?? ''} />
           <strong>{t('usageRequestsCount', { used: usage.requests.used, limit: usage.requests.limit })}</strong>
         </span> : null}
-        {failure ? <span className={css.sidebarStatus} role="status" title={failure.message}>{t('usageUnavailable')}</span> : null}
+        {failure ? <span className={css.sidebarStatus} role="status">
+          {usageFailureCopy(failure, t)}
+          {failure.message ? <span className={css.sidebarDiagnostic} title={truncateDiagnostic(failure.message)}>{truncateDiagnostic(failure.message)}</span> : null}
+        </span> : null}
         {!failure && stale && current ? <span className={css.sidebarStatus} data-stale="">{t('usageStaleShort')}</span> : null}
-      </> : variant === 'sidebar-icon' ? <KodoMark size={17} />
+        {lastRequest ? <span className={css.sidebarNote} title={usage?.lastRequest?.requestId}>{lastRequest}</span> : null}
+        {usage?.lastSwitch ? <span className={css.sidebarNote} role="status">
+          {failoverNoticeText(usage.lastSwitch, accounts, t)}
+        </span> : null}
+      </> : variant === 'sidebar-icon' ? (usage
+        ? <QuotaMark usage={usage} size={17} />
+        : <KodoMark size={17} />)
         : usage ? <UsageTriggerContent style={pillStyle} rolling={usage.rolling} weekly={usage.weekly} monthly={usage.monthly}
           rollingShort={t('usageRollingShort')} weekShort={t('usageWeekShort')} monthShort={t('usageMonthShort')}
           accountName={accounts.length > 1 ? accountName : undefined}
@@ -1014,6 +1045,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
             })}
           </div>
           <GuardrailRows usage={usage} t={t} getLocale={getLocale} />
+          {lastRequest ? <p className={css.hint} title={usage.lastRequest?.requestId}>{lastRequest}</p> : null}
         </> : failure || stale ? null : <p className={css.hint}>{t('usageLoading')}</p>}
         {usage && catalogModels && activeModelId ? (() => {
           const activeEntry = catalogModels.find(entry => entry.id === activeModelId)

@@ -36,6 +36,7 @@
   cursor: pointer;
 }
 .accountHandle {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
@@ -51,6 +52,8 @@
   transition: opacity 120ms ease;
   -webkit-user-drag: element;
 }
+/* The visible grip stays 18px; the hit area reaches the 24px target. */
+.accountHandle::after { content: ''; position: absolute; inset: -3px; }
 .accountRow:hover .accountHandle, .accountHandle:focus-visible { opacity: 1; }
 .accountHandle:disabled { cursor: default; opacity: .4; }
 .accountHandle:focus-visible, .accountToggle:focus-visible, .accountRetry:focus-visible {
@@ -109,7 +112,7 @@
 }
 .accountBar[data-level='high'] .accountBarFill { background: var(--kodo-warning); }
 .accountBar[data-level='limited'] .accountBarFill { background: var(--kodo-danger); }
-.accountToggle { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); cursor: pointer; }
+.accountToggle { flex: none; display: grid; place-items: center; width: var(--kodo-hit-target); height: var(--kodo-hit-target); padding: 0; border: 0; border-radius: var(--kodo-radius-small); background: none; color: var(--kodo-muted); cursor: pointer; }
 .accountToggle:hover { background: var(--kodo-surface-2); color: var(--kodo-text); }
 .accountProblems { display: flex; align-items: baseline; gap: 8px; padding: 0 12px 10px 76px; }
 .accountRetry { flex: none; border: none; background: none; padding: 0; font: inherit; font-size: 11.5px; line-height: 1.5; color: var(--kodo-accent); cursor: pointer; }
@@ -176,6 +179,7 @@
 .accountBentoAmount { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.4; color: var(--kodo-text); font-variant-numeric: tabular-nums; }
 .accountBentoNote { font-family: var(--kodo-number-font); font-size: 11px; line-height: 1.4; color: var(--kodo-muted); font-variant-numeric: tabular-nums; }
 .accountDiagnostic { margin: 2px 0 0; font-size: 11px; line-height: 1.5; color: var(--kodo-muted); overflow-wrap: anywhere; }
+.accountNotice { margin: 6px 0 0; padding: 0 10px; font-size: 11px; line-height: 1.5; color: var(--kodo-warning); }
 /* Add-account and the fallback switch share the closing bar below the cards. */
 .accountsFoot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--kodo-border); }
 .addAccount { align-self: center; min-height: 30px; }
@@ -347,15 +351,15 @@
 }
 
 .input {
-  height: 36px;
+  height: var(--kodo-control-height);
   padding: 0 12px;
-  /* The Host's hairline border is decorative; a control boundary needs WCAG
-     1.4.11 3:1, so inputs use the plugin's contrast-checked strong border. */
-  border: 1px solid var(--kodo-border-strong);
-  border-radius: var(--kodo-radius-control);
+  /* The host's hairline border, as the UX review asked: the boundary contrast
+     token stays available for the focus halo instead. */
+  border: var(--kodo-hairline) solid var(--kodo-border);
+  border-radius: var(--kodo-radius-input);
   background: var(--kodo-surface-sunken);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--kodo-control-font-size);
   line-height: 1.5;
   color: var(--kodo-text);
 }
@@ -483,7 +487,9 @@
 .composerStyleZone[data-inactive='true'] { opacity: .54; }
 
 /* The hint mark a label carries: the Host's own question glyph, its own bubble. */
-.info { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; line-height: 1; color: var(--kodo-muted); cursor: help; }
+.info { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; line-height: 1; color: var(--kodo-muted); cursor: help; }
+/* The glyph stays 16px; the hit area reaches the 24px target. */
+.info::after { content: ''; position: absolute; inset: -4px; }
 .info:hover, .info:focus-visible { color: var(--kodo-text); }
 .info:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; border-radius: var(--kodo-radius-small); }
 .info svg { width: 13px; height: 13px; }
@@ -493,12 +499,12 @@
 /* A segmented control for the two small enums: every option is visible at once and
    one thumb slides between equal-width segments. The switch animates transform and
    colour only, so choosing an option never lays the row out again. */
-.seg { position: relative; display: flex; flex: 1; min-width: 0; box-sizing: border-box; padding: 3px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
-.segThumb { position: absolute; top: 3px; bottom: 3px; left: 3px; box-sizing: border-box; width: calc((100% - 6px) / 2); border: 1px solid var(--kodo-border-elevated); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-3); box-shadow: var(--kodo-tile-shadow); transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
-.seg[data-count='3'] .segThumb { width: calc((100% - 6px) / 3); }
+.seg { position: relative; display: flex; flex: 1; min-width: 0; box-sizing: border-box; padding: 2px; border: 0; border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
+.segThumb { position: absolute; top: 2px; bottom: 2px; left: 2px; box-sizing: border-box; width: calc((100% - 4px) / 2); border: 0; border-radius: var(--kodo-radius-option); background: var(--kodo-surface-3); box-shadow: var(--kodo-tile-shadow); transition: transform 160ms cubic-bezier(.2, 0, 0, 1); }
+.seg[data-count='3'] .segThumb { width: calc((100% - 4px) / 3); }
 .seg[data-index='1'] .segThumb { transform: translateX(100%); }
 .seg[data-index='2'] .segThumb { transform: translateX(200%); }
-.segOption { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; padding: 4px 8px; border: 0; border-radius: var(--kodo-radius-option); background: none; font: inherit; font-size: 12.5px; line-height: 1.5; color: var(--kodo-muted); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color 160ms; }
+.segOption { position: relative; flex: 1 1 0; min-width: 0; height: var(--kodo-chip-height); overflow: hidden; padding: 0 8px; border: 0; border-radius: var(--kodo-radius-option); background: none; font: inherit; font-size: var(--kodo-chip-font-size); line-height: 1.5; color: var(--kodo-muted); text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: color 160ms; }
 .segOption:hover:not(:disabled) { color: var(--kodo-text); }
 .segOption[aria-checked='true'] { color: var(--kodo-text); font-weight: 600; }
 .segOption:disabled { opacity: .55; cursor: default; }
@@ -537,44 +543,55 @@
   top: 0;
   z-index: 3;
   display: flex;
+  align-items: center;
   gap: 2px;
   margin: 0 0 10px;
-  padding: 3px;
-  border: 1px solid var(--kodo-border);
-  border-radius: var(--kodo-radius-control);
-  background: var(--kodo-surface-sunken);
+  padding: 0 2px;
+  border-bottom: 1px solid var(--kodo-border-subtle);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  background: var(--kodo-bg);
   /* Mask the rounded top corners and soften scrolled content passing underneath. */
   box-shadow: 0 -2px 0 2px var(--kodo-bg), 0 6px 12px -2px var(--kodo-bg);
 }
 
+.pageTabs::-webkit-scrollbar { display: none; }
+
 .pageTab {
-  flex: 1;
+  position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
-  min-width: 0;
-  padding: 7px 10px;
-  border: 1px solid transparent;
-  border-radius: calc(var(--kodo-radius-control) - 3px);
+  height: var(--kodo-tab-height);
+  padding: var(--kodo-tab-padding);
+  border: 0;
+  border-radius: var(--kodo-radius-small) var(--kodo-radius-small) 0 0;
   background: none;
   color: var(--kodo-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--kodo-tab-font-size);
   line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
 }
 
-.pageTab[aria-selected='true'] {
-  background: var(--kodo-surface-3);
-  border-color: var(--kodo-border-elevated);
-  color: var(--kodo-text);
-  font-weight: 600;
-  box-shadow: var(--kodo-tile-shadow);
+.pageTab[aria-selected='true'] { color: var(--kodo-text); font-weight: 600; }
+
+/* The 2px rule is the selected marker, exactly as the console page draws it. */
+.pageTab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--kodo-text);
 }
 
-.pageTab:hover:not([aria-selected='true']) { color: var(--kodo-text); }
+.pageTab:hover:not([aria-selected='true']) { color: var(--kodo-text); background: var(--kodo-surface-panel); }
 .pageTab:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
 
 .tabMark {
@@ -902,7 +919,7 @@
 }
 
 .modelSearchRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
-.modelSearchRow > .input { flex: 1 1 150px; min-width: 130px; width: 0; height: 32px; padding: 0 10px; font-size: 12px; }
+.modelSearchRow > .input { flex: 1 1 150px; min-width: 130px; width: 0; height: var(--kodo-control-height); padding: 0 10px; font-size: var(--kodo-control-font-size); }
 .modelQuickFilters { display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 2px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
 .modelQuickFilter { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border: 1px solid transparent; border-radius: calc(var(--kodo-radius-control) - 2px); background: none; font: inherit; font-size: 11.5px; line-height: 1; color: var(--kodo-muted); white-space: nowrap; cursor: pointer; transition: color 120ms ease, background 120ms ease; }
 .modelQuickFilter:hover { color: var(--kodo-text); }
@@ -1153,8 +1170,8 @@
 .modelGuardrail { flex: none; font-family: var(--kodo-number-font); font-size: 10.5px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--kodo-muted); }
 .planRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); }
 .planMeta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--kodo-text); }
-.planSeg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--kodo-radius-small); background: var(--kodo-surface-2); border: 1px solid var(--kodo-border-subtle); }
-.planOption { padding: 3px 9px; border: 0; border-radius: var(--kodo-radius-small); background: transparent; color: var(--kodo-muted); font: inherit; font-size: 11px; line-height: 1.5; cursor: pointer; }
+.planSeg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 0; border-radius: var(--kodo-radius-small); background: var(--kodo-surface-2); }
+.planOption { min-width: var(--kodo-hit-target); height: var(--kodo-chip-height); padding: 0 10px; border: 0; border-radius: var(--kodo-radius-small); background: transparent; color: var(--kodo-muted); font: inherit; font-size: var(--kodo-chip-font-size); line-height: 1.5; cursor: pointer; }
 .planOption[aria-pressed="true"] { background: var(--kodo-accent-soft); color: var(--kodo-accent); font-weight: 500; }
 .planOption:disabled { opacity: .5; cursor: default; }
 .accountPlanBadge { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 1.5; color: var(--kodo-muted); white-space: nowrap; }
