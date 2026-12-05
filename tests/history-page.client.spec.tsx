@@ -48,11 +48,13 @@ describe('history page', () => {
     const { readHistory } = renderPage()
     await waitFor(() => { expect(screen.getByText(en.historyTitle)).toBeTruthy() })
     expect(readHistory).toHaveBeenCalledWith(expect.objectContaining({ days: 7 }))
-    // The total and the top model both read $3.50 in this fixture.
-    expect(screen.getAllByText('$3.50').length).toBeGreaterThan(0)
+    // The title also renders while the first read is in flight, so wait for the
+    // aggregate itself. Intl spells the currency per ICU build (`$3.50` vs
+    // `US$3.50`), so match the amount and leave the symbol to the locale.
+    await waitFor(() => { expect(screen.getAllByText(/3\.50/).length).toBeGreaterThan(0) })
     expect(screen.getByText('5')).toBeTruthy()
     // Average per request: 3.50 / 5.
-    expect(screen.getByText('$0.70')).toBeTruthy()
+    expect(screen.getByText(/0\.70/)).toBeTruthy()
     expect(screen.getByRole('img', { name: en.historyChartLabel })).toBeTruthy()
     expect(screen.getByText('12-03')).toBeTruthy()
     expect(screen.getByText('12-05')).toBeTruthy()
