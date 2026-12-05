@@ -785,6 +785,14 @@ export interface KodoUsage {
   requests5h?: { used: number; limit: number }
   /** When the monthly pool resets. */
   periodEnd?: string
+  /**
+   * What the current billing period has used, as the gateway counts it.
+   *
+   * The windows above answer "how much is left in each rolling window"; this
+   * answers "how much has this period consumed in total", which is the figure
+   * the console's summary row shows. Absent when the gateway omits `usage`.
+   */
+  period?: KodoPeriodTotals
   /** Credits of the most recent finished request, when the gateway reported them. */
   lastRequest?: KodoRequestCredits
   /**
@@ -794,9 +802,24 @@ export interface KodoUsage {
   lastFailure?: KodoLastFailure
 }
 
+/**
+ * One billing period's totals, as the gateway counts them.
+ *
+ * Every field is a whole non-negative count that the gateway reported; nothing
+ * here is derived, so the console can present these as the account's own
+ * figures rather than the plugin's estimate.
+ */
+export interface KodoPeriodTotals {
+  /** Requests the period has made. */
+  requests: number
+  /** Input tokens billed this period, cache reads included as the gateway counts them. */
+  inputTokens: number
+  /** Output tokens billed this period. */
+  outputTokens: number
+}
+
 /** One recorded request failure, with the model that produced it. */
-export interface KodoLastFailure extends KodoFailureFacts {
-  /** Gateway model id of the refused request. */
+export interface KodoLastFailure extends KodoFailureFacts {  /** Gateway model id of the refused request. */
   model: string
   /** The provider-neutral failure code for that attempt. */
   code: string
@@ -982,6 +1005,21 @@ function parseRequestWindow(value: unknown): RequestWindow {
 }
 
 /** Reject missing statistics rather than turning unavailable data into zero. */
+/**
+ * Validate one billing period's totals off the wire.
+ * @param value - the wire value.
+ * @returns the validated totals.
+ */
+export function parsePeriodTotals(value: unknown): KodoPeriodTotals {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo period totals')
+  const row = value as Record<string, unknown>
+  const read = (key: string): number => {
+    const field = row[key]
+    if (!finiteNumber(field) || field < 0) throw new Error('Invalid OpenKodo period ' + key)
+    return field
+  }
+  return { requests: read('requests'), inputTokens: read('inputTokens'), outputTokens: read('outputTokens') }
+}
 export function parseKodoUsage(value: unknown): KodoUsage {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo usage response')
   const source = value as Record<string, unknown>
@@ -1031,6 +1069,7 @@ export function parseKodoUsage(value: unknown): KodoUsage {
     }
     result.periodEnd = source.periodEnd
   }
+  if (source.period !== undefined) result.period = parsePeriodTotals(source.period)
   if (source.lastRequest !== undefined) result.lastRequest = parseRequestCredits(source.lastRequest)
   if (source.lastFailure !== undefined) result.lastFailure = parseLastFailure(source.lastFailure)
   return result

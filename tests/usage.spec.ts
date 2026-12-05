@@ -22,6 +22,8 @@ describe('OpenKodo usage mapping', () => {
       requests: { model: 'deepseek-v4.1-flash', used: 120, limit: 500, percent: 24, resetsAt: '2026-11-20T07:00:00.000Z' },
       modelWindows: [{ model: 'deepseek-v4.1-flash', used: 120, limit: 500, percent: 24, resetsAt: '2026-11-20T07:00:00.000Z' }],
       requests5h: { used: 120, limit: 500 },
+      // The period totals the console's summary row reads.
+      period: { requests: 1_200, inputTokens: 1_000_000, outputTokens: 200_000 },
     })
   })
 
@@ -44,6 +46,8 @@ describe('OpenKodo usage mapping', () => {
       weekly: { status: 'ok', percent: 0, used: 0, limit: 100 },
       monthly: { status: 'ok', percent: 0 },
       balance: 12.5,
+      // Wallet usage still reports period totals.
+      period: { requests: 1_200, inputTokens: 1_000_000, outputTokens: 200_000 },
     })
   })
 

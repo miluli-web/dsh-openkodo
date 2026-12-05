@@ -35,6 +35,9 @@ export function usageOf(overrides: Partial<KodoUsage> = {}): KodoUsage {
     plan: 'Go',
     planCode: 'go',
     requests: { used: 12, limit: 100, percent: 12, resetsAt: '2026-11-13T08:00:00Z' },
+    // Period totals default to a small, checkable set so a page test that wants
+    // the summary row populated gets it without repeating these three numbers.
+    period: { requests: 1_200, inputTokens: 1_000_000, outputTokens: 200_000 },
     ...overrides,
   }
 }

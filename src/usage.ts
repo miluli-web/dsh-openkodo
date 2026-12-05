@@ -86,6 +86,31 @@ function label(value: unknown): string | undefined {
 }
 
 /**
+ * Read the period totals the gateway reports under `usage`.
+ *
+ * These are the account's own counts for the billing period, not a rolling
+ * window, so they are passed through unchanged. A malformed block drops the
+ * totals rather than the whole reading: the windows are what the page's alarms
+ * depend on.
+ * @param value - the `usage` member of the payload.
+ * @returns the totals, or undefined when the block is absent or unusable.
+ */
+function periodTotals(value: unknown): KodoUsage['period'] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const row = value as Record<string, unknown>
+  const requests = capacitor(row.requests)
+  const inputTokens = capacitor(row.input_tokens)
+  const outputTokens = capacitor(row.output_tokens)
+  if (requests === undefined || inputTokens === undefined || outputTokens === undefined) return undefined
+  return { requests, inputTokens, outputTokens }
+}
+
+/** A whole, non-negative count; the gateway sends token counts as integers. */
+function capacitor(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+/**
  * Normalize one `GET /api/plugin/usage` body.
  *
  * Unknown fields are ignored and optional ones are omitted when absent, as the
@@ -115,6 +140,8 @@ export function readOpenKodoUsage(body: unknown): KodoUsage {
     balance: toCredits(remaining),
   }
   if (periodEnd !== undefined) usage.periodEnd = periodEnd
+  const period = periodTotals(row.usage)
+  if (period !== undefined) usage.period = period
   const plan = label(row.plan)
   if (plan !== undefined) usage.plan = plan
   const planCode = label(row.plan_code)

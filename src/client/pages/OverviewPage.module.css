@@ -214,3 +214,58 @@
 .failureModel { font-size: 11.5px; color: var(--kodo-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
 .failureMetaRow { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .failureMeta { font-size: 11px; line-height: 16px; color: var(--kodo-muted); white-space: nowrap; }
+/* The five summary cards at the top of the overview: plan spend, balance,
+   requests, tokens and the plan itself. Five across on a wide panel, wrapping
+   to two or three as it narrows; each card keeps its own reading and caption. */
+.summaryRow {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.summaryCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+}
+.summaryLabel {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--kodo-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summaryValue {
+  font-family: var(--kodo-number-font);
+  font-size: 21px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--kodo-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summaryCaption {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--kodo-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* An absent caption must not collapse the row's height. */
+  min-height: 16px;
+}
+
+@container (max-width: 900px) {
+  .summaryRow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (max-width: 560px) {
+  .summaryRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summaryValue { font-size: 18px; line-height: 24px; }
+}

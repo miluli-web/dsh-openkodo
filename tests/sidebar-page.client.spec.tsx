@@ -127,7 +127,10 @@ describe('overview tab', () => {
     expect(screen.getByText('7d')).toBeTruthy()
     expect(screen.getByText('mo')).toBeTruthy()
     expect(screen.getAllByText(/\$6\.00 \/ \$25\.00/).length).toBeGreaterThan(0)
-    expect(screen.getByText('$21.00 / $100.00')).toBeTruthy()
+    // The monthly pool now appears twice: once on the summary card that answers
+    // "how much is left", once on the window row that also shows its progress bar
+    // and reset time. Both render the same gateway figure.
+    expect(screen.getAllByText('$21.00 / $100.00').length).toBeGreaterThan(0)
     expect(screen.getByText('Remaining $79.00')).toBeTruthy()
     expect(screen.getByText(en.overviewRequestsTitle)).toBeTruthy()
     expect(screen.getByText('12 / 100')).toBeTruthy()

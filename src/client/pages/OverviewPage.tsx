@@ -6,6 +6,7 @@ import { isModelEnabled, type KodoUsage } from '../../contracts.ts'
 import {
   displayPercent,
   failoverNoticeText,
+  formatCredits,
   formatDateTime,
   lastRequestText,
   monthlyLines,
@@ -15,6 +16,7 @@ import {
   type en,
 } from '../presentation.ts'
 import { classifyUsageFailure, type UsageFailure } from '../usage-failure.ts'
+import { summariseUsage } from '../usage-summary.ts'
 import type { PageTranslate, PageViewProps } from './types.ts'
 
 /** The three quota windows, in the order the gateway reports them. */
@@ -122,7 +124,32 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   const guardrails = usage
     ? (usage.modelWindows?.length ? usage.modelWindows : usage.requests ? [usage.requests] : [])
     : []
+  // The summary row: plan spend, balance, requests, tokens and the plan itself.
+  // Each card is absent when the gateway did not report its input, so a real zero
+  // never gets mixed up with "unknown".
+  const summary = usage === null
+    ? undefined
+    : summariseUsage(usage, {
+      money: amount => formatCredits(amount, locale),
+      date: iso => formatDateTime(iso, locale, { year: 'numeric', month: 'long', day: 'numeric' }),
+    })
+  const summaryCards = [
+    { key: 'plan', label: t('overviewSummaryPlan'), card: summary?.plan },
+    { key: 'balance', label: t('overviewSummaryBalance'), card: summary?.balance },
+    { key: 'requests', label: t('overviewSummaryRequests'), card: summary?.requests },
+    { key: 'tokens', label: t('overviewSummaryTokens'), card: summary?.tokens },
+    { key: 'subscription', label: t('overviewSummarySubscription'), card: summary?.subscription },
+  ].filter(entry => entry.card !== undefined)
   return <div className={css.overview}>
+    {summaryCards.length > 0 ? <div className={css.summaryRow}>
+      {summaryCards.map(({ key, label, card }) => <div className={css.summaryCard} key={key} data-summary={key}>
+        <span className={css.summaryLabel}>{label}</span>
+        <strong className={css.summaryValue}>{card!.value}</strong>
+        <span className={css.summaryCaption}>
+          {key === 'requests' ? t('overviewSummaryCurrentPeriod') : card!.caption ?? ''}
+        </span>
+      </div>)}
+    </div> : null}
     <div className={css.mainGrid}>
       <section className={css.card}>
         <div className={css.cardHead}>

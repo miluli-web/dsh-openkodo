@@ -378,6 +378,12 @@ export declare const en: {
     pageRetry: string;
     openFullPage: string;
     overviewCurrentAccount: string;
+    overviewSummaryPlan: string;
+    overviewSummaryBalance: string;
+    overviewSummaryRequests: string;
+    overviewSummaryCurrentPeriod: string;
+    overviewSummaryTokens: string;
+    overviewSummarySubscription: string;
     overviewSwitchAccount: string;
     overviewManageAccounts: string;
     overviewProviderStatus: string;
