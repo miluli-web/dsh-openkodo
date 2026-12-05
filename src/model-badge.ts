@@ -1,6 +1,7 @@
 /** The catalog badge shown beside OpenKodo models in the picker. */
 import {
   DEFAULT_KODO_PLAN,
+  KODO_PLAN_INFO,
   accountPlanOf,
   accountsOf,
   isKodoPlan,
@@ -8,7 +9,7 @@ import {
   type KodoModel,
   type KodoPlan,
 } from './contracts.ts'
-import { STANDARD_REQUEST_TOKENS, estimateModelQuota } from './quota-estimate.ts'
+import { estimateModelMultiplier, formatQuotaMultiplier } from './quota-estimate.ts'
 
 export type CatalogBadgeTone = 'neutral' | 'info' | 'success' | 'warning'
 
@@ -23,26 +24,28 @@ export function resolveActiveKodoPlan(settings: AccountSettings): KodoPlan {
   return accountPlanOf(accountsOf(settings)[0], fallback)
 }
 
-/** `1234` → `1.2K`, `307` → `307`; empty when there is nothing to show. */
-export function formatCompactCount(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return ''
-  if (value < 1000) return String(Math.round(value))
-  if (value < 10_000) return `${Math.round(value / 100) / 10}K`
-  return `${Math.round(value / 1000)}K`
-}
 
 /**
- * Requests one full 5-hour window allows at the pricing page's standard
- * request shape, so the number matches the published estimate.
- * @param input - the model and the tier whose caps apply.
- * @returns the badge, or undefined when the model has no usable tariff.
+ * The multiplier badge beside a model in the picker.
+ *
+ * It reads how much of the monthly pool one standard request consumes, relative
+ * to the request that pool is sized for: `1.00×` is the baseline `0.83×` is
+ * cheaper and `34×` far dearer. The absolute request count moved to the console,
+ * where the tier's caps and the workload profile are visible; the picker shows
+ * the ratio, which does not change with the tier.
+ * @param input - the model whose published tariff is priced and the tier whose pool anchors the ratio.
+ * @returns the badge, or undefined when the model publishes no usable tariff.
  */
 export function resolveModelCatalogBadge(input: {
   model: Pick<KodoModel, 'id' | 'price'>
   plan: KodoPlan
 }): CatalogBadge | undefined {
-  const estimate = estimateModelQuota({ model: input.model, plan: input.plan, tokens: STANDARD_REQUEST_TOKENS })
-  const rolling = estimate?.fullRequests.rolling
-  if (estimate === undefined || rolling === undefined || rolling <= 0) return undefined
-  return { text: `≈${formatCompactCount(rolling)}/5h`, tone: 'neutral' }
+  const pool = KODO_PLAN_INFO[input.plan]?.monthlyUsd ?? KODO_PLAN_INFO[DEFAULT_KODO_PLAN].monthlyUsd
+  const multiplier = estimateModelMultiplier(input.model.price, pool)
+  if (multiplier === undefined) return undefined
+  const text = formatQuotaMultiplier(multiplier)
+  if (text === '') return undefined
+  // Ten times the baseline is warning-grade: a handful of requests would drain a
+  // 5-hour window, and the reader should see that before picking the model.
+  return { text, tone: multiplier >= 10 ? 'warning' : 'neutral' }
 }

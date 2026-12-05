@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { formatCompactCount, resolveActiveKodoPlan, resolveModelCatalogBadge } from '../src/model-badge.ts'
+import { resolveActiveKodoPlan, resolveModelCatalogBadge } from '../src/model-badge.ts'
 import type { KodoModel, KodoModelPrice } from '../src/contracts.ts'
-import { STANDARD_REQUEST_TOKENS } from '../src/quota-estimate.ts'
+import { STANDARD_REQUESTS_PER_POOL, STANDARD_REQUEST_TOKENS, formatQuotaMultiplier } from '../src/quota-estimate.ts'
 
 /** DeepSeek V4.1 Flash at its off-peak standard rate, as `readModelCost` reads it. */
 const flashPrice: KodoModelPrice = { input: 0.3, output: 1.2, cacheRead: 0.06, cacheWrite: 0, peakFactor: 2.2 }
@@ -15,42 +15,57 @@ const flashRequestUsd = (
   + STANDARD_REQUEST_TOKENS.output * flashPrice.output
 ) / 1_000_000
 
+/** The multiplier the badge should show for one tier's pool. */
+const flashMultiplier = (monthlyUsd: number): number => flashRequestUsd * STANDARD_REQUESTS_PER_POOL / monthlyUsd
+
 describe('resolveModelCatalogBadge', () => {
-  it('states how many standard requests one full 5-hour window allows', () => {
+  it('states what one standard request costs against the monthly pool', () => {
+    // Go's pool is $100; Pro's $250 and Max's $1,250 make the same request cheaper.
     expect(resolveModelCatalogBadge({ model: priced, plan: 'go' }))
-      .toEqual({ text: `≈${formatCompactCount(Math.floor(25 / flashRequestUsd))}/5h`, tone: 'neutral' })
+      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(100)), tone: 'neutral' })
     expect(resolveModelCatalogBadge({ model: priced, plan: 'pro' }))
-      .toEqual({ text: `≈${formatCompactCount(Math.floor(50 / flashRequestUsd))}/5h`, tone: 'neutral' })
+      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(250)), tone: 'neutral' })
     expect(resolveModelCatalogBadge({ model: priced, plan: 'max' }))
-      .toEqual({ text: `≈${formatCompactCount(Math.floor(250 / flashRequestUsd))}/5h`, tone: 'neutral' })
+      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(1250)), tone: 'neutral' })
   })
 
-  it('reads the published numbers the pricing page states', () => {
-    // $25 / $0.009 per standard request = 2,777 requests on Go.
-    expect(resolveModelCatalogBadge({ model: priced, plan: 'go' })?.text).toBe('≈2.8K/5h')
-    expect(resolveModelCatalogBadge({ model: priced, plan: 'max' })?.text).toBe('≈28K/5h')
+  it('reads the ratio, not an absolute count', () => {
+    const badge = resolveModelCatalogBadge({ model: priced, plan: 'go' })
+    expect(badge?.text).toMatch(/×$/)
+    expect(badge?.text).not.toContain('/5h')
+    // A dearer model consumes more of the same pool.
+    const dear: KodoModel = { id: 'dear', price: { input: 5, output: 20, cacheRead: 1, cacheWrite: 0 } }
+    const cheaper = Number.parseFloat(badge!.text)
+    const dearer = Number.parseFloat(resolveModelCatalogBadge({ model: dear, plan: 'go' })!.text)
+    expect(dearer).toBeGreaterThan(cheaper)
   })
 
-  it('carries no badge for unpriced models or a window that allows nothing', () => {
+  it('warns once a request costs ten baselines or more', () => {
+    const dear: KodoModel = { id: 'dear', price: { input: 5, output: 20, cacheRead: 1, cacheWrite: 0 } }
+    expect(resolveModelCatalogBadge({ model: dear, plan: 'go' })?.tone).toBe('warning')
+    expect(resolveModelCatalogBadge({ model: priced, plan: 'go' })?.tone).toBe('neutral')
+  })
+
+  it('carries no badge for a model that publishes no usable tariff', () => {
     expect(resolveModelCatalogBadge({ model: unpriced, plan: 'go' })).toBeUndefined()
     expect(resolveModelCatalogBadge({ model: { id: 'free', price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, plan: 'go' }))
-      .toBeUndefined()
-    // A price above the whole 5-hour cap cannot be stated as a request count.
-    expect(resolveModelCatalogBadge({ model: { id: 'dear', price: { input: 500, output: 500, cacheRead: 500, cacheWrite: 500 } }, plan: 'go' }))
       .toBeUndefined()
   })
 })
 
-describe('formatCompactCount', () => {
-  it('keeps small counts exact and compacts thousands', () => {
-    expect(formatCompactCount(0)).toBe('')
-    expect(formatCompactCount(-5)).toBe('')
-    expect(formatCompactCount(Number.NaN)).toBe('')
-    expect(formatCompactCount(307)).toBe('307')
-    expect(formatCompactCount(999)).toBe('999')
-    expect(formatCompactCount(1234)).toBe('1.2K')
-    expect(formatCompactCount(9999)).toBe('10K')
-    expect(formatCompactCount(27_777)).toBe('28K')
+describe('formatQuotaMultiplier', () => {
+  it('keeps two decimals, then one, then whole numbers', () => {
+    expect(formatQuotaMultiplier(0)).toBe('')
+    expect(formatQuotaMultiplier(-1)).toBe('')
+    expect(formatQuotaMultiplier(Number.NaN)).toBe('')
+    expect(formatQuotaMultiplier(0.004)).toBe('<0.01×')
+    expect(formatQuotaMultiplier(0.83)).toBe('0.83×')
+    expect(formatQuotaMultiplier(1)).toBe('1.00×')
+    // Below 10× keeps two decimals; at or above it the extra digit is noise.
+    expect(formatQuotaMultiplier(4.79)).toBe('4.79×')
+    expect(formatQuotaMultiplier(21.5)).toBe('21.5×')
+    expect(formatQuotaMultiplier(53.8)).toBe('53.8×')
+    expect(formatQuotaMultiplier(412)).toBe('412×')
   })
 })
 

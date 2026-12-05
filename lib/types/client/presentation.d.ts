@@ -209,6 +209,13 @@ export declare const en: {
     modelBadgeCap: string;
     modelBadgeTitle: string;
     modelBadgeAria: string;
+    modelMultiplierAria: string;
+    failureRetryable: string;
+    failurePermanent: string;
+    failureRetryAt: string;
+    failureAccountScoped: string;
+    failureModelScoped: string;
+    failureProviderUnavailable: string;
     visibilityHint: string;
     modelVisibleLabel: string;
     configurationMissing: string;

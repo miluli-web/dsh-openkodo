@@ -1,7 +1,7 @@
 /** About tab: build facts, the project links and the diagnostics a bug report needs. */
 import css from './AboutPage.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tag } from '../primitives.ts'
 import { CLIENT_BUILD_INFO } from '../build-info.ts'
 import { KodoRowIcon } from '../KodoMark.tsx'
 import { formatDateTime } from '../presentation.ts'

@@ -31,7 +31,7 @@ import { KodoUsageService, KodoAccountManager, KodoAccountsService } from './acc
 import { KodoHistoryService } from './history-service.ts'
 import { UsageHistoryStore } from './history.ts'
 import { resolveActiveKodoPlan } from './model-badge.ts'
-import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoUnavailableModel } from './contracts.ts'
+import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoFailureFacts, type KodoLastFailure, type KodoUnavailableModel } from './contracts.ts'
 import { ProxyTransport } from './transport.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -157,6 +157,7 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     activeRef: () => accountRefOf(current()),
     accountRefs: () => accountsOf(current()).map(account => account.apiKeyEnv),
     lastSwitch: () => accountManager.lastSwitch(),
+    lastFailure: () => lastFailure,
   })
   const logger = {
     fallback: ({ url, error }: { url: string; error: unknown; kept: number }): void => {
@@ -183,6 +184,7 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   // listing reads this so a refused model explains itself instead of failing
   // every time the reader picks it.
   const unavailableModels = new Map<string, KodoUnavailableModel>()
+  let lastFailure: KodoLastFailure | undefined
   const adapterOptions = {
     transport,
     config: () => current(),
@@ -237,6 +239,22 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     onModelUnavailable: (detail: KodoUnavailableModel) => {
       unavailableModels.set(detail.model, detail)
       ctx.logger.warn(`llm-openkodo: gateway cannot serve "${detail.model}": ${detail.reason}`)
+    },
+    // The same failure as structured facts: the console's provider status reads
+    // them, and the log line keeps the parts a support ticket needs.
+    onFailureFacts: (detail: { model: string; code: string; facts: KodoFailureFacts }) => {
+      lastFailure = { ...detail.facts, model: detail.model, code: detail.code, at: Date.now() }
+      const parts = [
+        `${detail.model}: ${detail.code}`,
+        detail.facts.status === undefined ? undefined : `HTTP ${detail.facts.status}`,
+        detail.facts.upstreamCode === undefined ? undefined : `code ${detail.facts.upstreamCode}`,
+        detail.facts.requestId === undefined ? undefined : `request ${detail.facts.requestId}`,
+        detail.facts.retryable ? 'retryable' : 'not retryable',
+        detail.facts.accountScoped ? 'account-scoped' : undefined,
+        detail.facts.modelScoped ? 'model-scoped' : undefined,
+        detail.facts.providerUnavailable ? 'provider unavailable' : undefined,
+      ].filter((part): part is string => part !== undefined)
+      ctx.logger.warn(`llm-openkodo: request failed (${parts.join('; ')})`)
     },
   }
   const adapter = new OpenKodoAdapter({ ...adapterOptions, catalog: config => catalogs.forConfig(config) })

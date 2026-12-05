@@ -18,6 +18,7 @@ import {
   parseKodoUsage,
   type KodoUsage,
   type KodoRequestCredits,
+  type KodoLastFailure,
   type UsageWindow,
   assertProxyURL,
 } from './contracts.ts'
@@ -444,6 +445,8 @@ interface UsageOptions {
   activeRef?: () => string
   accountRefs?: () => readonly string[]
   lastSwitch?: () => KodoAccountSwitch | undefined
+  /** The most recent request failure, for the console's diagnostic line. */
+  lastFailure?: () => KodoLastFailure | undefined
 }
 
 /** One account's opaque identity, its last upstream call and its last usable read. */
@@ -492,7 +495,10 @@ export class KodoUsageService extends TypertRemoteService {
     try {
       const usage = await this.readRef(this.options.activeRef?.())
       const lastSwitch = this.options.lastSwitch?.()
-      return lastSwitch ? { ...usage, lastSwitch } : usage
+      const lastFailure = this.options.lastFailure?.()
+      return { ...usage,
+        ...lastSwitch === undefined ? {} : { lastSwitch },
+        ...lastFailure === undefined ? {} : { lastFailure } }
     } catch (error) {
       const lastSwitch = this.options.lastSwitch?.()
       if (lastSwitch && error instanceof RemoteError && error.code === 'openkodo/usage-unavailable') {

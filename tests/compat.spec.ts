@@ -3,9 +3,9 @@
  * supported lines differ.
  *
  * The `compat` CI job re-runs the whole suite against every published Host line
- * this package claims (`0.2.1-rc.5` and `0.2.2-rc.5`). Most of it passes
- * unchanged; the entries below are the few places where the Host itself behaves
- * differently, so a reader can see the gap instead of trusting an all-green run.
+ * this package claims. Most of it passes unchanged; the entries below are the
+ * places where the Host itself behaves differently, so a reader can see the gap
+ * instead of trusting an all-green run.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -23,23 +23,36 @@ const LINE = process.env.DSH_COMPAT_LINE
 const KNOWN_DIFFERENCES = [
   {
     area: 'SessionStore fork header',
-    detail: 'DSH 0.2.2 no longer reports `header.parentSession` for a fork the way 0.2.1 did.',
-    effect: 'One fork-identity case in `tests/adapter.spec.ts` skips on the 0.2.2 line.',
+    detail: 'DSH 0.2.2 and later no longer report `header.parentSession` for a fork the way 0.2.1 did.',
+    effect: 'One fork-identity case in `tests/adapter.spec.ts` skips on every line but the baseline.',
   },
   {
-    area: 'cordis 4.1 Loader composition',
+    area: 'cordis 4.1+ Loader composition',
     detail: 'cordis 4.1 guards `ctx.parent` behind an injection and `Entry#id` reads '
       + '`parent.tree.ctx.fiber.entry`, so a Loader built from a bare `new Context()` cannot mount '
       + 'child entries or surface their services on the root context; the shipped runtime works '
       + 'because it composes through the boot chain.',
     effect: '`Loader composition` and `profile forms and live configuration` in `tests/plugin.spec.ts` '
-      + 'skip on the 0.2.2 line (12 cases), and `scripts/installed-smoke.mjs` reports SKIP there; '
-      + 'typecheck, hygiene and the rest of the suite still run.',
+      + 'skip off the baseline (12 cases), and `scripts/installed-smoke.mjs` reports SKIP.',
+  },
+  {
+    area: 'Host UI primitives entry point',
+    detail: 'DSH 0.2.1/0.2.2 export `Button`, `Switch`, `Tag` and the icons from the package root. '
+      + 'DSH 0.2.3 keeps the root as its empty Host entry and serves them from the `./client` subpath.',
+    effect: '`src/client/primitives.ts` is the one import; `scripts/retarget.mjs` points its specifier '
+      + 'at whichever entry the installed Host ships.',
+  },
+  {
+    area: 'Client bundle format',
+    detail: 'DSH 0.2.3 ships its browser packages as `__ModuleLoader__` chunks that only the running '
+      + 'page installs, where 0.2.1/0.2.2 shipped plain ESM a test can import.',
+    effect: 'Every `*.client.spec.tsx` suite needs that loader, so it cannot run on the 0.2.3 line; the '
+      + 'compat job runs the Host-side suites there and covers the client surface on the other lines.',
   },
   {
     area: 'LlmError code typing',
     detail: 'DSH 0.2.2 narrowed the constructor to its built-in code union; 0.2.1 accepted any string.',
-    effect: 'The plugin raises `INVALID_CATALOG`, which both lines define.',
+    effect: 'The plugin raises `INVALID_CATALOG`, which every supported line defines.',
   },
   {
     area: '`settings.section.icon` slot',
@@ -47,9 +60,14 @@ const KNOWN_DIFFERENCES = [
     effect: 'The augmentation is the host declaration verbatim; older hosts simply gain the seat.',
   },
   {
+    area: 'Retry vocabulary growth',
+    detail: 'Each Host line may add retryable codes; 0.2.3 added `INVALID_TOOL_ARGUMENTS`.',
+    effect: 'The retry-policy assertion checks the codes the plugin configures instead of the full set.',
+  },
+  {
     area: '`@deepseek-ai/dsh-error` peer',
-    detail: 'DSH 0.2.2 makes `dsh-error` a peer of `dsh-llm` and does not install it transitively; '
-      + 'the package publishes no 0.2.1 build.',
+    detail: 'DSH 0.2.2 and later make `dsh-error` a peer of `dsh-llm` and do not install it '
+      + 'transitively; the package publishes no 0.2.1 build.',
     effect: 'The compat job installs it per line before typechecking; this package does not depend on it.',
   },
 ] as const
@@ -63,13 +81,13 @@ describe('compatibility contract', () => {
   })
 
   it('reports which line this run installed', () => {
-    // The baseline job leaves the variable unset; the compat job names its line,
-    // so a failure report says which dependency set produced it.
+    // The baseline job leaves the variable unset; a compat job names its line, so
+    // a failure report says which dependency set produced it.
     const installed = manifest.devDependencies['@deepseek-ai/dsh-llm']
     if (LINE === undefined) {
       expect(installed).toBe('0.2.1-rc.5')
     } else {
-      expect(['baseline', '0.2.2']).toContain(LINE)
+      expect(['baseline', '0.2.2', '0.2.3']).toContain(LINE)
     }
   })
 

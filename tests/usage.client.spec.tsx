@@ -154,7 +154,9 @@ describe('popover windows', () => {
     })
     await openPanel(props)
     const dialog = screen.getByRole('dialog')
-    expect(within(dialog).getAllByText('Nothing spent yet')).toHaveLength(3)
+    // Two windows carry the stamp: the monthly row reports a billing reset
+    // instead of a release time. The removed guardrail row was the third.
+    expect(within(dialog).getAllByText('Nothing spent yet')).toHaveLength(2)
     expect(dialog.textContent).not.toContain('Capacity starts freeing')
   })
 
@@ -190,18 +192,14 @@ describe('popover windows', () => {
   })
 })
 
-describe('request guardrail', () => {
-  it('lists the account-wide guardrail with its own release stamp', async () => {
-    const { props } = harness()
-    await openPanel(props)
-    const guardrail = screen.getByRole('dialog').querySelector('[data-guardrail]') as HTMLElement
-    expect(guardrail.textContent).toContain('5-hour request guardrail')
-    expect(guardrail.textContent).toContain('12 / 100')
-    expect(guardrail.textContent).toContain('Capacity starts freeing')
-  })
-
-  it('lists every model-scoped guardrail the gateway reports', async () => {
+describe('popover scope', () => {
+  // The popover is a glance, not the console: it shows the three windows and
+  // what the last request cost. Per-model request guardrails and the
+  // remaining-call estimate live on the console pages, where there is room to
+  // read them without turning a glance into a scroll.
+  it('shows the three windows and nothing below them', async () => {
     const { props } = harness({
+      model: priced.id,
       usage: usageOf({
         requests: { model: 'deepseek-v4', used: 12, limit: 100, percent: 12 },
         modelWindows: [
@@ -211,57 +209,13 @@ describe('request guardrail', () => {
       }),
     })
     await openPanel(props)
-    const guardrail = screen.getByRole('dialog').querySelector('[data-guardrail]') as HTMLElement
-    expect(guardrail.textContent).toContain('deepseek-v4 requests (5h)')
-    expect(guardrail.textContent).toContain('claude-opus-5-5 requests (5h)')
-    expect(guardrail.textContent).toContain('3 / 20')
-  })
-
-  it('reports a spent guardrail as limited', async () => {
-    const { props } = harness({
-      usage: usageOf({ requests: { used: 100, limit: 100, percent: 100 } }),
-    })
-    await openPanel(props)
-    const guardrail = screen.getByRole('dialog').querySelector('[data-guardrail]') as HTMLElement
-    expect(guardrail.textContent).toContain('Limit reached')
-  })
-})
-
-describe('remaining-call estimate', () => {
-  it('states the remaining calls and the window that caps them', async () => {
-    const { props } = harness({ model: priced.id })
-    await openPanel(props)
-    await waitFor(() => { expect(screen.getByRole('dialog').textContent).toContain('calls left') })
-    const dialog = screen.getByRole('dialog')
-    expect(dialog.textContent).toContain('DeepSeek V4')
-    expect(dialog.textContent).toMatch(/capped by the (5-hour|7-day|monthly|5-hour request)/)
-  })
-
-  it('says zero calls left once a window refuses requests', async () => {
-    const { props } = harness({
-      model: priced.id,
-      usage: usageOf({ rolling: { status: 'rate-limited', percent: 100, used: 25, limit: 25 } }),
-    })
-    await openPanel(props)
-    await waitFor(() => { expect(screen.getByRole('dialog').textContent).toContain('0 calls left') })
-  })
-
-  it('lets the request guardrail be the bottleneck', async () => {
-    const { props } = harness({
-      model: priced.id,
-      usage: usageOf({ requests: { model: priced.id, used: 99, limit: 100, percent: 99 } }),
-    })
-    await openPanel(props)
-    await waitFor(() => {
-      expect(screen.getByRole('dialog').textContent).toContain('capped by the 5-hour request guardrail')
-    })
-  })
-
-  it('shows no estimate for a model outside the catalog', async () => {
-    const { props } = harness({ model: 'unknown-model' })
-    await openPanel(props)
-    await waitFor(() => { expect(screen.getByRole('dialog').textContent).toContain('5h') })
-    expect(screen.getByRole('dialog').textContent).not.toContain('calls left')
+    const dialog = screen.getByRole("dialog")
+    expect(dialog.querySelector("[data-guardrail]")).toBeNull()
+    expect(dialog.textContent).not.toContain("requests (5h)")
+    expect(dialog.textContent).not.toContain("calls left")
+    expect(dialog.textContent).not.toContain("capped by")
+    // The three windows are still listed, each with its own percentage.
+    expect(within(dialog).getAllByText(/%$/).length).toBeGreaterThanOrEqual(3)
   })
 })
 

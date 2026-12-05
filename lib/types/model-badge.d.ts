@@ -10,13 +10,16 @@ export interface CatalogBadge {
 }
 /** The tier requests are sent with: the selected account's plan, else the profile default. */
 export declare function resolveActiveKodoPlan(settings: AccountSettings): KodoPlan;
-/** `1234` → `1.2K`, `307` → `307`; empty when there is nothing to show. */
-export declare function formatCompactCount(value: number): string;
 /**
- * Requests one full 5-hour window allows at the pricing page's standard
- * request shape, so the number matches the published estimate.
- * @param input - the model and the tier whose caps apply.
- * @returns the badge, or undefined when the model has no usable tariff.
+ * The multiplier badge beside a model in the picker.
+ *
+ * It reads how much of the monthly pool one standard request consumes, relative
+ * to the request that pool is sized for: `1.00×` is the baseline `0.83×` is
+ * cheaper and `34×` far dearer. The absolute request count moved to the console,
+ * where the tier's caps and the workload profile are visible; the picker shows
+ * the ratio, which does not change with the tier.
+ * @param input - the model whose published tariff is priced and the tier whose pool anchors the ratio.
+ * @returns the badge, or undefined when the model publishes no usable tariff.
  */
 export declare function resolveModelCatalogBadge(input: {
     model: Pick<KodoModel, 'id' | 'price'>;

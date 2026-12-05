@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.4.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.5.0`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.4.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.5.0.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.4.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.5.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.4.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.5.0.tgz
    ```
 
 **Option B: install from a local clone**
@@ -159,7 +159,7 @@ Every figure comes from the read-only `GET /api/plugin/usage` endpoint (the gate
 | Coding | 1,000 | 44,000 | 450 |
 | Long-context agent | 2,000 | 120,000 | 900 |
 
-The `≈N/5h` badge in the model picker uses the pricing page's standard basis (`100K` input with a 90% cache hit plus `500` output) and states how many requests one full 5-hour window allows; it is no longer published once "Show request estimates in model picker" is turned off.
+The badge in the model picker is the **pool multiplier**: what one standard request (`100K` input with a 90% cache hit plus `500` output) costs against the monthly pool, where `1.00×` is the baseline, `0.83×` is cheaper and `34×` far dearer; `10×` and above switches to the warning tone. The ratio does not depend on the tier (a tier only changes the pool), so the absolute request count lives on the console Models tab. It is no longer published once "Show request estimates in model picker" is turned off.
 
 **Per-request credits**: besides the periodic quota reads, the plugin reads the upstream `X-OpenKodo-Credits-Used-Micros` and `X-OpenKodo-Credits-Remaining-Micros` — response headers on non-streaming responses, HTTP trailers on streams — shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting the configuration field `requestCredits` to `false` turns this off, and every request then goes through the standard fetch transport.
 
@@ -171,7 +171,7 @@ Quota stays in view in three places: the quota panel at the foot of the sidebar,
 
 ![Sidebar quota panel with the three windows, the request guardrail and the last request cost](docs/assets/screenshots/06-sidebar-quota.png)
 
-![Composer quota popover with window percentages, reset times, the limiting window and the remaining-request estimate](docs/assets/screenshots/07-composer-quota.png)
+![Composer quota popover with the three window percentages, their reset times and the last request cost](docs/assets/screenshots/07-composer-quota.png)
 
 ## Multiple accounts and failover
 

@@ -8,7 +8,7 @@ import {
   Switch,
   Tag,
   IconChevronDownOutlineRegular as ChevronDown,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from './primitives.ts'
 import {
   type en,
   displayPercent,

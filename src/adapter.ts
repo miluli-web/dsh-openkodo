@@ -8,6 +8,7 @@ import {
   modelSettingsKey,
   defaultKodoRetryPolicy,
   type KodoUnavailableModel,
+  type KodoFailureFacts,
 } from './contracts.ts'
 import { resolveActiveKodoPlan, resolveModelCatalogBadge, type CatalogBadge } from './model-badge.ts'
 import { normalizeContext } from 'openkodo-pi-ai'
@@ -138,6 +139,12 @@ export interface OpenKodoRequestExecutorOptions {
    * settings listing can explain the failure and the console can show it.
    */
   onModelUnavailable?: (detail: KodoUnavailableModel) => void
+  /**
+   * Observe one failure as structured facts. The message stays human prose; this
+   * carries the parts a reader acts on, and every surface that lists a failure
+   * reads these instead of parsing the sentence.
+   */
+  onFailureFacts?: (detail: { model: string; code: string; facts: KodoFailureFacts }) => void
 }
 
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
@@ -315,6 +322,11 @@ export class OpenKodoRequestExecutor {
             if (refusal !== undefined) {
               observe(() => this.options.onModelUnavailable?.({ model: model.id, at: Date.now(), ...refusal }))
             }
+            // The same failure as structured facts, so a diagnostic surface can
+            // say what happened, whether a retry helps and when, without parsing
+            // the sentence above.
+            const facts = await waitWithSignal(() => diagnostics.failureFacts(code), watchdog.signal)
+            observe(() => this.options.onFailureFacts?.({ model: model.id, code, facts }))
             const finished: StreamChunk = { ...chunk, reason: options.signal?.aborted
               ? { kind: 'aborted', failure: { code: 'ABORTED', message: 'openkodo request aborted by caller' } }
               : { ...chunk.reason, failure: { ...chunk.reason.failure, message, code, ...failureFacts() } } }

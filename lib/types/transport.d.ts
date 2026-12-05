@@ -1,6 +1,6 @@
 /** Proxy and HTTP transport, cancellation, bounded reads and redacted errors. */
 import { buildConnector, type Dispatcher } from 'undici';
-import { type KodoUnavailableModel } from './contracts.ts';
+import { type KodoFailureFacts, type KodoUnavailableModel } from './contracts.ts';
 /** Cancel a wait even when an external service does not observe its signal. */
 export declare function waitWithSignal<T>(work: () => PromiseLike<T>, signal?: AbortSignal): Promise<T>;
 /**
@@ -88,6 +88,18 @@ export declare class GatewayDiagnostics {
      * @returns the refusal to record, or undefined for every other failure.
      */
     refusal(): Promise<Omit<KodoUnavailableModel, 'model' | 'at'> | undefined>;
+    /**
+     * The failure as structured facts.
+     *
+     * The message keeps the human sentence; this carries the parts a reader acts
+     * on — what the gateway returned, whether a retry can help and when, and
+     * whether the account or only the model is implicated. Every branch mirrors
+     * one recovery path the adapter already takes, so the facts never promise a
+     * remedy the code does not attempt.
+     * @param code - the provider-neutral failure code for this attempt.
+     * @returns the facts, with absent members when the gateway gave no answer.
+     */
+    failureFacts(code: string): Promise<KodoFailureFacts>;
     /** Upstream retry deadline consumed by the host retry policy and key cooldown. */
     retryDeadline(): number | undefined;
     /** Whether the request never produced an HTTP response at all. */

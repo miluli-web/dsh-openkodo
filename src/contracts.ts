@@ -795,6 +795,21 @@ export interface KodoUsage {
   periodEnd?: string
   /** Credits of the most recent finished request, when the gateway reported them. */
   lastRequest?: KodoRequestCredits
+  /**
+   * The most recent request failure as structured facts, so the console can say
+   * what happened — and whether retrying helps — without parsing a sentence.
+   */
+  lastFailure?: KodoLastFailure
+}
+
+/** One recorded request failure, with the model that produced it. */
+export interface KodoLastFailure extends KodoFailureFacts {
+  /** Gateway model id of the refused request. */
+  model: string
+  /** The provider-neutral failure code for that attempt. */
+  code: string
+  /** Unix milliseconds when the failure was observed. */
+  at: number
 }
 
 function parseRequestCredits(value: unknown): KodoRequestCredits {
@@ -827,8 +842,84 @@ export function parseAccountSwitch(value: unknown): KodoAccountSwitch {
 }
 
 /**
- * Local usage history.
+ * One request's failure, as structured facts rather than a formatted sentence.
  *
+ * A reader diagnosing a failure needs the parts: what the gateway said, whether
+ * retrying can help, when, and whether another account would. A single string
+ * forces them to parse prose, so every surface that lists a failure reads the
+ * fields and formats only what it shows.
+ */
+export interface KodoFailureFacts {
+  /** Upstream HTTP status, when the gateway answered at all. */
+  status?: number
+  /** The gateway's own error code, e.g. `provider_not_configured`. */
+  upstreamCode?: string
+  /** The gateway's own message, redacted and truncated. */
+  upstreamMessage?: string
+  /** Opaque request id, when the gateway reported one; the key to ask support with. */
+  requestId?: string
+  /** Retrying the same request may succeed later. */
+  retryable: boolean
+  /** When a retry may succeed, in Unix milliseconds; absent when unknown or not retryable. */
+  retryAtMs?: number
+  /** The failure concerns the whole account, so another account may serve it. */
+  accountScoped: boolean
+  /** The failure concerns this model only, so another model may serve it. */
+  modelScoped: boolean
+  /** The provider behind the model is not configured upstream; retrying cannot help. */
+  providerUnavailable: boolean
+}
+
+/**
+ * Validate one failure fact set off the wire.
+ * @param value - the wire value.
+ * @returns the validated facts.
+ */
+export function parseFailureFacts(value: unknown): KodoFailureFacts {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo failure facts')
+  const row = value as Record<string, unknown>
+  if (typeof row.retryable !== 'boolean' || typeof row.accountScoped !== 'boolean'
+    || typeof row.modelScoped !== 'boolean' || typeof row.providerUnavailable !== 'boolean') {
+    throw new Error('Invalid OpenKodo failure facts')
+  }
+  const facts: KodoFailureFacts = {
+    retryable: row.retryable,
+    accountScoped: row.accountScoped,
+    modelScoped: row.modelScoped,
+    providerUnavailable: row.providerUnavailable,
+  }
+  if (row.status !== undefined) {
+    if (!finiteNumber(row.status) || row.status < 100 || row.status > 599) throw new Error('Invalid OpenKodo failure status')
+    facts.status = row.status
+  }
+  for (const key of ['upstreamCode', 'upstreamMessage', 'requestId'] as const) {
+    const text = row[key]
+    if (text === undefined) continue
+    if (!textField(text, 512)) throw new Error('Invalid OpenKodo failure ' + key)
+    facts[key] = text
+  }
+  if (row.retryAtMs !== undefined) {
+    if (!finiteNumber(row.retryAtMs) || row.retryAtMs < 0) throw new Error('Invalid OpenKodo failure retry time')
+    facts.retryAtMs = row.retryAtMs
+  }
+  return facts
+}
+
+/**
+ * Validate one recorded failure off the wire.
+ * @param value - the wire value.
+ * @returns the validated record.
+ */
+export function parseLastFailure(value: unknown): KodoLastFailure {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo last failure')
+  const row = value as Record<string, unknown>
+  if (!textField(row.model, 128)) throw new Error('Invalid OpenKodo last failure model')
+  if (!textField(row.code, 64)) throw new Error('Invalid OpenKodo last failure code')
+  if (!finiteNumber(row.at) || row.at < 0) throw new Error('Invalid OpenKodo last failure time')
+  return { ...parseFailureFacts(row), model: row.model, code: row.code, at: row.at }
+}
+/**
+ * Local usage history. *
  * The gateway reports what one request cost; nothing upstream keeps those
  * reports for consultation. They stay on this machine — under
  * `${DSH_HOME}/storages/dsh-openkodo/` — and the console aggregates them. No
@@ -1227,6 +1318,7 @@ export function parseKodoUsage(value: unknown): KodoUsage {
     result.periodEnd = source.periodEnd
   }
   if (source.lastRequest !== undefined) result.lastRequest = parseRequestCredits(source.lastRequest)
+  if (source.lastFailure !== undefined) result.lastFailure = parseLastFailure(source.lastFailure)
   return result
 }
 

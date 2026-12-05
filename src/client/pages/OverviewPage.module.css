@@ -206,3 +206,11 @@
 @media (max-width: 1080px) {
   .mainGrid { grid-template-columns: 1fr; }
 }
+/* Last-failure facts: a compact row of labelled parts, never a prose sentence. */
+.failureFacts { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; padding: 8px 10px;
+  border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small); background: var(--kodo-surface-sunken); }
+.failureHead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.failureCode { font-family: var(--kodo-number-font); font-size: 11.5px; font-weight: 600; color: var(--kodo-warning); }
+.failureModel { font-size: 11.5px; color: var(--kodo-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 240px; }
+.failureMetaRow { display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.failureMeta { font-size: 11px; line-height: 16px; color: var(--kodo-muted); white-space: nowrap; }

@@ -14,6 +14,15 @@ export interface RequestTokens {
 export declare const QUOTA_WORKLOAD_TOKENS: Readonly<Record<QuotaWorkloadProfile, RequestTokens>>;
 /** The pricing page's public basis: 100K input with a 90% cache hit plus 500 output tokens. */
 export declare const STANDARD_REQUEST_TOKENS: RequestTokens;
+/**
+ * Standard requests a full monthly pool is meant to fund.
+ *
+ * The multiplier is anchored to this count, the way the reference plugin for the
+ * sibling gateway anchors it: `1.00×` means one standard request costs exactly
+ * 1/50,000 of the month's pool, so a cheaper model reads below 1× and a dearer
+ * one above it.
+ */
+export declare const STANDARD_REQUESTS_PER_POOL = 50000;
 export declare const TYPICAL_REQUEST_TOKENS: RequestTokens;
 export declare const QUOTA_WINDOW_KEYS: readonly ["rolling", "weekly", "monthly"];
 export type QuotaWindowKey = typeof QUOTA_WINDOW_KEYS[number];
@@ -29,6 +38,15 @@ export interface ModelQuotaEstimate {
     kind: 'kodo';
     /** Cost of one request at the chosen token shape, in US dollars. */
     requestUsd: number;
+    /**
+     * How much of the monthly pool one request of this model consumes, as a
+     * multiple of the standard request: `1.00` costs 1/50,000 of the pool, `2.5`
+     * costs two and a half times that, `0.4` costs 40% of it.
+     *
+     * Anchored to the standard request shape so the figure says the same thing on
+     * every tier; the pool's own size cancels out of the ratio.
+     */
+    multiplier: number;
     /** Requests each full window cap allows at this price; a window is absent without a known cap. */
     fullRequests: Partial<Record<QuotaWindowKey, number>>;
     /** Requests still possible before the tightest window runs out; absent without live usage. */
@@ -71,6 +89,23 @@ export declare function windowRemaining(window: UsageWindow): number | undefined
  *   window reports absolute amounts.
  */
 export declare function effectiveUsageRemaining(usage: KodoUsage): EffectiveRemaining | undefined;
+/**
+ * The multiplier of one model: what a standard request costs, relative to the
+ * request the monthly pool is sized for.
+ * @param price - the model's published tariff.
+ * @param monthlyUsd - the pool the tier funds; the standard anchor.
+ * @returns the multiple, or undefined when the model has no usable tariff.
+ */
+export declare function estimateModelMultiplier(price: KodoModelPrice | undefined, monthlyUsd: number): number | undefined;
+/**
+ * Format one multiplier for a compact badge.
+ *
+ * Two decimals below 10×, one below 100×, whole numbers above that, and a floor
+ * label instead of a misleading zero.
+ * @param value - the multiple.
+ * @returns the badge text, or an empty string when the value is unusable.
+ */
+export declare function formatQuotaMultiplier(value: number): string;
 /**
  * Estimate how many requests one model allows.
  * @param input - the model, optional live usage, and the token shape to price.

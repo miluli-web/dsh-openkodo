@@ -8,7 +8,7 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.4.0`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.5.0`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
@@ -17,7 +17,7 @@
 - **单一路由的 OpenKodo 接入**：注册 `dsh-openkodo`（显示名 **DSH OpenKodo**），仅在插件启用且至少一个账号有可用密钥时注册；关闭后立即撤回路由，已开始的流式回复允许完成。
 - **双来源模型目录**：带鉴权的 `GET /v1/models` 决定「你的套餐包含哪些模型」，公开的 `GET /api/public/models` 提供价格、厂商、能力与发布日期；带 ETag 复验与磁盘缓存。
 - **按模型选择协议**：公开目录能力包含 `responses` 的模型默认使用 OpenAI Responses，厂商为 Anthropic 的模型使用 Anthropic Messages，其余使用 OpenAI Chat Completions；若 Responses 请求在输出任何内容之前被拒绝（404/405/501，或 400/422 指明不支持的字段或参数），插件会在 Chat Completions 上重试一次并记住该模型。可通过配置字段 `modelProtocols` 按模型覆盖。
-- **配额透视**：滚动 5 小时 / 7 天 / 月度三个额度窗口，外加单模型 5 小时请求护栏；输入栏用量胶囊、侧边栏额度卡与模型选择器请求预估标记。收起状态的侧边栏图标在品牌标记下方画一条额度条，长度取 5 小时与 7 天窗口中更紧的那个，窗口拒绝请求时使用告警色调。
+- **配额透视**：滚动 5 小时 / 7 天 / 月度三个额度窗口，外加单模型 5 小时请求护栏；输入栏用量胶囊、侧边栏额度卡与模型选择器上的额度倍率标记。收起状态的侧边栏图标在品牌标记下方画一条额度条，长度取 5 小时与 7 天窗口中更紧的那个，窗口拒绝请求时使用告警色调。
 - **单次请求花费**：读取上游 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`（非流式响应头、流式响应的 HTTP trailers），在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费，并在两次额度读取之间据此更新共享额度池余额。trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers；配置字段 `requestCredits` 设为 `false` 时关闭该能力，所有请求走标准 fetch 传输。
 - **剩余次数估算**：按「轻度问答 / 标准编码 / 长上下文 Agent」三档画像换算「还可调用约 X 次」，并标注瓶颈窗口。
 - **多账号与出词前容灾**：最多 20 个账号，密钥交给宿主凭据服务保管；额度、凭据或限流失败可在输出前切换到备用账号，最近一次切换会显示在输入栏胶囊、控制台概览、账号页与侧边栏额度卡。
@@ -33,14 +33,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.4.0.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.5.0.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.4.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.5.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.4.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.5.0.tgz
    ```
 
 **方式 B：从本地克隆安装**
@@ -151,7 +151,7 @@ dsh plugin --profile web remove dsh-openkodo
 | 标准编码（coding） | 1,000 | 44,000 | 450 |
 | 长上下文 Agent（agent） | 2,000 | 120,000 | 900 |
 
-模型选择器上的 `≈N/5h` 标记使用定价页的标准口径（`100K` 输入、90% 命中缓存 + `500` 输出），表示「一个满额 5 小时窗口可调用多少次」；关闭「在模型选择器显示请求预估」后不再发布。
+模型选择器上的标记是**额度倍率**：一次标准请求（`100K` 输入、90% 命中缓存 + `500` 输出）占月额度池的比例，`1.00×` 为基准、`0.83×` 更省、`34×` 更贵；达到 `10×` 以上转为告警色。倍率与套餐档位无关（档位只改变池子大小），绝对次数请到控制台的模型页查看。关闭「在模型选择器显示请求预估」后不再发布。
 
 **单次请求花费**：除定期读取额度外，插件还读取上游返回的 `X-OpenKodo-Credits-Used-Micros` 与 `X-OpenKodo-Credits-Remaining-Micros`——非流式响应放在响应头里，流式响应放在 HTTP trailers 里——并在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费；两次额度读取之间，共享额度池余额会按这个值更新。trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers；把配置字段 `requestCredits` 设为 `false` 可关闭该能力，此时所有请求都走标准 fetch 传输。
 
@@ -163,7 +163,7 @@ dsh plugin --profile web remove dsh-openkodo
 
 ![侧边栏额度面板：三档窗口、请求护栏与上一轮花费](docs/assets/screenshots/06-sidebar-quota.png)
 
-![输入栏额度弹层：窗口百分比、重置时间、瓶颈窗口与剩余次数估算](docs/assets/screenshots/07-composer-quota.png)
+![输入栏额度弹层：三个窗口百分比、重置时间与上一轮花费](docs/assets/screenshots/07-composer-quota.png)
 
 ## 多账号与自动容灾
 
@@ -194,7 +194,7 @@ dsh plugin --profile web remove dsh-openkodo
 | `sidebarEntry` | `false` | 是否注册侧边栏控制台入口 |
 | `usageDisplay` | `auto` | 输入栏胶囊显示模式：`auto`（仅选中 OpenKodo 模型时）/ `always` / `off` |
 | `showSidebarQuota` | `false` | 是否在侧边栏显示额度卡 |
-| `showModelBadge` | `true` | 是否在模型选择器发布请求预估标记 |
+| `showModelBadge` | `true` | 是否在模型选择器发布额度倍率标记 |
 | `usagePillStyle` | `badge` | 胶囊样式：`badge` / `concentric` / `fill` / `bars` / `rings` |
 | `usagePillBorder` | `true` | 胶囊是否带外框与底色 |
 | `kodoPlan` | `go` | 默认套餐档位（仅用于估算）：`go` / `pro` / `max` |
@@ -230,7 +230,7 @@ Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/head
 目录来自带鉴权的 `/v1/models`，只包含你套餐内的模型；公开目录中标记为即将上线、非对话或已下线的模型不会提供。直接请求套餐外模型时上游返回 `403 model_not_in_plan`。
 
 **Q：为什么没有显示「预估调用次数」？**
-估算需要公开目录公布价格；未公布价格的模型不显示。输入栏弹层的剩余次数还要求额度读取成功，读取失败时界面会说明原因（未配置 Key、Key 无效或已吊销、额度耗尽、触发 5 小时或并发限制）并给出下一步。
+估算需要公开目录公布价格；未公布价格的模型不显示。绝对次数只在控制台的模型页给出——输入栏弹层刻意只保留三个额度窗口与上一轮花费，避免一眼可读变成需要滚动。额度读取失败时界面会说明原因（未配置 Key、Key 无效或已吊销、额度耗尽、触发 5 小时或并发限制）并给出下一步。
 
 **Q：5 小时 / 7 天窗口有时没有重置倒计时？**
 两个窗口都是滚动的：只有窗口内存在消费时，才有「最老一笔消费老化」的重置时间。

@@ -427,11 +427,64 @@ export interface KodoUsage {
     periodEnd?: string;
     /** Credits of the most recent finished request, when the gateway reported them. */
     lastRequest?: KodoRequestCredits;
+    /**
+     * The most recent request failure as structured facts, so the console can say
+     * what happened — and whether retrying helps — without parsing a sentence.
+     */
+    lastFailure?: KodoLastFailure;
+}
+/** One recorded request failure, with the model that produced it. */
+export interface KodoLastFailure extends KodoFailureFacts {
+    /** Gateway model id of the refused request. */
+    model: string;
+    /** The provider-neutral failure code for that attempt. */
+    code: string;
+    /** Unix milliseconds when the failure was observed. */
+    at: number;
 }
 export declare function parseAccountSwitch(value: unknown): KodoAccountSwitch;
 /**
- * Local usage history.
+ * One request's failure, as structured facts rather than a formatted sentence.
  *
+ * A reader diagnosing a failure needs the parts: what the gateway said, whether
+ * retrying can help, when, and whether another account would. A single string
+ * forces them to parse prose, so every surface that lists a failure reads the
+ * fields and formats only what it shows.
+ */
+export interface KodoFailureFacts {
+    /** Upstream HTTP status, when the gateway answered at all. */
+    status?: number;
+    /** The gateway's own error code, e.g. `provider_not_configured`. */
+    upstreamCode?: string;
+    /** The gateway's own message, redacted and truncated. */
+    upstreamMessage?: string;
+    /** Opaque request id, when the gateway reported one; the key to ask support with. */
+    requestId?: string;
+    /** Retrying the same request may succeed later. */
+    retryable: boolean;
+    /** When a retry may succeed, in Unix milliseconds; absent when unknown or not retryable. */
+    retryAtMs?: number;
+    /** The failure concerns the whole account, so another account may serve it. */
+    accountScoped: boolean;
+    /** The failure concerns this model only, so another model may serve it. */
+    modelScoped: boolean;
+    /** The provider behind the model is not configured upstream; retrying cannot help. */
+    providerUnavailable: boolean;
+}
+/**
+ * Validate one failure fact set off the wire.
+ * @param value - the wire value.
+ * @returns the validated facts.
+ */
+export declare function parseFailureFacts(value: unknown): KodoFailureFacts;
+/**
+ * Validate one recorded failure off the wire.
+ * @param value - the wire value.
+ * @returns the validated record.
+ */
+export declare function parseLastFailure(value: unknown): KodoLastFailure;
+/**
+ * Local usage history. *
  * The gateway reports what one request cost; nothing upstream keeps those
  * reports for consultation. They stay on this machine — under
  * `${DSH_HOME}/storages/dsh-openkodo/` — and the console aggregates them. No

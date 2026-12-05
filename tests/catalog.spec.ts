@@ -752,7 +752,9 @@ describe('settings RPC and lifecycle', () => {
     const config = configOf(gateway.baseURL, { kodoPlan: 'go' })
     const adapter = new OpenKodoAdapter({ config: () => config, resolveApiKey: async () => 'key' })
     const listed = await adapter.listModels('dsh-openkodo')
-    expect(listed.find(model => model.id === 'deepseek-v4.1-flash')).toMatchObject({ badge: { text: '≈2.8K/5h', tone: 'neutral' } })
+    // The picker badge is the multiplier now, not an absolute request count.
+    expect(listed.find(model => model.id === 'deepseek-v4.1-flash'))
+      .toMatchObject({ badge: { text: expect.stringMatching(/×$/), tone: 'neutral' } })
     expect(listed.find(model => model.id === 'deepseek-v4-pro')).toMatchObject({ badge: { tone: 'neutral' } })
     const hidden = await new OpenKodoAdapter({ config: () => ({ ...config, showModelBadge: false }), resolveApiKey: async () => 'key' })
       .listModels('dsh-openkodo')

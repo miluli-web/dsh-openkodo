@@ -350,7 +350,8 @@ describe('models tab', () => {
     // The per-model 5-hour guardrails the active account reports.
     expect(within(list).getByText('12 / 100')).toBeTruthy()
     expect(within(list).getByText('3 / 20')).toBeTruthy()
-    expect(within(list).getAllByText(/≈.*\/5h/).length).toBeGreaterThan(0)
+    // The picker badge is the pool multiplier, not an absolute request count.
+    expect(within(list).getAllByText(/×$/).length).toBeGreaterThan(0)
     expect(within(list).getByText(en.deprecatedBadge)).toBeTruthy()
     expect(within(list).getByText(en.configurationMissing)).toBeTruthy()
   })

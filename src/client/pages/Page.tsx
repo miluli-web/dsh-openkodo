@@ -1,7 +1,7 @@
 /** Sidebar `main` page shell: brand header, tab strip, crash boundary and save bar. */
 import css from './Page.module.css'
 import { Component, useEffect, useRef, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '../primitives.ts'
 import { themeStyle, useKodoThemeTokens } from '../presentation.ts'
 import { KodoRowIcon } from '../KodoMark.tsx'
 import { setPageTab, usePageTab } from './nav.ts'

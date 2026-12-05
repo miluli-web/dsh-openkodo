@@ -7,7 +7,7 @@
  * file, so the page still works while the gateway is unreachable.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '../primitives.ts'
 import { formatCredits, formatDateTime } from '../presentation.ts'
 import type { HistoryClearResult, UsageHistory, UsageHistoryQuery } from '../../contracts.ts'
 import type { PageViewProps } from './types.ts'

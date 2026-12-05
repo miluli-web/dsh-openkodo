@@ -34,7 +34,6 @@ import {
   displayPercent,
   failoverNoticeText,
   formatDateTime,
-  formatTokenCount,
   isWindowLimited,
   lastRequestText,
   monthlyLines,
@@ -45,7 +44,6 @@ import {
   useKodoThemeTokens,
 } from './presentation.ts'
 import { KODO_ROW_GEOMETRY, KodoMark } from './KodoMark.tsx'
-import { estimateModelQuota } from '../quota-estimate.ts'
 
 export interface UsagePillProps {
   directory: SnapshotStore<ModelDirectoryState>
@@ -432,13 +430,6 @@ function UsageSurface({ settings, credentialChanges, variant, provider, selected
     plan={plan} endpointKey={endpointKey} activeModelId={provider === PROVIDER_ID ? selectedModel : undefined} /> : null
 }
 
-function formatTranslated(t: UsagePillProps['t'], key: string, params: Record<string, unknown>): string {
-  let text = t(key, params)
-  for (const [name, value] of Object.entries(params)) {
-    text = text.replaceAll(`{${name}}`, String(value))
-  }
-  return text
-}
 
 /** A rolling window's release, or the note that says nothing has been spent yet. */
 function releaseText(resetsAt: string | undefined, t: UsagePillProps['t'], locale?: string): string {
@@ -608,29 +599,6 @@ function QuotaMark({ usage, size }: { usage: KodoUsage; size: number }) {
 }
 
 /** The per-model 5-hour request guardrails the gateway reports for this account. */
-function GuardrailRows({ usage, t, getLocale }: {
-  usage: KodoUsage
-  t: UsagePillProps['t']
-  getLocale?: () => string
-}) {
-  const windows = usage.modelWindows?.length ? usage.modelWindows : usage.requests ? [usage.requests] : []
-  if (windows.length === 0) return null
-  const locale = getLocale?.()
-  return <div className={css.windows} data-guardrail="">
-    <div className={css.sectionTitle}>{t('quotaGuardrailLabel')}</div>
-    {windows.map((window, index) => <div className={css.win} key={window.model ?? `requests-${index}`}>
-      <div className={css.meta}>
-        <span className={css.winLabel}>{window.model ? t('usageRequestsModel', { model: window.model }) : t('usageRequests')}</span>
-        <span className={css.winReset}>{releaseText(window.resetsAt, t, locale)}</span>
-        <strong className={css.winPercent}>{t('usageRequestsCount', { used: window.used, limit: window.limit })}</strong>
-      </div>
-      <progress className={requestLevel(window) ?? ''}
-        aria-label={window.model ? t('usageRequestsModel', { model: window.model }) : t('usageRequests')}
-        max={100} value={clampPercent(window.percent)} />
-      {requestTone(window) === 'limited' ? <div className={css.limitedText}>{t('usageLimited')}</div> : null}
-    </div>)}
-  </div>
-}
 
 function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getLocale, accounts, activeRef, callingRef, sessionNotice, writable, selectAccount, onViewAccount, variant, pillStyle, pillBorder, plan, endpointKey, activeModelId, openSettings }:
   Omit<UsagePillProps, 'directory' | 'settings'> & {
@@ -654,14 +622,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const [panelShiftX, setPanelShiftX] = useState(0)
   /** Viewport coordinates of the popover, measured from the trigger. */
   const [panelAnchor, setPanelAnchor] = useState<{ left: number; bottom: number } | undefined>(undefined)
-  const [localCatalogModels, setLocalCatalogModels] = useState<readonly KodoModel[] | null>(null)
-  const readSharedCatalog = useCallback(() => catalog?.store.getSnapshot() ?? null, [catalog])
-  const subscribeSharedCatalog = useCallback(
-    (listener: () => void) => catalog?.store.subscribe(listener) ?? noSubscription(),
-    [catalog],
-  )
-  const sharedCatalogModels = useSyncExternalStore(subscribeSharedCatalog, readSharedCatalog, readSharedCatalog)
-  const catalogModels = catalog ? sharedCatalogModels : localCatalogModels
+
   const tokens = useKodoThemeTokens()
   const root = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -762,18 +723,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
       document.removeEventListener('focusin', focusIn)
     }
   }, [open, focusTrigger])
-  useEffect(() => {
-    if (sidebar || !open || !activeModelId) return
-    if (catalog) {
-      catalog.syncEndpoint(endpointKey)
-      void catalog.ensureLoaded(endpointKey)
-      return
-    }
-    if (!readModels || localCatalogModels) return
-    let alive = true
-    void readModels().then(result => { if (alive) setLocalCatalogModels(result.models) }).catch(() => {})
-    return () => { alive = false }
-  }, [sidebar, open, catalog, endpointKey, readModels, activeModelId, localCatalogModels])
+
   // The popover is non-modal, but opening it must land focus inside: on the first
   // action of the reading view, or on the current account of the drill-down list.
   useEffect(() => {
@@ -1095,32 +1045,13 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
               </div>
             })}
           </div>
-          <GuardrailRows usage={usage} t={t} getLocale={getLocale} />
+          {/* The popover shows the three windows and what the last request
+              cost, and nothing else: per-model request guardrails and the
+              per-model capacity estimate belong to the console, where there is
+              room to read them. Keeping them here turned a glance into a
+              scroll. */}
           {lastRequest ? <p className={css.hint} title={usage.lastRequest?.requestId}>{lastRequest}</p> : null}
         </> : failure || stale ? null : <p className={css.hint}>{t('usageLoading')}</p>}
-        {usage && catalogModels && activeModelId ? (() => {
-          const activeEntry = catalogModels.find(entry => entry.id === activeModelId)
-          if (!activeEntry) return null
-          const estimate = estimateModelQuota({ model: activeEntry, plan, usage, profile: 'coding' })
-          if (estimate === undefined || estimate.remainingRequests === undefined) return null
-          const locale = getLocale?.()
-          const callText = estimate.limited
-            ? t('quotaPillModelLimited')
-            : formatTranslated(t, 'quotaPillRemainingCalls', {
-              count: formatTokenCount(estimate.remainingRequests, locale),
-            })
-          return <div className={css.modelSection}>
-            <div className={css.modelEstimateRow} data-active="">
-              <span className={css.modelEstimateName} title={activeEntry.name ?? activeEntry.id}>
-                {activeEntry.name ?? activeEntry.id}
-              </span>
-              <strong className={css.modelEstimateVal}>{callText}</strong>
-            </div>
-            {estimate.bottleneck ? <div className={css.modelBottleneck}>
-              {t(`quotaBottleneck_${estimate.bottleneck}`)}
-            </div> : null}
-          </div>
-        })() : null}
         {current ? <div className={css.actions}>
           <span className={css.updated}>{t('usageLastUpdated')} {panelDateTime(current.updatedAt, getLocale?.())}</span>
           {!failure ? <button type="button" className={css.refresh} disabled={refreshing}

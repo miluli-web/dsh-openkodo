@@ -6,13 +6,15 @@ export interface ModelRequestBadge {
     readonly text: string;
     readonly title: string;
     readonly ariaLabel: string;
-    readonly tone: 'neutral';
+    readonly tone: 'neutral' | 'warning';
 }
 /**
  * Build the compact list badge and its descriptive tooltip for one model.
  *
- * The number is the pricing page's standard request shape, so it matches the
- * published estimate; the tooltip states that basis and the tier's 5-hour cap.
+ * The badge is the multiplier: what one standard request costs, relative to the
+ * request the monthly pool is sized for. The tooltip states that basis, the
+ * tier's pool and the equivalent request count, so the popover the picker shows
+ * on hover still answers "how many calls is that".
  * @param input - the catalog entry, the tier whose caps apply and the translator.
  * @returns the badge, or undefined when the model has no usable tariff.
  */

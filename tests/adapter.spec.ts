@@ -1101,9 +1101,10 @@ describe('session routing', () => {
   })
 
   // Asserts DSH `SessionStore` semantics (`fork.header.parentSession`,
-  // `header.origin`), not this plugin's routing: the 0.2.2 line changed what a
+  // `header.origin`), not this plugin's routing: later Host lines changed what a
   // fork's header reports. The suite is pinned to the baseline contract, so the
-  // compatibility job skips it there rather than reporting a plugin regression.
+  // compatibility job skips it on every other line rather than reporting a
+  // plugin regression.
   it.skipIf(process.env.DSH_COMPAT_LINE !== undefined && process.env.DSH_COMPAT_LINE !== 'baseline')(
     'uses distinct durable identities for a real fork and subagent child, including concurrent requests and child restore',
     async () => {
@@ -1442,14 +1443,18 @@ describe('provider retry policy', () => {
     await ctx.plugin(LlmRuntime)
     ctx.llm.registerAdapter([PROVIDER_ID], customAdapter)
     try {
-      expect(ctx.llm.providerRetryPolicy(PROVIDER_ID)).toEqual({
+      // A subset, not equality: the host adds retryable codes over time (0.2.3
+      // added `INVALID_TOOL_ARGUMENTS`), and the plugin's contract is the codes
+      // it configures, not the host's full vocabulary.
+      expect(ctx.llm.providerRetryPolicy(PROVIDER_ID)).toMatchObject({
         mode: 'normal',
         maxRetries: 7,
-        retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT'],
         initialDelayMs: 500,
         maxDelayMs: 45_000,
         jitterRatio: 0.2,
       })
+      expect(ctx.llm.providerRetryPolicy(PROVIDER_ID).retryableCodes)
+        .toEqual(expect.arrayContaining(['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TIMEOUT', 'TRANSPORT']))
     } finally {
       await ctx.fiber.dispose()
       await Promise.all([adapter.dispose(), customAdapter.dispose()])

@@ -1,5 +1,5 @@
 /** Request snapshots, SDK dispatch, deadlines and seamless account fallback. */
-import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel } from './contracts.ts';
+import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel, type KodoFailureFacts } from './contracts.ts';
 import { type ResolvedRetryPolicy, type GenerateOptions, type ImageAttachmentAccess, type StreamChunk, LlmAdapter, type LlmModelInfo, type LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm';
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import type { Api, Model, Provider } from './sdk-types.ts';
@@ -60,6 +60,16 @@ export interface OpenKodoRequestExecutorOptions {
      * settings listing can explain the failure and the console can show it.
      */
     onModelUnavailable?: (detail: KodoUnavailableModel) => void;
+    /**
+     * Observe one failure as structured facts. The message stays human prose; this
+     * carries the parts a reader acts on, and every surface that lists a failure
+     * reads these instead of parsing the sentence.
+     */
+    onFailureFacts?: (detail: {
+        model: string;
+        code: string;
+        facts: KodoFailureFacts;
+    }) => void;
 }
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
 export interface OpenKodoRequestSnapshot {

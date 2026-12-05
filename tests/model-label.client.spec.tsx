@@ -58,9 +58,11 @@ function renderLabel(options: {
 describe('OpenKodo option rows', () => {
   it('shows the estimated 5-hour request count with the basis tooltip', async () => {
     renderLabel({ model: { id: priced.id, name: priced.name! } })
-    await waitFor(() => { expect(screen.getByText(/≈.*\/5h/)).toBeTruthy() })
-    const badge = screen.getByText(/≈.*\/5h/)
-    expect(badge.getAttribute('aria-label')).toContain('5-hour window')
+    await waitFor(() => { expect(screen.getByText(/×$/)).toBeTruthy() })
+    const badge = screen.getByText(/×$/)
+    // The aria label states the multiplier; the absolute count rides along
+    // in the tooltip because the picker is a glance, not the console.
+    expect(badge.getAttribute('aria-label')).toContain('standard request')
     const row = badge.closest('span[title]') as HTMLElement
     expect(row.getAttribute('title')).toContain('100K input tokens')
     expect(row.getAttribute('title')).toContain('90% cache hit')
@@ -166,10 +168,11 @@ describe('badge resolution', () => {
   it('prices one standard request against the tier 5-hour cap', () => {
     const badge = resolveModelRequestBadge({ model: priced, plan: 'go', t, locale: 'en-US' })
     expect(badge).toBeDefined()
-    // 100K input at a 90% cache hit plus 500 output against a $25 5-hour cap.
-    expect(badge!.text).toMatch(/^≈\d+(\.\d)?K?\/5h$/)
+    // 100K input at a 90% cache hit plus 500 output, priced against the
+    // tier's monthly pool: the ratio, not an absolute count.
+    expect(badge!.text).toMatch(/^<?\d+(\.\d+)?×$/)
     expect(badge!.title).toContain('Go ($9.9)')
-    expect(badge!.ariaLabel).toContain('5-hour window')
+    expect(badge!.ariaLabel).toContain('×')
   })
 
   it('scales with the tier: Max allows more requests than Go', () => {

@@ -13,14 +13,16 @@ export interface ModelRequestBadge {
   readonly text: string
   readonly title: string
   readonly ariaLabel: string
-  readonly tone: 'neutral'
+  readonly tone: 'neutral' | 'warning'
 }
 
 /**
  * Build the compact list badge and its descriptive tooltip for one model.
  *
- * The number is the pricing page's standard request shape, so it matches the
- * published estimate; the tooltip states that basis and the tier's 5-hour cap.
+ * The badge is the multiplier: what one standard request costs, relative to the
+ * request the monthly pool is sized for. The tooltip states that basis, the
+ * tier's pool and the equivalent request count, so the popover the picker shows
+ * on hover still answers "how many calls is that".
  * @param input - the catalog entry, the tier whose caps apply and the translator.
  * @returns the badge, or undefined when the model has no usable tariff.
  */
@@ -32,9 +34,10 @@ export function resolveModelRequestBadge(input: {
 }): ModelRequestBadge | undefined {
   const { model, plan, t, locale } = input
   const badge = resolveModelCatalogBadge({ model, plan })
-  const rolling = estimateModelQuota({ model, plan, tokens: STANDARD_REQUEST_TOKENS })?.fullRequests.rolling
-  if (badge === undefined || rolling === undefined) return undefined
+  if (badge === undefined) return undefined
   const text = typeof badge.text === 'string' ? badge.text : badge.text.en
+  // Full 5-hour requests at this price, for the tooltip's "≈N calls" line.
+  const rolling = estimateModelQuota({ model, plan, tokens: STANDARD_REQUEST_TOKENS })?.fullRequests.rolling
   return {
     text,
     title: t('modelBadgeTitle', {
@@ -44,8 +47,11 @@ export function resolveModelRequestBadge(input: {
         cap: formatCredits(KODO_PLAN_INFO[plan].fiveHourUsd, locale),
       }),
     }),
-    ariaLabel: t('modelBadgeAria', { count: formatTokenCount(rolling, locale) }),
-    tone: 'neutral',
+    // The visible badge is the multiplier, so the accessible name says the same
+    // thing; the absolute request count stays in the tooltip for the reader who
+    // wants it. Two different scales in one control would read as a bug.
+    ariaLabel: t('modelMultiplierAria', { multiplier: text }),
+    tone: badge.tone === 'warning' ? 'warning' : 'neutral',
   }
 }
 

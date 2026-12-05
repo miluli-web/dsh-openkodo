@@ -48,4 +48,29 @@ if (dependencies['@deepseek-ai/cordis'] !== undefined) {
 }
 
 writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+
+// The Host UI primitives moved between lines: 0.2.1/0.2.2 export the components
+// from the package root, while 0.2.3 keeps the root as its empty Host entry and
+// serves them from `./client`. Point the one shim at whichever the installed
+// Host ships, so the rest of the source has a single import.
+const primitives = join(root, 'src', 'client', 'primitives.ts')
+try {
+  const installed = JSON.parse(readFileSync(join(root, 'node_modules', '@deepseek-ai', 'dsh-client-ui-primitives', 'package.json'), 'utf8'))
+  const subpath = installed.exports?.['./client'] !== undefined ? '/client' : ''
+  const shim = readFileSync(primitives, 'utf8')
+  // Both export lines name the package; the block above may span lines, so match
+  // the specifier rather than the whole statement.
+  const updated = shim.replaceAll(
+    /'@deepseek-ai\/dsh-client-ui-primitives(\/client)?'/g,
+    `'@deepseek-ai/dsh-client-ui-primitives${subpath}'`,
+  )
+  if (updated !== shim) {
+    writeFileSync(primitives, updated, 'utf8')
+    console.log(`primitives shim -> dsh-client-ui-primitives${subpath || ' (root)'}`)
+  }
+} catch {
+  // No installed primitives (a plain `npm ci` before this job): the committed
+  // shim already matches the pinned baseline.
+}
+
 console.log(`retargeted ${retargeted} pins to DSH ${dsh} / Cordis ${cordis}`)

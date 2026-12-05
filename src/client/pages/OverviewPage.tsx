@@ -1,7 +1,7 @@
 /** Overview tab: current account with inline switcher, quota windows, guardrail and cold-start guide. */
 import css from './OverviewPage.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Switch, Tag } from '../primitives.ts'
 import { isModelEnabled, type KodoUsage } from '../../contracts.ts'
 import {
   displayPercent,
@@ -257,6 +257,33 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
           <div className={css.cardHead}>
             <h2 className={css.cardTitle}>{t('overviewProviderStatus')}</h2>
           </div>
+          {/* The last failure as facts rather than a sentence: what the gateway
+              returned, whether retrying can help and when, and the request id a
+              support ticket needs. Only shown while one is recorded. */}
+          {usage?.lastFailure ? <div className={css.failureFacts} data-last-failure="">
+            <div className={css.failureHead}>
+              <span className={css.failureCode} translate="no">{usage.lastFailure.code}</span>
+              <span className={css.failureModel} translate="no">{usage.lastFailure.model}</span>
+              {usage.lastFailure.status === undefined ? null
+                : <span className={css.failureMeta}>HTTP {usage.lastFailure.status}</span>}
+              <span className={css.failureMeta}>
+                {usage.lastFailure.retryable ? t('failureRetryable') : t('failurePermanent')}
+              </span>
+            </div>
+            {usage.lastFailure.upstreamMessage
+              ? <p className={css.diagnostic}>{usage.lastFailure.upstreamMessage}</p> : null}
+            <div className={css.failureMetaRow}>
+              {usage.lastFailure.retryAtMs === undefined ? null : <span className={css.failureMeta}>
+                {t('failureRetryAt', { time: formatDateTime(usage.lastFailure.retryAtMs, locale, { hour: '2-digit', minute: '2-digit' }) })}
+              </span>}
+              {usage.lastFailure.accountScoped ? <span className={css.failureMeta}>{t('failureAccountScoped')}</span> : null}
+              {usage.lastFailure.modelScoped ? <span className={css.failureMeta}>{t('failureModelScoped')}</span> : null}
+              {usage.lastFailure.providerUnavailable
+                ? <span className={css.failureMeta}>{t('failureProviderUnavailable')}</span> : null}
+              {usage.lastFailure.requestId
+                ? <span className={css.failureMeta} translate="no">#{usage.lastFailure.requestId}</span> : null}
+            </div>
+          </div> : null}
           <div className={css.switchRow}>
             <div className={css.switchText}>
               <span className={css.switchTitle}>{t('enabledLabel')}</span>

@@ -1,6 +1,6 @@
 /** Proxy and HTTP transport, cancellation, bounded reads and redacted errors. */
 import { ProxyAgent, Socks5ProxyAgent, buildConnector, type Dispatcher } from 'undici'
-import { assertProxyURL, type KodoUnavailableModel } from './contracts.ts'
+import { assertProxyURL, type KodoFailureFacts, type KodoUnavailableModel } from './contracts.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -323,6 +323,19 @@ function readErrorEnvelope(body: string): { error?: KodoErrorEnvelope; modelOnly
  * @returns the provider-neutral failure code.
  */
 /**
+ * Failure codes the host retry policy may reasonably retry.
+ *
+ * Mirrors the codes it treats as transient: a rejected credential, an exhausted
+ * pool or a refused body will not change by repeating the request.
+ */
+const RETRYABLE_FAILURES = new Set(['SERVER', 'TIMEOUT', 'RATE_LIMIT', 'TRANSPORT', 'EMPTY_RESPONSE', 'MALFORMED_RESPONSE', 'STREAM_CLOSED'])
+
+/** Failures that implicate the whole account, so a backup account may serve. */
+const ACCOUNT_SCOPED_FAILURES = new Set(['AUTH', 'MISSING_CREDENTIAL', 'INVALID_CREDENTIAL', 'QUOTA', 'RATE_LIMIT'])
+
+/** Failures scoped to the requested model, which no account change can fix. */
+const MODEL_SCOPED_FAILURES = new Set(['MODEL_UNSUPPORTED', 'PERMISSION_DENIED', 'UNKNOWN_MODEL', 'CONTEXT_WINDOW_EXCEEDED', 'UNSUPPORTED_CONTENT'])
+/**
  * Whether one refusal is the gateway saying it cannot serve this model at all.
  *
  * OpenKodo lists a model in `/v1/models` before the upstream provider behind it
@@ -444,7 +457,7 @@ async function previewBody(response: Response, callerSignal?: AbortSignal | null
 export class GatewayDiagnostics {
   private retryAt: number | undefined
   private transportFailed = false
-  private evidence: Promise<{ status: number; body: BodyPreview }> | undefined
+  private evidence: Promise<{ status: number; requestId: string | null; body: BodyPreview }> | undefined
   private code: Promise<string> | undefined
   private readonly secrets: string[]
 
@@ -495,6 +508,9 @@ export class GatewayDiagnostics {
       const preview = previewBody(response, signal)
       this.code = preview.then(body => classifyKodoError(response.status, body.text, 'PI_AI_ERROR', this.options))
       this.evidence = preview.then(body => ({ status: response.status,
+        // The gateway's opaque request id: the one key a reader can quote when
+        // asking support, so a failed response keeps it beside its body.
+        requestId: response.headers.get('x-openkodo-request-id') ?? response.headers.get('x-request-id'),
         body: { ...body, text: this.redact(body.text, body.truncated || body.readFailed) } }))
     }
     return response
@@ -527,6 +543,43 @@ export class GatewayDiagnostics {
     const message = typeof envelope?.message === 'string' ? envelope.message : ''
     if (code !== 'provider_not_configured' && !/provider is not configured/i.test(message)) return undefined
     return { status: evidence.status, reason: this.redact(message || code || 'provider not configured').slice(0, 256) }
+  }
+
+  /**
+   * The failure as structured facts.
+   *
+   * The message keeps the human sentence; this carries the parts a reader acts
+   * on — what the gateway returned, whether a retry can help and when, and
+   * whether the account or only the model is implicated. Every branch mirrors
+   * one recovery path the adapter already takes, so the facts never promise a
+   * remedy the code does not attempt.
+   * @param code - the provider-neutral failure code for this attempt.
+   * @returns the facts, with absent members when the gateway gave no answer.
+   */
+  async failureFacts(code: string): Promise<KodoFailureFacts> {
+    const evidence = await this.evidence
+    const retryAt = this.retryAt
+    const facts: KodoFailureFacts = {
+      // A transport failure never reaches the gateway, so nothing is known.
+      retryable: RETRYABLE_FAILURES.has(code),
+      accountScoped: ACCOUNT_SCOPED_FAILURES.has(code),
+      modelScoped: MODEL_SCOPED_FAILURES.has(code),
+      providerUnavailable: code === 'MODEL_UNSUPPORTED',
+    }
+    if (evidence !== undefined) {
+      facts.status = evidence.status
+      const envelope = readErrorEnvelope(evidence.body.text).error
+      if (typeof envelope?.code === 'string' && envelope.code.length <= 128) {
+        facts.upstreamCode = this.redact(envelope.code).slice(0, 512)
+      }
+      if (typeof envelope?.message === 'string' && envelope.message.length > 0) {
+        facts.upstreamMessage = this.redact(envelope.message).slice(0, 512)
+      }
+      const requestId = evidence.requestId?.trim()
+      if (requestId !== undefined && requestId.length > 0 && requestId.length <= 128) facts.requestId = requestId
+    }
+    if (retryAt !== undefined && facts.retryable) facts.retryAtMs = retryAt
+    return facts
   }
 
   /** Upstream retry deadline consumed by the host retry policy and key cooldown. */

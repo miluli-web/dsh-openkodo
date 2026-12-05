@@ -1,7 +1,7 @@
 /** Inline composer model-option label showing the OpenKodo request estimate. */
 import css from './ModelLabel.module.css'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Tag } from './primitives.ts'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
