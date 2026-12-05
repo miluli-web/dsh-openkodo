@@ -63,6 +63,7 @@
     "check:pack": "node scripts/check-pack.mjs",
     "check:index": "node scripts/plugin-index.mjs --check",
     "release:notes": "node scripts/release-notes.mjs",
+    "release:publish": "node scripts/publish-notes.mjs",
     "pack:release": "node scripts/pack-release.mjs",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "check:hygiene": "node scripts/check-source.mjs",

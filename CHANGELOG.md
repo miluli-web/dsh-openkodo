@@ -10,6 +10,7 @@
 ### Changed
 
 - **发布说明改为固定格式**：Release 正文照上游 `deepseek-ai/deepseek-harness` 的形态生成——顶部 `[中文](#cn-vX.Y.Z) | [English](#en-vX.Y.Z)` 锚点链接，中文段落与英文段落各自一套条目，末尾 `Full Changelog` 对比链接。新增 `npm run release:notes <version>` 从 `CHANGELOG.md` / `CHANGELOG.en.md` 渲染正文，不再手写。
+- **`npm run release:publish <version>`** 一步发布：正文写入 UTF-8 临时文件后交给 `gh`，避免 Windows 下经 shell 重定向被改写为 UTF-16 而在页面上变成乱码。
 - **新增 `CHANGELOG.en.md`**：12 个版本的条目全部译成英文，与中文版逐版本对齐。`tests/release-notes.spec.ts` 把「两版版本列表一致、小节集合一致、两个锚点都在、中英各自成段、对比链接正确、每个已发布版本都能渲染」钉成断言。
 ## [0.6.0] - 2026-12-06
 
