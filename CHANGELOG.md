@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-05
+
 ### Changed
 
 - **Host peer ranges cover the 0.2.2 prereleases**：所有 `@deepseek-ai/dsh-*` peer 从 `>=0.2.1-rc.5` 改为 `>=0.2.1-rc.5 <0.2.2-0 || >=0.2.2-rc.1`。node-semver 只在范围里存在**同一 major.minor.patch 元组且自带预发布标签**的比较符时才放行预发布版本，所以原写法虽然看着是开放下界，实际静默排除了全部 `0.2.2-rc.*`——装上 0.2.2-rc.5 的宿主会得到一条本该匹配却匹配不上的 peer 警告，`pnpm peers check` 里表现为 `missing peer`。新增的 `tests/plugin.spec.ts` 用例把这条规则钉住。
