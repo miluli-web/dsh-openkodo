@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-06
+
+### Changed
+
+- **发布说明改为固定格式**：Release 正文照上游 `deepseek-ai/deepseek-harness` 的形态生成——顶部 `[中文](#cn-vX.Y.Z) | [English](#en-vX.Y.Z)` 锚点链接，中文段落与英文段落各自一套条目，末尾 `Full Changelog` 对比链接。新增 `npm run release:notes <version>` 从 `CHANGELOG.md` / `CHANGELOG.en.md` 渲染正文，不再手写。
+- **新增 `CHANGELOG.en.md`**：12 个版本的条目全部译成英文，与中文版逐版本对齐。`tests/release-notes.spec.ts` 把「两版版本列表一致、小节集合一致、两个锚点都在、中英各自成段、对比链接正确、每个已发布版本都能渲染」钉成断言。
 ## [0.6.0] - 2026-12-06
 
 ### Removed
@@ -29,7 +35,7 @@
 
 - **`priceOf` 注入点与 `OpenKodoCatalog.current()`**：请求路径需要模型单价时从已发现的快照同步读取，不会为了取一个价格而触发目录刷新。
 
-### 验证
+### Verification
 
 用真实网关实测：一次流式请求的 `usage` 帧为 `prompt_tokens: 32, completion_tokens: 16`，按 Flash 的 `$0.15 / $0.60` 每百万单价算出 14 micro-credits（约 `$0.000014`），与网关实际扣费量级一致；同一次响应的 `trailers` 仍为 `{}`。
 ## [0.5.1] - 2026-12-05

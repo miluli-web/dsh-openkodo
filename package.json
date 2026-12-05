@@ -1,6 +1,6 @@
 {
   "name": "dsh-openkodo",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "OpenKodo model provider, quota insight and multi-account console for DeepSeek Harness",
   "icon": "assets/icon.svg",
   "type": "module",
@@ -62,6 +62,7 @@
     "check:dist": "node scripts/build.mjs --check",
     "check:pack": "node scripts/check-pack.mjs",
     "check:index": "node scripts/plugin-index.mjs --check",
+    "release:notes": "node scripts/release-notes.mjs",
     "pack:release": "node scripts/pack-release.mjs",
     "typecheck": "tsc -p tsconfig.host.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "check:hygiene": "node scripts/check-source.mjs",
