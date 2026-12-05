@@ -31,7 +31,7 @@ import { KodoUsageService, KodoAccountManager, KodoAccountsService } from './acc
 import { KodoHistoryService } from './history-service.ts'
 import { UsageHistoryStore } from './history.ts'
 import { resolveActiveKodoPlan } from './model-badge.ts'
-import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote } from './contracts.ts'
+import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoUnavailableModel } from './contracts.ts'
 import { ProxyTransport } from './transport.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -179,6 +179,10 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     onRefresh: refreshPickers,
     resolveApiKey: config => resolveApiKey(config),
   })
+  // Models the gateway advertises but refused to serve, keyed by model id. The
+  // listing reads this so a refused model explains itself instead of failing
+  // every time the reader picks it.
+  const unavailableModels = new Map<string, KodoUnavailableModel>()
   const adapterOptions = {
     transport,
     config: () => current(),
@@ -226,6 +230,14 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
         })
       }
     },
+    // A model the gateway advertises but refuses to serve (503
+    // `provider_not_configured`) is a standing fact, not a transient outage:
+    // record it so the Settings listing explains it and the next request is not
+    // retried as if the provider had simply hiccuped.
+    onModelUnavailable: (detail: KodoUnavailableModel) => {
+      unavailableModels.set(detail.model, detail)
+      ctx.logger.warn(`llm-openkodo: gateway cannot serve "${detail.model}": ${detail.reason}`)
+    },
   }
   const adapter = new OpenKodoAdapter({ ...adapterOptions, catalog: config => catalogs.forConfig(config) })
   ctx.plugin(KodoModelsService, {
@@ -234,6 +246,7 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     transport,
     resolveApiKey: config => resolveApiKey(config),
     onRefresh: refreshPickers,
+    unavailable: () => unavailableModels,
   })
   // Besides the models a picker may show, the catalog badge is computed here:
   // the reader's badge switch and the active plan the badge is stated for

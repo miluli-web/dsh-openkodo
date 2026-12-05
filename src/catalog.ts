@@ -32,6 +32,7 @@ import {
   type ConnectionProbeInput,
   type ConnectionProbeResult,
   type ProbeEndpointResult,
+  type KodoUnavailableModel,
 } from './contracts.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -832,11 +833,28 @@ export function catalogKodoModel(snapshot: CatalogSnapshot, model: Model<Api>): 
     ...snapshot.details.get(model.id) }
 }
 
-function describeCatalog(snapshot: CatalogSnapshot): KodoModel[] {
+/**
+ * One catalog's models for the settings listing, plus what the gateway recently
+ * refused to serve.
+ * @param snapshot - the discovered snapshot.
+ * @param refusals - per-model refusals recorded by the request path, keyed by model id.
+ * @returns the listing rows; a refused model keeps its switch but carries the reason.
+ */
+function describeCatalog(
+  snapshot: CatalogSnapshot,
+  refusals: ReadonlyMap<string, KodoUnavailableModel> = new Map(),
+): KodoModel[] {
   return sortModels([
     ...[...snapshot.models.values()].map(model => {
       const budget = reasoningBudgetRange(model)
-      return { ...catalogKodoModel(snapshot, model), ...budget === undefined ? {} : { reasoningBudget: budget } }
+      const refusal = refusals.get(model.id)
+      return {
+        ...catalogKodoModel(snapshot, model),
+        ...budget === undefined ? {} : { reasoningBudget: budget },
+        // A model the gateway advertises but answers 503 for stays listed: the
+        // reader can see why it fails instead of guessing from a raw error.
+        ...refusal === undefined ? {} : { unavailable: refusal },
+      }
     }),
     ...[...snapshot.unavailable.keys()].map(id => ({ id, name: id, configurationMissing: true })),
   ])
@@ -866,10 +884,13 @@ export async function discoverCatalogModels(catalog: OpenKodoCatalog, signal?: A
  * @param catalog - the catalog to interrogate.
  * @returns the wire shape the browser validates.
  */
-export async function discoverSettingsModels(catalog: OpenKodoCatalog): Promise<KodoModelCatalog> {
+export async function discoverSettingsModels(
+  catalog: OpenKodoCatalog,
+  refusals?: ReadonlyMap<string, KodoUnavailableModel>,
+): Promise<KodoModelCatalog> {
   const snapshot = await catalog.snapshot(true)
   const errors = [snapshot.sources.account.error, snapshot.sources.public.error].filter((error): error is string => error !== undefined)
-  return { models: describeCatalog(snapshot), stale: errors.length > 0, sources: snapshot.sources,
+  return { models: describeCatalog(snapshot, refusals), stale: errors.length > 0, sources: snapshot.sources,
     ...errors.length > 0 ? { error: errors.join('; ') } : {} }
 }
 
@@ -983,10 +1004,12 @@ export class KodoModelsService extends TypertRemoteService {
     transport?: ProxyTransport
     resolveApiKey?: (config: OpenKodoConfig) => Promise<string | undefined>
     onRefresh?: () => void
+    /** Per-model refusals the request path recorded, keyed by model id. */
+    unavailable?: () => ReadonlyMap<string, KodoUnavailableModel>
   }) { super(ctx, 'openkodoModels') }
 
   async read(): Promise<KodoModelCatalog> {
-    try { return await discoverSettingsModels(this.options.catalog()) }
+    try { return await discoverSettingsModels(this.options.catalog(), this.options.unavailable?.()) }
     finally { this.options.onRefresh?.() }
   }
 

@@ -1,5 +1,6 @@
 /** Proxy and HTTP transport, cancellation, bounded reads and redacted errors. */
 import { buildConnector, type Dispatcher } from 'undici';
+import { type KodoUnavailableModel } from './contracts.ts';
 /** Cancel a wait even when an external service does not observe its signal. */
 export declare function waitWithSignal<T>(work: () => PromiseLike<T>, signal?: AbortSignal): Promise<T>;
 /**
@@ -48,22 +49,6 @@ interface GatewayContextBudget {
     maxTokens?: number;
     estimatedContextTokens?: number;
 }
-/**
- * Classify one failed OpenKodo response into the harness failure vocabulary.
- *
- * OpenKodo documents its own status contract: 401 is a rejected credential, 402
- * (`insufficient_credits`, `subscription_required`) is an exhausted account and
- * must never degrade into a model permission, 403 (`model_not_in_plan`) is
- * scoped to the requested model and therefore rejects no key, 404 names an
- * unknown model, 429 is the 5-hour limit or concurrency, and every 5xx is an
- * upstream failure. A rejected request body (400/413/422) is invalid unless the
- * provider says the context window was exceeded.
- * @param status - the HTTP status of the failed response.
- * @param body - the raw response body, read for context-overflow evidence only.
- * @param fallback - the SDK's own classification, used when the status says nothing.
- * @param budget - request capacities used to recognize opaque overflow rejections.
- * @returns the provider-neutral failure code.
- */
 export declare function classifyKodoError(status: number, body: string, fallback: string, budget?: GatewayContextBudget): string;
 /**
  * Parse delta-seconds or an HTTP-date `Retry-After`, accounting for a server
@@ -91,6 +76,18 @@ export declare class GatewayDiagnostics {
     private redact;
     readonly fetch: typeof globalThis.fetch;
     failureCode(fallback: string): Promise<string>;
+    /**
+     * The gateway's own explanation of why it cannot serve this model right now,
+     * when the refusal names a provider it has not configured.
+     *
+     * OpenKodo lists a model in `/v1/models` before the upstream provider behind
+     * it is wired up, then answers every request for it with HTTP 503
+     * `provider_not_configured`. That is a standing configuration fact, not a
+     * transient outage: retrying the same model or failing over to another account
+     * cannot help, so the caller records it and the console explains it.
+     * @returns the refusal to record, or undefined for every other failure.
+     */
+    refusal(): Promise<Omit<KodoUnavailableModel, 'model' | 'at'> | undefined>;
     /** Upstream retry deadline consumed by the host retry policy and key cooldown. */
     retryDeadline(): number | undefined;
     /** Whether the request never produced an HTTP response at all. */

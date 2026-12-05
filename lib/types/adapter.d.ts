@@ -1,5 +1,5 @@
 /** Request snapshots, SDK dispatch, deadlines and seamless account fallback. */
-import { type OpenKodoModelLimits, type KodoAccountSwitch } from './contracts.ts';
+import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel } from './contracts.ts';
 import { type ResolvedRetryPolicy, type GenerateOptions, type ImageAttachmentAccess, type StreamChunk, LlmAdapter, type LlmModelInfo, type LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm';
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import type { Api, Model, Provider } from './sdk-types.ts';
@@ -55,6 +55,11 @@ export interface OpenKodoRequestExecutorOptions {
         ref: string;
         credits: RequestCreditMicros;
     }) => void;
+    /**
+     * Observe a model the gateway advertises but refused to serve. Recorded so the
+     * settings listing can explain the failure and the console can show it.
+     */
+    onModelUnavailable?: (detail: KodoUnavailableModel) => void;
 }
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
 export interface OpenKodoRequestSnapshot {

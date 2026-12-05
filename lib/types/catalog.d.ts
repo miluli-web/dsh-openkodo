@@ -1,6 +1,6 @@
 import { type LlmDiscoveredModel } from '@deepseek-ai/dsh-llm';
 import type { Api, Model, ModelThinkingLevel, ThinkingBudgets, ThinkingLevelMap, Provider } from './sdk-types.ts';
-import { type ThinkingBudgetRange, type KodoModel, type OpenKodoConfig, type KodoCatalogSourceStatus, type KodoModelCatalog, type KodoProtocol, type ConnectionProbeInput, type ConnectionProbeResult, type ProbeEndpointResult } from './contracts.ts';
+import { type ThinkingBudgetRange, type KodoModel, type OpenKodoConfig, type KodoCatalogSourceStatus, type KodoModelCatalog, type KodoProtocol, type ConnectionProbeInput, type ConnectionProbeResult, type ProbeEndpointResult, type KodoUnavailableModel } from './contracts.ts';
 import { type ProxyTransport } from './transport.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
@@ -201,7 +201,7 @@ export declare function discoverCatalogModels(catalog: OpenKodoCatalog, signal?:
  * @param catalog - the catalog to interrogate.
  * @returns the wire shape the browser validates.
  */
-export declare function discoverSettingsModels(catalog: OpenKodoCatalog): Promise<KodoModelCatalog>;
+export declare function discoverSettingsModels(catalog: OpenKodoCatalog, refusals?: ReadonlyMap<string, KodoUnavailableModel>): Promise<KodoModelCatalog>;
 export interface KodoCatalogManagerOptions {
     transport: ProxyTransport;
     /** Resolve the active account's key for the authenticated listing. */
@@ -233,6 +233,8 @@ export declare class KodoModelsService extends TypertRemoteService {
         transport?: ProxyTransport;
         resolveApiKey?: (config: OpenKodoConfig) => Promise<string | undefined>;
         onRefresh?: () => void;
+        /** Per-model refusals the request path recorded, keyed by model id. */
+        unavailable?: () => ReadonlyMap<string, KodoUnavailableModel>;
     });
     read(): Promise<KodoModelCatalog>;
     probe(input?: ConnectionProbeInput): Promise<ConnectionProbeResult>;

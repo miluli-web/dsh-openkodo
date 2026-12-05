@@ -446,6 +446,8 @@ export declare const en: {
     usageHistoryDaysLabel: string;
     usageHistoryDaysSummary: string;
     usageHistoryDaysHint: string;
+    modelUnavailableBadge: string;
+    modelUnavailableHint: string;
 };
 /** Chinese copy; the key set mirrors {@link en}. */
 export declare const zh: typeof en;

@@ -432,7 +432,12 @@ describe('OpenKodo HTTP classification', () => {
     [429, { error: { message: '5-hour limit reached', type: 'rate_limit_error' } }, 'RATE_LIMIT'],
     [429, { error: { message: 'Concurrency limit reached' } }, 'RATE_LIMIT'],
     [502, { error: { message: 'Upstream error' } }, 'SERVER'],
-    [503, { error: { message: 'Provider not configured' } }, 'SERVER'],
+    // A provider the gateway has not wired up is a standing fact about the model,
+    // not a transient outage: the harness retries SERVER failures.
+    [503, { error: { message: 'Provider not configured' } }, 'MODEL_UNSUPPORTED'],
+    [503, { error: { code: 'provider_not_configured', message: 'The anthropic provider is not configured yet.' } }, 'MODEL_UNSUPPORTED'],
+    // Every other 5xx stays transient.
+    [503, { error: { message: 'upstream unavailable' } }, 'SERVER'],
     [504, { error: { message: 'Gateway timeout' } }, 'SERVER'],
     [400, { error: { message: 'Invalid request' } }, 'INVALID_REQUEST'],
   ] as const)('classifies HTTP %s from the OpenKodo status contract', (status, body, expected) => {

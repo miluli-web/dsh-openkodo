@@ -819,6 +819,7 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
   }
   const badges = (entry: KodoModel) => <>
     {entry.configurationMissing ? <Tag tone="warning">{t('configurationMissing')}</Tag> : null}
+    {entry.unavailable ? <Tag tone="warning">{t('modelUnavailableBadge')}</Tag> : null}
     {isNewModel(entry, now) ? <span className={css.newBadge} title={t('newHint')}>{t('newBadge')}</span> : null}
     {entry.deprecated ? <Tag tone="warning">{t('deprecatedBadge')}</Tag> : null}
   </>
@@ -902,7 +903,7 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
               const guardrail = usage?.modelWindows?.find(window => window.model === entry.id)
                 ?? (usage?.requests?.model === entry.id ? usage.requests : undefined)
               const overridden = hasCapacityOverride(draft[modelSettingsKey(entry)])
-              const hasBadges = Boolean(entry.configurationMissing || isNewModel(entry, now) || entry.deprecated)
+              const hasBadges = Boolean(entry.configurationMissing || entry.unavailable || isNewModel(entry, now) || entry.deprecated)
               const hasRowMeta = Boolean(requestBadge || guardrail || hasBadges || overridden)
               return <div key={entry.id}
                 className={entry.id === model.id ? `${css.modelRow} ${css.modelRowSelected}` : css.modelRow}>
@@ -924,8 +925,12 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
                       : null}
                   </span></> : null}
                 </button>
+                {/* A model the gateway refuses to serve cannot be switched on
+                    usefully, so its switch is locked with the reason shown in
+                    the detail pane instead of offering a control that lies. */}
                 <Switch label={t('modelVisibleLabel', { name: entry.name ?? entry.id })}
-                  checked={isModelEnabled(entry, modelVisibility)} disabled={visibilityDisabled || entry.configurationMissing}
+                  checked={isModelEnabled(entry, modelVisibility)}
+                  disabled={visibilityDisabled || entry.configurationMissing || entry.unavailable !== undefined}
                   onChange={enabled => { onModelEnabled(modelSettingsKey(entry), enabled) }} />
               </div>
             })}
@@ -945,6 +950,12 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
             </div>
             {model.configurationMissing ? <p className={css.hint}>{t('configurationMissingHint')}</p> : <>
               {model.deprecated ? <p className={css.hint}>{t('deprecatedHint')}</p> : null}
+              {/* The gateway advertises a model before the provider behind it is
+                  wired up and answers 503 until then; say so instead of leaving
+                  the reader with a raw upstream error on every attempt. */}
+              {model.unavailable ? <p className={css.failedNote} role="status">
+                {t('modelUnavailableHint', { status: model.unavailable.status, reason: model.unavailable.reason })}
+              </p> : null}
               <div className={css.stats}>
                 <div className={css.capacityGrid}>
                   <Capacity model={model} field="contextWindow" limit={draft[modelSettingsKey(model)]} t={t} locale={locale} disabled={disabled} onChange={write} />
@@ -2136,7 +2147,7 @@ export function ModelsSettings({ state, t, locale, disabled, onEdit, setModelEna
   const filteredEntries = useMemo(() => filterAndSortModels({
     all, query, filter, sortMode, now, draft: state.modelLimitDraft, modelVisibility: state.modelVisibility, plan,
   }), [all, query, filter, sortMode, now, state.modelLimitDraft, state.modelVisibility, plan])
-  const toggleable = useMemo(() => filteredEntries.filter(entry => !entry.configurationMissing), [filteredEntries])
+  const toggleable = useMemo(() => filteredEntries.filter(entry => !entry.configurationMissing && entry.unavailable === undefined), [filteredEntries])
   const enableTargets = useMemo(() => toggleable.filter(entry => !isModelEnabled(entry, state.modelVisibility)), [toggleable, state.modelVisibility])
   const disableTargets = useMemo(() => toggleable.filter(entry => isModelEnabled(entry, state.modelVisibility)), [toggleable, state.modelVisibility])
   const ownKeys = Object.keys(state.modelLimitDraft)

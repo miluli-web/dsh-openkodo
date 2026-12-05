@@ -416,6 +416,11 @@ export interface KodoModel {
   capabilities?: readonly string[]
   /** Advertised by the gateway but lacking a usable protocol and capability configuration. */
   configurationMissing?: boolean
+  /**
+   * The gateway advertises this model but refused to serve it last time it was
+   * tried. Absent when nothing has failed; cleared on the next successful reply.
+   */
+  unavailable?: KodoUnavailableModel
 }
 
 /** A published text tariff in US dollars per million tokens. */
@@ -843,6 +848,25 @@ export interface UsageHistoryEntry {
   remaining: number
   /** Gateway model id, when the response named one. */
   model?: string
+}
+
+/**
+ * What the gateway said about one model it advertises but cannot serve.
+ *
+ * OpenKodo lists models in `/v1/models` before the upstream provider behind them
+ * is wired up; the route then answers 503 for every request. The plugin records
+ * that refusal per model so the console can explain it and the failure is not
+ * retried as if it were transient.
+ */
+export interface KodoUnavailableModel {
+  /** Gateway model id. */
+  model: string
+  /** Upstream HTTP status of the refusal (503 while a provider is not configured). */
+  status: number
+  /** The gateway's own reason, redacted and truncated. */
+  reason: string
+  /** Unix milliseconds of the refusal the record came from. */
+  at: number
 }
 
 /** One day of spend, keyed by the reader's calendar day. */

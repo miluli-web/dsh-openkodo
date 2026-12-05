@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.3.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.3.1`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.3.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.3.1.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.3.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.3.1.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.3.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.3.1.tgz
    ```
 
 **Option B: install from a local clone**
@@ -237,6 +237,9 @@ A wallet-only account without a plan grant has no monthly pool; the plugin says 
 
 **Q: What should I do about 429 rate limits?**
 The plugin honours the upstream `Retry-After` (clamped to 1–300 seconds), and the host retry policy caps backoff at 30 seconds by default. If limits still trigger often, lower the number of concurrent subagents or configure several accounts and turn on **Automatic fallback**.
+
+**Q: One model keeps failing with `503 provider_not_configured`.**
+The gateway lists a model before the upstream provider behind it is wired up (Anthropic models, for instance, while that provider is not enabled on the OpenKodo side). It is neither your key nor your quota: switching accounts or waiting will not change it. The plugin records that refusal per model — the Models tab marks the row **Not serving**, shows the status and upstream reason in the detail pane, and locks its switch — and classifies the response as `MODEL_UNSUPPORTED` so it never enters the retry queue. Pick another model until the provider is enabled.
 
 **Q: A long conversation occasionally fails with 400.**
 Usually the context plus the output budget exceeds the model's context window. Run `/compact` in the conversation, or lower that model's Max output on the **Models** tab.

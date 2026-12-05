@@ -7,6 +7,7 @@ import {
   type KodoAccountSwitch,
   modelSettingsKey,
   defaultKodoRetryPolicy,
+  type KodoUnavailableModel,
 } from './contracts.ts'
 import { resolveActiveKodoPlan, resolveModelCatalogBadge, type CatalogBadge } from './model-badge.ts'
 import { normalizeContext } from 'openkodo-pi-ai'
@@ -132,6 +133,11 @@ export interface OpenKodoRequestExecutorOptions {
    * account that served it. Only reported while `requestCredits` is on.
    */
   onRequestCredits?: (detail: { ref: string; credits: RequestCreditMicros }) => void
+  /**
+   * Observe a model the gateway advertises but refused to serve. Recorded so the
+   * settings listing can explain the failure and the console can show it.
+   */
+  onModelUnavailable?: (detail: KodoUnavailableModel) => void
 }
 
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
@@ -303,6 +309,12 @@ export class OpenKodoRequestExecutor {
             const failure = chunk.reason.failure
             const message = await waitWithSignal(() => diagnostics.failureMessage(failure.message), watchdog.signal)
             const code = await waitWithSignal(() => diagnostics.failureCode(failure.code), watchdog.signal)
+            // Remember a model the gateway refuses to serve at all, so the next
+            // list explains it instead of leaving the reader with a raw 503.
+            const refusal = await waitWithSignal(() => diagnostics.refusal(), watchdog.signal)
+            if (refusal !== undefined) {
+              observe(() => this.options.onModelUnavailable?.({ model: model.id, at: Date.now(), ...refusal }))
+            }
             const finished: StreamChunk = { ...chunk, reason: options.signal?.aborted
               ? { kind: 'aborted', failure: { code: 'ABORTED', message: 'openkodo request aborted by caller' } }
               : { ...chunk.reason, failure: { ...chunk.reason.failure, message, code, ...failureFacts() } } }

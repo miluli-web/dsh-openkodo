@@ -541,6 +541,47 @@ describe('requests and deadlines', () => {
       } finally { await adapter.dispose() }
     })
 
+    it('records a model the gateway advertises but cannot serve', async () => {
+      const gateway = await mockGateway()
+      gateway.setListings(['claude-haiku-5-5'])
+      // What OpenKodo answers for an Anthropic model whose provider is not wired up.
+      gateway.pushCompletions({
+        status: 503,
+        body: JSON.stringify({ error: { code: 'provider_not_configured', message: 'The anthropic provider is not configured yet.', type: 'server_error' }, type: 'error' }),
+      })
+      const recorded: { model: string; status: number; reason: string }[] = []
+      const adapter = new OpenKodoAdapter({
+        config: () => configOf(gateway.baseURL),
+        resolveApiKey: () => Promise.resolve('test-key'),
+        onModelUnavailable: detail => { recorded.push(detail) },
+      })
+      try {
+        const failure = errorFailure(await drain(adapter.stream(requestOf({ model: 'claude-haiku-5-5' }))))
+        // A standing configuration fact, not a transient server fault: the host
+        // retry policy retries SERVER, which would spin on this forever.
+        expect(failure).toMatchObject({ code: 'MODEL_UNSUPPORTED', status: 503 })
+        expect(recorded).toHaveLength(1)
+        expect(recorded[0]).toMatchObject({ model: 'claude-haiku-5-5', status: 503 })
+        expect(recorded[0]!.reason).toContain('not configured')
+      } finally { await adapter.dispose() }
+    })
+
+    it('does not record an ordinary transient 503', async () => {
+      const gateway = await mockGateway()
+      gateway.setListings(fullLiveListing())
+      gateway.pushCompletions({ status: 503, body: '{"error":{"message":"upstream unavailable"}}' })
+      const recorded: unknown[] = []
+      const adapter = new OpenKodoAdapter({
+        config: () => configOf(gateway.baseURL),
+        resolveApiKey: () => Promise.resolve('test-key'),
+        onModelUnavailable: detail => { recorded.push(detail) },
+      })
+      try {
+        expect(errorFailure(await drain(adapter.stream(requestOf())))).toMatchObject({ code: 'SERVER', status: 503 })
+        expect(recorded).toHaveLength(0)
+      } finally { await adapter.dispose() }
+    })
+
     it('classifies an Anthropic-shaped error body by its status', async () => {
       const gateway = await mockGateway()
       gateway.setListings(['claude-sonnet-5-5'])

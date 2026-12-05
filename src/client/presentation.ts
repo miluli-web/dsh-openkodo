@@ -448,6 +448,8 @@ export const en = {
   usageHistoryDaysLabel: 'Keep history for',
   usageHistoryDaysSummary: 'Days of spend retained; older entries age out automatically.',
   usageHistoryDaysHint: '0 stops recording without deleting what is already stored.',
+  modelUnavailableBadge: 'Not serving',
+  modelUnavailableHint: 'The gateway advertises this model but returned HTTP {status}: {reason} It usually means the upstream provider is not switched on yet; pick another model until it is.',
 }
 
 /** Chinese copy; the key set mirrors {@link en}. */
@@ -895,6 +897,8 @@ export const zh: typeof en = {
   usageHistoryDaysLabel: '保留天数',
   usageHistoryDaysSummary: '历史保留多少天，超出的记录会自动老化。',
   usageHistoryDaysHint: '设为 0 只停止记录，不会删除已有数据。',
+  modelUnavailableBadge: '暂不可用',
+  modelUnavailableHint: '网关列出了该模型，但实际返回 HTTP {status}：{reason}这通常表示上游提供方尚未启用，请先选用其他模型。',
 }
 
 /** Every copy key this page's dictionaries must supply. */

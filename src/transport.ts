@@ -1,6 +1,6 @@
 /** Proxy and HTTP transport, cancellation, bounded reads and redacted errors. */
 import { ProxyAgent, Socks5ProxyAgent, buildConnector, type Dispatcher } from 'undici'
-import { assertProxyURL } from './contracts.ts'
+import { assertProxyURL, type KodoUnavailableModel } from './contracts.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Readable, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -322,6 +322,23 @@ function readErrorEnvelope(body: string): { error?: KodoErrorEnvelope; modelOnly
  * @param budget - request capacities used to recognize opaque overflow rejections.
  * @returns the provider-neutral failure code.
  */
+/**
+ * Whether one refusal is the gateway saying it cannot serve this model at all.
+ *
+ * OpenKodo lists a model in `/v1/models` before the upstream provider behind it
+ * is wired up, then answers HTTP 503 `provider_not_configured` for it. That is a
+ * standing configuration fact: retrying or switching accounts cannot help, so it
+ * must not be classified as a transient server failure.
+ * @param error - the parsed error envelope, when the body had one.
+ * @returns whether the message or code names an unconfigured provider.
+ */
+function isProviderNotConfigured(error: { code?: unknown; message?: unknown } | undefined): boolean {
+  if (error === undefined) return false
+  if (error.code === 'provider_not_configured') return true
+  // Both "Provider not configured" and "The anthropic provider is not configured yet."
+  return typeof error.message === 'string' && /provider (?:is )?not configured/i.test(error.message)
+}
+
 export function classifyKodoError(status: number, body: string, fallback: string, budget: GatewayContextBudget = {}): string {
   const { error, modelOnly } = readErrorEnvelope(body)
   if (status === 401) return 'AUTH'
@@ -330,6 +347,9 @@ export function classifyKodoError(status: number, body: string, fallback: string
   if (status === 404) return 'UNKNOWN_MODEL'
   if (status === 429) return 'RATE_LIMIT'
   if (status === 408) return 'TIMEOUT'
+  // Before the generic 5xx branch: a provider the gateway has not configured is
+  // a property of this model, and the harness retries SERVER failures.
+  if (status >= 500 && isProviderNotConfigured(error)) return 'MODEL_UNSUPPORTED'
   if (status >= 500) return 'SERVER'
   if (status === 400 || status === 413 || status === 422) {
     const message = typeof error?.message === 'string' ? error.message : body
@@ -484,6 +504,29 @@ export class GatewayDiagnostics {
     const code = await this.code
     return code === undefined || code === 'PI_AI_ERROR'
       || code === 'INVALID_REQUEST' && fallback === 'CONTEXT_WINDOW_EXCEEDED' ? fallback : code
+  }
+
+  /**
+   * The gateway's own explanation of why it cannot serve this model right now,
+   * when the refusal names a provider it has not configured.
+   *
+   * OpenKodo lists a model in `/v1/models` before the upstream provider behind
+   * it is wired up, then answers every request for it with HTTP 503
+   * `provider_not_configured`. That is a standing configuration fact, not a
+   * transient outage: retrying the same model or failing over to another account
+   * cannot help, so the caller records it and the console explains it.
+   * @returns the refusal to record, or undefined for every other failure.
+   */
+  async refusal(): Promise<Omit<KodoUnavailableModel, 'model' | 'at'> | undefined> {
+    const evidence = await this.evidence
+    // Only a 5xx refusal qualifies: 4xx answers are about this request's body,
+    // its model plan or the credential, and each already has its own recovery.
+    if (!evidence || evidence.status < 500) return undefined
+    const envelope = readErrorEnvelope(evidence.body.text).error
+    const code = typeof envelope?.code === 'string' ? envelope.code : undefined
+    const message = typeof envelope?.message === 'string' ? envelope.message : ''
+    if (code !== 'provider_not_configured' && !/provider is not configured/i.test(message)) return undefined
+    return { status: evidence.status, reason: this.redact(message || code || 'provider not configured').slice(0, 256) }
   }
 
   /** Upstream retry deadline consumed by the host retry policy and key cooldown. */

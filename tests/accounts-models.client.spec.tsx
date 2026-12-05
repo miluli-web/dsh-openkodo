@@ -445,6 +445,23 @@ describe('models tab', () => {
     expect(missing.hasAttribute('disabled')).toBe(true)
   })
 
+  it('explains a model the gateway advertises but cannot serve', () => {
+    renderModels({
+      models: [deepseek, {
+        id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5',
+        unavailable: { model: 'claude-haiku-5-5', status: 503, reason: 'The anthropic provider is not configured yet.', at: Date.now() },
+      }],
+    })
+    // The row says why, and its switch is locked: enabling it would not help.
+    expect(screen.getByText(en.modelUnavailableBadge)).toBeTruthy()
+    const refused = screen.getByRole('switch', { name: en.modelVisibleLabel.replace('{name}', 'Claude Haiku 5.5') })
+    expect(refused.hasAttribute('disabled')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /Claude Haiku 5\.5/ }))
+    const hint = en.modelUnavailableHint.replace('{status}', '503')
+      .replace('{reason}', 'The anthropic provider is not configured yet.')
+    expect(screen.getByText(hint)).toBeTruthy()
+  })
+
   it('runs the batch actions and offers an undo', () => {
     const { setModelEnabled } = renderModels()
     fireEvent.click(screen.getByRole('button', { name: en.modelsBatchMenuLabel }))
