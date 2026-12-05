@@ -19,3 +19,6 @@ review/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+# 本仓库私有的提交与发版规范（只在本地保存，不提交）
+# 内容见 CONTRIBUTING.local.md：提交信息、版本号、CHANGELOG、Release 说明的约定。
+/CONTRIBUTING.local.md
