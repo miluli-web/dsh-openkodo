@@ -47,9 +47,11 @@ const DAY = 24 * HOUR
 
 describe('history document', () => {
   it('resolves under the DSH home storages directory', () => {
-    vi.stubEnv('DSH_HOME', 'C:\\dsh-home')
-    expect(usageHistoryPath()).toContain(join('storages', 'dsh-openkodo', 'usage-history.json'))
-    expect(usageHistoryPath().startsWith('C:\\dsh-home')).toBe(true)
+    // A portable absolute home: the path helpers resolve per platform, so a
+    // Windows-shaped literal would land under the cwd on Linux.
+    const home = join(tmpdir(), 'openkodo-history-home')
+    vi.stubEnv('DSH_HOME', home)
+    expect(usageHistoryPath()).toBe(join(home, 'storages', 'dsh-openkodo', 'usage-history.json'))
   })
 
   it('round-trips entries and drops the ones a corrupt file cannot describe', async () => {
