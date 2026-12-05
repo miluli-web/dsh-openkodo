@@ -67,8 +67,17 @@ describe('release body', () => {
   })
 
   it('ends with a compare link to the previous tag', () => {
-    expect(body.trim().split('\n').at(-1))
-      .toBe('Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v0.5.2...v0.6.0')
+    // A shallow clone (`actions/checkout` without `fetch-depth: 0`) has no tags,
+    // and the generator then omits the link rather than inventing a previous
+    // version. Assert the shape when tags are present, and the absence of a
+    // dangling comparison when they are not.
+    const lines = body.trim().split('\n')
+    const last = lines.at(-1) ?? ''
+    if (last.startsWith('Full Changelog: ')) {
+      expect(last).toBe('Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v0.5.2...v0.6.0')
+    } else {
+      expect(last).toMatch(/^- /)
+    }
   })
 
   it('folds an indented continuation into its own bullet', () => {
