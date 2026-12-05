@@ -1310,7 +1310,8 @@ function numericBounds(field: TextField): { numeric: true; min?: number; max?: n
   }
 }
 
-const APPEARANCE_FIELDS = ['showSidebarQuota', 'showModelBadge', 'usagePillStyle', 'usagePillBorder'] as const
+const APPEARANCE_FIELDS = ['showSidebarQuota', 'showModelBadge', 'usagePillStyle', 'usagePillBorder',
+  'usageHistory', 'usageHistoryDays'] as const
 /** The appearance tab also owns the quota display mode, so one reset covers that card. */
 const APPEARANCE_TAB_FIELDS = [...APPEARANCE_FIELDS, 'usageDisplay'] as const
 
@@ -1738,6 +1739,29 @@ export function AppearanceSettings({ state, t, disabled, saving, onEdit, resetFi
             title={t('showModelBadgeSummary')} disabled={locked}
             onChange={next => { onEdit('showModelBadge', String(next)) }} />
         </div>
+        <div className={css.appearanceToggle}>
+          <div className={css.settingCopy}>
+            <div className={css.rowLabel}>
+              <span className={css.rowTitle}>{t('usageHistoryLabel')}</span>
+              <HintMark hint={t('usageHistoryHint')} />
+            </div>
+            <p className={css.settingDesc}>{t('usageHistorySummary')}</p>
+          </div>
+          <Switch checked={state.usageHistory?.text !== 'false'}
+            label={t('usageHistoryLabel')}
+            title={t('usageHistorySummary')} disabled={locked}
+            onChange={next => { onEdit('usageHistory', String(next)) }} />
+        </div>
+        {state.usageHistory?.text === 'false' ? null : <ValueField
+          id={`${domId}-usage-history-days`}
+          label={t('usageHistoryDaysLabel')}
+          summary={t('usageHistoryDaysSummary')}
+          hint={t('usageHistoryDaysHint')}
+          field={state.usageHistoryDays}
+          invalidLabel={t('invalidValue')}
+          disabled={disabled}
+          onEdit={text => { onEdit('usageHistoryDays', text) }}
+        />}
       </div>
       {writeFailed ? <p className={css.failedNote} role="alert">{t('immediateWriteFailed')}</p> : null}
       {/* The reset action closes the card: a title row above the fields only

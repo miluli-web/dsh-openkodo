@@ -8,8 +8,9 @@
 
 - **模型接入**：注册 `dsh-openkodo` 路由（显示名 **DSH OpenKodo**）。模型目录由两个来源合并：带鉴权的 `GET /v1/models`（你的套餐实际包含哪些模型）与公开的 `GET /api/public/models`（价格、厂商、能力、发布日期）。
 - **协议选择**：公开目录能力包含 `responses` 的模型默认使用 OpenAI Responses，厂商为 Anthropic 的模型使用 Anthropic Messages，其余使用 OpenAI Chat Completions；若 Responses 请求在输出任何内容之前被拒绝（404/405/501，或 400/422 指明不支持的字段或参数），插件会在 Chat Completions 上重试一次并记住该模型。可通过配置字段 `modelProtocols` 按模型覆盖。
-- **配额透视**：对话输入栏用量胶囊、侧边栏额度卡、模型选择器上的请求预估标记，以及可选的侧边栏控制台（概览 / 账号 / 模型 / 外观 / 高级设置 / 关于）。收起状态的侧边栏图标在品牌标记下方画一条额度条，长度取 5 小时与 7 天窗口中更紧的那个，窗口拒绝请求时使用告警色调。
+- **配额透视**：对话输入栏用量胶囊、侧边栏额度卡、模型选择器上的请求预估标记，以及可选的侧边栏控制台（概览 / 账号 / 模型 / 历史 / 外观 / 高级设置 / 关于）。收起状态的侧边栏图标在品牌标记下方画一条额度条，长度取 5 小时与 7 天窗口中更紧的那个，窗口拒绝请求时使用告警色调。
 - **单次请求花费**：读取上游 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`（非流式响应头、流式响应的 HTTP trailers），在输入栏胶囊弹层、侧边栏额度卡与控制台概览显示上一轮请求的花费，并在两次额度读取之间据此更新共享额度池余额；trailers 通过 undici 的请求 API 读取，因为 WHATWG fetch 不暴露 trailers；`requestCredits` 设为 `false` 时关闭该能力。
+- **用量历史**：同一份花费上报会写入本机 `${DSH_HOME}/storages/dsh-openkodo/usage-history.json`（默认保留 30 天，上限 20000 条 / 8 MiB，临时文件原子替换），「历史」页据此绘制每日花费柱状图、总花费 / 请求数 / 每次平均 / 最忙一天，并按模型与账号排名；日期按读者本地时区分桶、空白天保留，可一键清空。只写本机、不上传，`usageHistory` 可关闭记录，`usageHistoryDays` 控制保留天数（`0` 仅停止记录）。
 - **多账号**：最多 20 个账号，密钥交给宿主凭据服务保管；可在出词前自动切换到备用账号，最近一次切换会显示在输入栏胶囊、控制台概览、账号页与侧边栏额度卡。
 - **可访问性与一致性**：可点击区域不小于 24px，输入框与分段控件对齐宿主度量；侧边栏额度卡与概览页的额度失败文案已本地化。
 
@@ -63,7 +64,7 @@
 - 额度接口是只读的：插件不会修改订阅、密钥或账单。
 - API Key 仅通过宿主凭据服务保存，不写入设置文档、日志或诊断信息；添加或替换 Key 时，密钥只经本机浏览器 → Host 的 RPC 传递一次并直接进入凭据服务，保存后界面不再回显；`ok_live_` 密钥可在 OpenKodo 控制台吊销。
 - 额度缺失时插件会报错而不是显示为 0；估算值为近似值。
-- v0.2 仍不包含历史用量看板与统计导出；除 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros` 外，不解析上游的其他 `X-OpenKodo-*` 响应头。
+- v0.3 起控制台提供历史用量看板（数据只存本机），但仍不提供统计导出（CSV / JSON）；除 `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros`、`X-OpenKodo-Model` 与 `X-OpenKodo-Request-Id` 外，不解析上游的其他 `X-OpenKodo-*` 响应头。
 - 需要 DSH `0.2.1-rc.5` 及以上；设置页导航图标等宿主槽位在 DSH 0.2.2 及以上才存在，旧版本使用插件自带图标。
 
 项目主页：https://github.com/miluli-web/dsh-openkodo

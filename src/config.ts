@@ -19,7 +19,9 @@ import {
   KODO_PROTOCOLS,
   ACCOUNT_REF_PATTERN,
   DEFAULT_ACCOUNT_REF,
+  DEFAULT_HISTORY_RETENTION_DAYS,
   MAX_ACCOUNTS,
+  MAX_HISTORY_DAYS,
   MAX_THINKING_BUDGET_TOKENS,
   defaultKodoRetryPolicy,
   type OpenKodoConfig,
@@ -89,6 +91,11 @@ const fields = {
   modelProtocols: z.dict(z.union(KODO_PROTOCOLS.map(protocol => z.const(protocol))).required()).default({}),
   // Trailers need undici's dispatcher API, so this switch also selects the transport.
   requestCredits: z.boolean().default(true),
+  // The history keeps what each request cost on this machine, so the console can
+  // chart a week of spend. Off keeps the plugin entirely stateless on disk.
+  usageHistory: z.boolean().default(true),
+  // Entries older than this age out; 0 disables retention entirely.
+  usageHistoryDays: z.number().step(1).min(0).max(MAX_HISTORY_DAYS).default(DEFAULT_HISTORY_RETENTION_DAYS),
 }
 
 /** Plain configuration values used by validation and direct adapter consumers. */

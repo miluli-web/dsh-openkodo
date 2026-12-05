@@ -37,6 +37,8 @@ import {
   type KodoUsage,
   type AccountCommand,
   type SettingsWriteResult,
+  DEFAULT_HISTORY_RETENTION_DAYS,
+  MAX_HISTORY_DAYS,
 } from '../contracts.ts'
 
 export type { OpenKodoSettings, OpenKodoModelLimit, OpenKodoModelLimits } from '../contracts.ts'
@@ -47,7 +49,8 @@ export const OPENKODO_NS = SETTINGS_NAMESPACE
  * Fields that apply the moment they change. Every non-advanced surface is
  * immediate, so the form has exactly one save gesture: the Advanced tab.
  */
-export const IMMEDIATE_TEXT_FIELDS = ['usageDisplay', 'usagePillStyle', 'usagePillBorder', 'kodoPlan', 'showSidebarQuota', 'showModelBadge'] as const
+export const IMMEDIATE_TEXT_FIELDS = ['usageDisplay', 'usagePillStyle', 'usagePillBorder', 'kodoPlan', 'showSidebarQuota', 'showModelBadge',
+  'usageHistory', 'usageHistoryDays'] as const
 
 export type ImmediateTextField = typeof IMMEDIATE_TEXT_FIELDS[number]
 
@@ -124,6 +127,7 @@ export const NUMERIC_FIELD_LIMITS: Partial<Record<TextField, NumericFieldLimit>>
   maxRequestImageBytes: { integer: true, min: 1 },
   requestImagePixelBudget: { integer: true, min: 1 },
   requestImageMaxBytes: { integer: true, min: 1 },
+  usageHistoryDays: { integer: true, min: 0, max: MAX_HISTORY_DAYS },
 }
 
 function formatField(field: TextField, value: unknown): string {
@@ -136,6 +140,8 @@ function formatField(field: TextField, value: unknown): string {
   if (field === 'showModelBadge') return String(typeof value === 'boolean' ? value : DEFAULT_SHOW_MODEL_BADGE)
   if (field === 'kodoPlan') return typeof value === 'string' && (KODO_PLANS as readonly string[]).includes(value) ? value : DEFAULT_KODO_PLAN
   if (field === 'showSidebarQuota') return String(value === true)
+  if (field === 'usageHistory') return String(value !== false)
+  if (field === 'usageHistoryDays') return String(typeof value === 'number' ? value : DEFAULT_HISTORY_RETENTION_DAYS)
   return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
@@ -144,7 +150,9 @@ function parseField(field: TextField, text: string, retryInitialDelayMs = DEFAUL
   if (field === 'usagePillStyle') return USAGE_PILL_STYLES.some(style => style === text) ? { kind: 'set', value: text as UsagePillStyle } : undefined
   if (field === 'usagePillBorder') return text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined
   if (field === 'kodoPlan') return KODO_PLANS.some(plan => plan === text) ? { kind: 'set', value: text as KodoPlan } : undefined
-  if (field === 'showSidebarQuota' || field === 'showModelBadge') return text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined
+  if (field === 'showSidebarQuota' || field === 'showModelBadge' || field === 'usageHistory') {
+    return text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined
+  }
   if (field === 'retryMode') return RETRY_MODES.some(mode => mode === text) ? { kind: 'set', value: text as RetryMode } : undefined
   const trimmed = text.trim()
   if (field === 'proxyURL') {
@@ -291,6 +299,9 @@ export interface OpenKodoSectionState extends FormShell {
   models: OpenKodoModels
   modelLimits: Omit<FieldState, 'text'>
   modelLimitDraft: OpenKodoModelLimits
+  /** Whether finished requests are recorded locally, and for how many days. */
+  usageHistory: FieldState
+  usageHistoryDays: FieldState
 }
 
 export interface OpenKodoSectionFace extends FormActions, KodoAccountsActions {

@@ -237,6 +237,19 @@ function createPageReaders(
     readers.readUsage = (force?: boolean) => store.readActive(force)
     readers.readAccountUsage = (ref: string, force?: boolean) => store.readAccount(ref, force)
   })
+  ctx.inject(['remote.openkodoHistory'], historyScope => {
+    const remote = (historyScope as ClientContext).remote
+    readers.readHistory = async query => {
+      const result = await remote.openkodoHistory.read(query)
+      if (!result.ok) throw result.error
+      return result.value
+    }
+    readers.clearHistory = async () => {
+      const result = await remote.openkodoHistory.clear()
+      if (!result.ok) throw result.error
+      return result.value
+    }
+  })
   return { readers, usageStore: () => sharedUsage }
 }
 

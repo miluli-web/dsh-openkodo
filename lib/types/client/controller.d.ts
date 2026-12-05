@@ -9,16 +9,16 @@ export declare const OPENKODO_NS = "llm-openkodo";
  * Fields that apply the moment they change. Every non-advanced surface is
  * immediate, so the form has exactly one save gesture: the Advanced tab.
  */
-export declare const IMMEDIATE_TEXT_FIELDS: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge"];
+export declare const IMMEDIATE_TEXT_FIELDS: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge", "usageHistory", "usageHistoryDays"];
 export type ImmediateTextField = typeof IMMEDIATE_TEXT_FIELDS[number];
 /** Fields the Advanced tab keeps behind Save/Discard. */
 export declare const STAGED_TEXT_FIELDS: readonly ["baseURL", "proxyURL", "refreshMinutes", "streamIdleTimeoutMs", "requestPreparationTimeoutMs", "requestTimeoutMs", "retryMode", "retryMaxRetries", "retryMaxDelayMs", "maxImages", "maxRequestImageBytes", "requestImagePixelBudget", "requestImageMaxBytes"];
 export type StagedTextField = typeof STAGED_TEXT_FIELDS[number];
-export declare const TEXT_FIELDS: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge", "baseURL", "proxyURL", "refreshMinutes", "streamIdleTimeoutMs", "requestPreparationTimeoutMs", "requestTimeoutMs", "retryMode", "retryMaxRetries", "retryMaxDelayMs", "maxImages", "maxRequestImageBytes", "requestImagePixelBudget", "requestImageMaxBytes"];
+export declare const TEXT_FIELDS: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge", "usageHistory", "usageHistoryDays", "baseURL", "proxyURL", "refreshMinutes", "streamIdleTimeoutMs", "requestPreparationTimeoutMs", "requestTimeoutMs", "retryMode", "retryMaxRetries", "retryMaxDelayMs", "maxImages", "maxRequestImageBytes", "requestImagePixelBudget", "requestImageMaxBytes"];
 export type TextField = typeof TEXT_FIELDS[number];
 /** An immediate field also covers the per-model capacity map. */
 export type ImmediateField = ImmediateTextField | 'modelLimits';
-export declare const editableKeys: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge", "baseURL", "proxyURL", "refreshMinutes", "streamIdleTimeoutMs", "requestPreparationTimeoutMs", "requestTimeoutMs", "retryMode", "retryMaxRetries", "retryMaxDelayMs", "maxImages", "maxRequestImageBytes", "requestImagePixelBudget", "requestImageMaxBytes", "modelLimits"];
+export declare const editableKeys: readonly ["usageDisplay", "usagePillStyle", "usagePillBorder", "kodoPlan", "showSidebarQuota", "showModelBadge", "usageHistory", "usageHistoryDays", "baseURL", "proxyURL", "refreshMinutes", "streamIdleTimeoutMs", "requestPreparationTimeoutMs", "requestTimeoutMs", "retryMode", "retryMaxRetries", "retryMaxDelayMs", "maxImages", "maxRequestImageBytes", "requestImagePixelBudget", "requestImageMaxBytes", "modelLimits"];
 export type EditableField = typeof editableKeys[number];
 export interface FieldState {
     text: string;
@@ -159,6 +159,9 @@ export interface OpenKodoSectionState extends FormShell {
     models: OpenKodoModels;
     modelLimits: Omit<FieldState, 'text'>;
     modelLimitDraft: OpenKodoModelLimits;
+    /** Whether finished requests are recorded locally, and for how many days. */
+    usageHistory: FieldState;
+    usageHistoryDays: FieldState;
 }
 export interface OpenKodoSectionFace extends FormActions, KodoAccountsActions {
     hooks: {

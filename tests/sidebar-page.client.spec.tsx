@@ -19,7 +19,7 @@ import { pageShellOf, pageStateOf, usageOf } from './support/pages.tsx'
 afterEach(() => { cleanup(); resetPageTab() })
 beforeEach(() => { vi.clearAllMocks() })
 
-const TABS: readonly PageTab[] = ['overview', 'accounts', 'models', 'appearance', 'advanced', 'about']
+const TABS: readonly PageTab[] = ['overview', 'accounts', 'models', 'history', 'appearance', 'advanced', 'about']
 
 describe('page shell', () => {
   it('declares the console tabs in reading order', () => {

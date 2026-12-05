@@ -1,0 +1,80 @@
+/* History tab: window switch, totals, a daily bar chart and two ranked lists.
+   The chart is plain CSS bars so it needs no canvas and inherits the theme. */
+
+.history { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 17px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.cardTitle { margin: 0; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--kodo-text); }
+.cardSub { margin: 2px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--kodo-muted); }
+.headActions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* The window switch reads as a segmented control, exactly like the settings
+   appearance tab, so the two pages share one interaction. */
+.segment { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--kodo-radius-control); background: var(--kodo-surface-sunken); }
+.segmentButton {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--kodo-radius-small);
+  background: none;
+  color: var(--kodo-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.segmentButton[aria-pressed='true'] { background: var(--kodo-surface-elevated); color: var(--kodo-text); font-weight: 600; }
+.segmentButton:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 1px; }
+
+/* Totals: four equal cells that collapse to two columns on a narrow panel. */
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.statLabel { font-size: 11.5px; line-height: 16px; color: var(--kodo-muted); }
+.statValue { font-family: var(--kodo-number-font); font-size: 20px; line-height: 26px; font-weight: 600; color: var(--kodo-text); font-variant-numeric: tabular-nums; }
+.statNote { font-size: 11.5px; line-height: 16px; color: var(--kodo-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The chart: one column per day, height proportional to that day's spend. */
+.chart { display: flex; align-items: flex-end; gap: 2px; height: 132px; min-width: 0; padding-top: 6px; }
+.column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.bar {
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--kodo-text) 34%, transparent);
+}
+.bar[data-peak='true'] { background: var(--kodo-text); }
+.axis { display: flex; gap: 2px; margin-top: 6px; }
+.axisCell { flex: 1 1 0; min-width: 0; font-size: 10.5px; line-height: 14px; color: var(--kodo-muted); text-align: center; overflow: hidden; white-space: nowrap; }
+
+/* Ranked lists share the settings card's row rhythm. */
+.ranked { display: flex; flex-direction: column; gap: 8px; }
+.rank { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 10px; }
+.rankName { min-width: 0; font-size: 12.5px; line-height: 18px; color: var(--kodo-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rankMeter { grid-column: 1 / -1; height: 3px; border-radius: 99px; background: var(--kodo-track); overflow: hidden; }
+.rankFill { display: block; height: 100%; border-radius: 99px; background: color-mix(in srgb, var(--kodo-text) 52%, transparent); }
+.rankUsed { font-family: var(--kodo-number-font); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--kodo-text); }
+.rankRequests { font-size: 11.5px; color: var(--kodo-muted); white-space: nowrap; }
+
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+
+/* States: empty, disabled, unavailable and failed all reuse one muted block. */
+.state { margin: 0; padding: 18px 0; font-size: 12.5px; line-height: 1.7; color: var(--kodo-muted); text-align: center; }
+.actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.note { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--kodo-muted); }
+.failed { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--kodo-danger); }
+.cleared { margin: 8px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--kodo-success); }
+
+@container (max-width: 620px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .chart { height: 108px; }
+}

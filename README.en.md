@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.2.3`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.3.0`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.2.3.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.3.0.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.2.3.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.3.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.2.3.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.3.0.tgz
    ```
 
 **Option B: install from a local clone**
@@ -92,7 +92,8 @@ After **Sidebar entry** (`sidebarEntry`) is turned on in **Settings → OpenKodo
 | **Overview** | The current account's three quota windows, what the last request cost, inline account switching, the "Automatic fallback" switch, a summary of the account fallback chain, the last account switch, the plugin enable switch and shortcuts |
 | **Accounts** | Add, edit and remove accounts, reorder them (order is priority), choose a plan tier per account, read each account's quota and see the last account switch |
 | **Models** | Catalog refresh and source status, search plus filters and sorting, visibility switches, bulk enable/disable with undo, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count |
-| **Appearance** | Usage display mode, composer pill style and border switch, sidebar quota switch, model-picker request estimate switch |
+| **History** | What each request cost, recorded locally: a daily bar chart, totals for spend / requests / average per request / busiest day, rankings by model and by account, a 7 / 14 / 30 / 90-day window and a one-click clear |
+| **Appearance** | Usage display mode, composer pill style and border switch, sidebar quota switch, model-picker request estimate switch, usage-history switch and retention |
 | **Advanced** | Gateway address, HTTP(S)/SOCKS5 proxy, catalog refresh and the three timeouts, request retry policy, image budgets |
 | **About** | Version, package name, minimum host version, sidebar slot status, diagnostics and documentation links |
 
@@ -115,6 +116,18 @@ Catalog refresh and source status, search, filters and sorting, bulk enable/disa
 Usage display mode, composer pill style and border, the sidebar quota switch and the model-picker request estimate switch all apply immediately.
 
 ![Console appearance settings with the pill style preview and switches](docs/assets/screenshots/04-console-appearance.png)
+
+### History
+
+A quota window answers "how much is left", never "where did it go". The plugin records what each
+request reported it cost in `${DSH_HOME}/storages/dsh-openkodo/usage-history.json` on this machine
+(30 days by default, capped at 20,000 entries and 8 MiB) and charts it on the **History** tab: daily
+spend, total and average per request, and rankings by model and by account.
+
+- Days are bucketed in **your local timezone**, and empty days stay on the axis so it never skips.
+- Local only: nothing is uploaded, and clearing the history never affects quota itself.
+- Recording can be turned off (`usageHistory`) or aged differently (`usageHistoryDays`; `0` stops
+  recording without deleting what is already stored) on the **Appearance** tab.
 
 ## Quota insight
 
@@ -200,6 +213,8 @@ The fields below are the plugin's configuration (the `config` of a profile patch
 | `modelLimits` | `{}` | Per-model context window / max output / thinking budget overrides |
 | `modelProtocols` | `{}` | Per-model protocol overrides: `openai-completions` / `openai-responses` / `anthropic-messages` (a configuration field; the settings section has no editor for it — without an override the protocol follows the public catalog capabilities and vendor) |
 | `requestCredits` | `true` | Whether the `X-OpenKodo-Credits-*` response headers and HTTP trailers are read to show what the last request cost; `false` sends every request through the standard fetch transport |
+| `usageHistory` | `true` | Whether each finished request's cost is recorded on this machine for the History tab; off keeps no usage data of its own |
+| `usageHistoryDays` | `30` | Days of history retained (up to 365); `0` stops recording without deleting what is stored |
 
 A headless profile patch example is in [examples/headless.patch.yml](examples/headless.patch.yml).
 

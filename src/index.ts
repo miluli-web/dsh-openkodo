@@ -28,8 +28,10 @@ import {
   validateKodoConfig,
 } from './config.ts'
 import { KodoUsageService, KodoAccountManager, KodoAccountsService } from './accounts.ts'
+import { KodoHistoryService } from './history-service.ts'
+import { UsageHistoryStore } from './history.ts'
 import { resolveActiveKodoPlan } from './model-badge.ts'
-import { accountsOf, accountRefOf, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote } from './contracts.ts'
+import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote } from './contracts.ts'
 import { ProxyTransport } from './transport.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -123,6 +125,21 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   }
   registerKodoRemotes(ctx)
   const accountManager = new KodoAccountManager(current, ctx.logger)
+  // One buffer for the whole mount: the request path appends to it and the
+  // history remote reads it, so the console never queries the gateway for it.
+  const history = new UsageHistoryStore({
+    get retentionDays(): number { return current().usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS },
+    onError: error => { ctx.logger.warn(`llm-openkodo: ${String(error)}`) },
+  })
+  ctx.effect(() => () => history.dispose())
+  void history.load().catch(() => {})
+  ctx.plugin(KodoHistoryService, {
+    store: history,
+    recording: () => {
+      const settings = current()
+      return settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0
+    },
+  })
   ctx.on('api-session/removed', sessionId => accountManager.removeSession(String(sessionId)))
   ctx.plugin(KodoAccountsService, { manager: accountManager })
   ctx.inject(['settings', 'credentials'], ready => {
@@ -196,6 +213,18 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     onRequestCredits: (detail: { ref: string; credits: import('./credits.ts').RequestCreditMicros }) => {
       const usage = ctx.get('openkodoUsage') as { recordRequestCredits?: (ref: string, credits: typeof detail.credits) => void } | undefined
       usage?.recordRequestCredits?.(detail.ref, detail.credits)
+      // The same report is the history's only input: one entry per finished
+      // request, kept on this machine so the console can chart the spend.
+      const settings = current()
+      if (settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0) {
+        history.record({
+          at: detail.credits.at,
+          ref: detail.ref,
+          used: detail.credits.usedMicros,
+          remaining: detail.credits.remainingMicros,
+          ...detail.credits.model === undefined ? {} : { model: detail.credits.model },
+        })
+      }
     },
   }
   const adapter = new OpenKodoAdapter({ ...adapterOptions, catalog: config => catalogs.forConfig(config) })
