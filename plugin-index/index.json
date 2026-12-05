@@ -80,6 +80,18 @@
       },
       "versions": [
         {
+          "version": "0.4.0",
+          "publishTimestamp": 1796458356,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/miluli-web/dsh-openkodo",
+            "commit": "4170ff09b42f4cb4522c8a853b8c5646400eebc6"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.5"
+          }
+        },
+        {
           "version": "0.3.1",
           "publishTimestamp": 1796452838,
           "source": {
