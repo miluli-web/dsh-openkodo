@@ -66,7 +66,7 @@ function harness(options: {
 describe('field classification', () => {
   it('applies display switches immediately and stages only the advanced tuning', () => {
     expect(IMMEDIATE_TEXT_FIELDS).toEqual(['usageDisplay', 'usagePillStyle', 'usagePillBorder', 'kodoPlan',
-      'showSidebarQuota', 'showModelBadge', 'usageHistory', 'usageHistoryDays'])
+      'showSidebarQuota', 'showModelBadge'])
     expect(STAGED_TEXT_FIELDS).toContain('baseURL')
     expect(STAGED_TEXT_FIELDS).toContain('proxyURL')
     expect(STAGED_TEXT_FIELDS).toContain('retryMode')

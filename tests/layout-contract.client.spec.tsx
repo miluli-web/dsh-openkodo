@@ -22,7 +22,6 @@ import { fileURLToPath } from 'node:url'
 const read = (relative: string): string => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
 const section = read('../src/client/Section.module.css')
 const pill = read('../src/client/UsagePill.module.css')
-const history = read('../src/client/pages/HistoryPage.module.css')
 const page = read('../src/client/pages/Page.module.css')
 
 /** Every CSS rule text in a module, in document order. */
@@ -84,21 +83,5 @@ describe('settings page', () => {
 describe('console page', () => {
   it('composites the page surface over an opaque fallback', () => {
     expect(declares(page, 'root', 'background: var(--kodo-page-bg')).toBe(true)
-  })
-})
-
-describe('history page', () => {
-  it('collapses its grids on a narrow panel', () => {
-    const stats = rulesOf(history).filter(rule => rule.includes('.stats')
-      && rule.includes('repeat(2, minmax(0, 1fr))'))
-    expect(stats.length).toBeGreaterThan(0)
-    const lists = rulesOf(history).filter(rule => rule.includes('.grid2')
-      && rule.includes('grid-template-columns: minmax(0, 1fr)'))
-    expect(lists.length).toBeGreaterThan(0)
-  })
-
-  it('draws the chart with theme tokens rather than fixed colours', () => {
-    expect(declares(history, 'bar', 'var(--kodo-text)')).toBe(true)
-    expect(declares(history, 'rankFill', 'var(--kodo-text)')).toBe(true)
   })
 })

@@ -18,7 +18,6 @@ import { AboutPage } from './AboutPage.tsx'
 import { AccountsPage } from './AccountsPage.tsx'
 import { AdvancedPage } from './AdvancedPage.tsx'
 import { AppearancePage } from './AppearancePage.tsx'
-import { HistoryPage } from './HistoryPage.tsx'
 import { ModelsPage } from './ModelsPage.tsx'
 import { OverviewPage } from './OverviewPage.tsx'
 
@@ -184,7 +183,6 @@ function PageBody({ tab, view }: { tab: PageTab; view: PageViewProps }): ReactNo
     case 'overview': return <OverviewPage {...view} />
     case 'accounts': return <AccountsPage {...view} />
     case 'models': return <ModelsPage {...view} />
-    case 'history': return <HistoryPage {...view} />
     case 'appearance': return <AppearancePage {...view} />
     case 'advanced': return <AdvancedPage {...view} />
     case 'about': return <AboutPage {...view} />

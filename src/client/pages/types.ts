@@ -7,17 +7,14 @@ import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ConnectionProbeInput,
   ConnectionProbeResult,
-  HistoryClearResult,
   KodoUsage,
-  UsageHistory,
-  UsageHistoryQuery,
 } from '../../contracts.ts'
 import type { OpenKodoSectionFace, OpenKodoSectionState } from '../controller.ts'
 import type { en } from '../presentation.ts'
 import type { OpenKodoSectionInjected } from '../Section.tsx'
 
 /** Tabs of the OpenKodo console page, in reading order. */
-export const PAGE_TABS = ['overview', 'accounts', 'models', 'history', 'appearance', 'advanced', 'about'] as const
+export const PAGE_TABS = ['overview', 'accounts', 'models', 'appearance', 'advanced', 'about'] as const
 
 export type PageTab = typeof PAGE_TABS[number]
 
@@ -26,7 +23,6 @@ export const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>> = {
   overview: 'tabOverview',
   accounts: 'tabAccounts',
   models: 'tabModels',
-  history: 'tabHistory',
   appearance: 'tabAppearance',
   advanced: 'tabAdvanced',
   about: 'tabAbout',
@@ -40,10 +36,7 @@ export const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>> = {
 export interface PageReaders {
   readUsage?: (force?: boolean) => Promise<KodoUsage>
   readAccountUsage?: (ref: string, force?: boolean) => Promise<KodoUsage>
-  /** Read the retained spend history for a window; absent without the remote. */
-  readHistory?: (query: UsageHistoryQuery) => Promise<UsageHistory>
   /** Drop every retained entry; absent without the remote. */
-  clearHistory?: () => Promise<HistoryClearResult>
 }
 
 /** Static injected face of the page slot: the settings face plus the readers. */

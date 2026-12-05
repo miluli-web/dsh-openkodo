@@ -28,10 +28,8 @@ import {
   validateKodoConfig,
 } from './config.ts'
 import { KodoUsageService, KodoAccountManager, KodoAccountsService } from './accounts.ts'
-import { KodoHistoryService } from './history-service.ts'
-import { UsageHistoryStore } from './history.ts'
 import { resolveActiveKodoPlan } from './model-badge.ts'
-import { accountsOf, accountRefOf, DEFAULT_HISTORY_RETENTION_DAYS, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoFailureFacts, type KodoLastFailure, type KodoUnavailableModel } from './contracts.ts'
+import { accountsOf, accountRefOf, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoFailureFacts, type KodoLastFailure, type KodoUnavailableModel } from './contracts.ts'
 import { ProxyTransport } from './transport.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -125,21 +123,6 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   }
   registerKodoRemotes(ctx)
   const accountManager = new KodoAccountManager(current, ctx.logger)
-  // One buffer for the whole mount: the request path appends to it and the
-  // history remote reads it, so the console never queries the gateway for it.
-  const history = new UsageHistoryStore({
-    get retentionDays(): number { return current().usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS },
-    onError: error => { ctx.logger.warn(`llm-openkodo: ${String(error)}`) },
-  })
-  ctx.effect(() => () => history.dispose())
-  void history.load().catch(() => {})
-  ctx.plugin(KodoHistoryService, {
-    store: history,
-    recording: () => {
-      const settings = current()
-      return settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0
-    },
-  })
   ctx.on('api-session/removed', sessionId => accountManager.removeSession(String(sessionId)))
   ctx.plugin(KodoAccountsService, { manager: accountManager })
   ctx.inject(['settings', 'credentials'], ready => {
@@ -185,8 +168,6 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   // every time the reader picks it.
   const unavailableModels = new Map<string, KodoUnavailableModel>()
   let lastFailure: KodoLastFailure | undefined
-  /** One warning when live credit reports are being dropped by the history gate. */
-  let historyGateWarned = false
   const adapterOptions = {
     transport,
     // Cost a stream the gateway did not price: the catalog is the only source of
@@ -224,26 +205,6 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     onRequestCredits: (detail: { ref: string; credits: import('./credits.ts').RequestCreditMicros }) => {
       const usage = ctx.get('openkodoUsage') as { recordRequestCredits?: (ref: string, credits: typeof detail.credits) => void } | undefined
       usage?.recordRequestCredits?.(detail.ref, detail.credits)
-      // The same report is the history's only input: one entry per finished
-      // request, kept on this machine so the console can chart the spend.
-      const settings = current()
-      const recording = settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0
-      if (!recording && !historyGateWarned) {
-        // A silent gate is how this feature went unexplained for a day: say once
-        // why a live report is being dropped instead of leaving the console empty.
-        historyGateWarned = true
-        ctx.logger.warn(`llm-openkodo: usage history is off (usageHistory=${String(settings.usageHistory)}, usageHistoryDays=${String(settings.usageHistoryDays)}); requests are not recorded`)
-      }
-      if (recording) {
-        history.record({
-          at: detail.credits.at,
-          ref: detail.ref,
-          used: detail.credits.usedMicros,
-          remaining: detail.credits.remainingMicros,
-          ...detail.credits.model === undefined ? {} : { model: detail.credits.model },
-          ...detail.credits.estimated === true ? { estimated: true } : {},
-        })
-      }
     },
     // A model the gateway advertises but refuses to serve (503
     // `provider_not_configured`) is a standing fact, not a transient outage:

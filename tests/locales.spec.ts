@@ -25,7 +25,6 @@ const IDENTICAL = [
   'kodoPlan_go', 'kodoPlan_pro', 'kodoPlan_max',
   'usageCredits', 'usageRequestsCount', 'accountRankBackup',
   'modelBadgeTitle', 'usageFreeCompactUnknown',
-  'historyExportCsv', 'historyExportJson',
 ] as const
 
 /** Placeholders a value carries, in order. */

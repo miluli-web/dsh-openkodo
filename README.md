@@ -8,7 +8,7 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.5.2`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.6.0`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.5.2.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.6.0.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.5.2.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.6.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.5.2.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.6.0.tgz
    ```
 
 **方式 B：从本地克隆安装**
@@ -92,8 +92,7 @@ dsh plugin --profile web remove dsh-openkodo
 | **概览** | 当前账号的三档额度、上一轮请求的花费、内联切换账号、「自动使用备用账号」开关、账号回退链摘要、最近一次账号切换、插件启用开关与快捷入口 |
 | **账号** | 账号增删改、调整优先级（顺序即优先级）、为每个账号选择套餐档位、查看各账号额度、最近一次账号切换 |
 | **模型** | 目录刷新与来源状态、搜索与筛选排序、显示开关、批量开启/关闭（可撤销）、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖、单模型 5 小时请求护栏与满额预估请求数 |
-| **历史** | 每次请求花费的本地记录：每日柱状图、总花费 / 请求数 / 每次平均 / 最忙一天，按模型与账号排名，窗口可切 7 / 14 / 30 / 90 天，可一键清空 |
-| **外观** | 额度显示模式、输入栏胶囊样式与边框开关、侧边栏额度开关、模型选择器请求预估开关、用量历史开关与保留天数 |
+| **外观** | 额度显示模式、输入栏胶囊样式与边框开关、侧边栏额度开关、模型选择器额度倍率开关 |
 | **高级设置** | 网关地址、HTTP(S)/SOCKS5 代理、目录刷新与三类超时、请求重试策略、图片预算 |
 | **关于** | 版本、包名、最低宿主版本、侧边栏槽位状态、诊断状态与文档链接 |
 
@@ -116,21 +115,6 @@ dsh plugin --profile web remove dsh-openkodo
 额度显示模式、输入栏胶囊样式与边框、侧边栏额度开关与模型选择器请求预估开关，改动即时生效。
 
 ![控制台外观设置：胶囊样式预览与各开关](docs/assets/screenshots/04-console-appearance.png)
-
-### 历史
-
-额度窗口只回答「还剩多少」，回答不了「花在哪」。插件把每次请求上报的花费记在**本机**
-`${DSH_HOME}/storages/dsh-openkodo/usage-history.json`（默认保留 30 天，上限 20000 条 / 8 MiB），
-并据此在「历史」页画出每日花费柱状图、总花费与每次平均，以及按模型、账号的排名。
-
-- 日期按**你的本地时区**分桶，空白天也保留，坐标轴不会跳格。
-- 只写本机，不上传任何内容；清空历史不影响额度本身。
-- 可在「外观」页关闭记录（`usageHistory`）或调整保留天数（`usageHistoryDays`，`0` 只停记录不删数据）。
-- **导出**：页头 **CSV** / **JSON** 直接把当前窗口的数据存成文件，由浏览器落盘、不额外请求。CSV 为 `section,name,date,spent,requests` 列，以 `= + - @` 开头的单元格会加前导单引号，避免表格软件把外部文本当公式执行；JSON 自带 `format` / `version` / `exportedAt` / `windowDays` / `totals` 头。
-
-### 多语言
-
-界面文案与插件市场描述提供**中文、英文、日语、德语、法语、西班牙语**六种语言，跟随 DSH 的 **设置 → 通用 → 语言** 切换。DSH 内置的其余语言（葡萄牙语、俄语）会回退到英文。
 
 ## 配额透视
 
@@ -216,8 +200,6 @@ dsh plugin --profile web remove dsh-openkodo
 | `modelLimits` | `{}` | 每个模型的上下文窗口 / 最大输出 / 思考预算覆盖 |
 | `modelProtocols` | `{}` | 每个模型的协议覆盖：`openai-completions` / `openai-responses` / `anthropic-messages`（配置字段，设置页不提供编辑器；未覆盖时按公开目录能力与厂商自动选择） |
 | `requestCredits` | `true` | 是否读取 `X-OpenKodo-Credits-*` 响应头与 HTTP trailers 以显示上一轮请求的花费；`false` 时所有请求走标准 fetch 传输 |
-| `usageHistory` | `true` | 是否在本机记录每次请求的花费，供「历史」页绘图；关闭后本机不保存任何用量数据 |
-| `usageHistoryDays` | `30` | 历史保留天数（上限 365）；`0` 表示只停止记录、不删除已有数据 |
 
 Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/headless.patch.yml)。
 

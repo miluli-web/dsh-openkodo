@@ -10,7 +10,7 @@
  * part of `npm run verify`.
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const SOURCE_EXTENSIONS = /\.(?:ts|tsx|mjs|js|css|json)$/
 const TAB_FREE_PREFIXES = ['src/', 'scripts/']
@@ -28,6 +28,9 @@ try {
 
 const problems = []
 for (const path of files) {
+  // git ls-files also lists a path staged for deletion until that deletion is
+  // committed; the file itself is already gone, so there is nothing to check.
+  if (!existsSync(path)) continue
   const bytes = readFileSync(path)
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     problems.push(`${path}:1: UTF-8 BOM is not allowed`)

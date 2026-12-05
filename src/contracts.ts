@@ -380,15 +380,7 @@ export interface OpenKodoConfig {
    * the standard fetch transport.
    */
   requestCredits: boolean
-  /**
-   * Keep what each finished request cost on this machine, so the console can
-   * chart a week of spend. Off keeps the plugin with no persistence of its own;
-   * the reports then only patch the live quota snapshot.
-   */
-  usageHistory: boolean
-  /** Days of history to retain; `0` keeps no entries even while {@link usageHistory} is on. */
-  usageHistoryDays: number
-}
+ }
 
 /** Settings snapshots may omit fields inherited from their base layer. */
 export type OpenKodoSettings = Partial<OpenKodoConfig>
@@ -918,37 +910,6 @@ export function parseLastFailure(value: unknown): KodoLastFailure {
   if (!finiteNumber(row.at) || row.at < 0) throw new Error('Invalid OpenKodo last failure time')
   return { ...parseFailureFacts(row), model: row.model, code: row.code, at: row.at }
 }
-/**
- * Local usage history. *
- * The gateway reports what one request cost; nothing upstream keeps those
- * reports for consultation. They stay on this machine — under
- * `${DSH_HOME}/storages/dsh-openkodo/` — and the console aggregates them. No
- * field here is ever sent anywhere: the history is read by the plugin's own
- * page and nothing else.
- */
-
-/** One finished request that reported its cost. */
-export interface UsageHistoryEntry {
-  /** Unix milliseconds when the response finished. */
-  at: number
-  /** Credential reference of the account that served the request. */
-  ref: string
-  /** Micro-credits this request deducted (1,000,000 = one US dollar). */
-  used: number
-  /** Micro-credits left in the shared pool after the request. */
-  remaining: number
-  /** Gateway model id, when the response named one. */
-  model?: string
-  /**
-   * The cost was derived from the response's token usage and the published
-   * tariff, not reported by the gateway.
-   *
-   * A streamed answer advertises credit trailers upstream does not actually
-   * send, so this marker is how the console can label a figure as an estimate
-   * instead of presenting it as the gateway's own accounting.
-   */
-  estimated?: boolean
-}
 
 /**
  * What the gateway said about one model it advertises but cannot serve.
@@ -968,275 +929,6 @@ export interface KodoUnavailableModel {
   /** Unix milliseconds of the refusal the record came from. */
   at: number
 }
-
-/** One day of spend, keyed by the reader's calendar day. */
-export interface UsageHistoryDay {
-  /** `YYYY-MM-DD` in the reader's timezone. */
-  day: string
-  /** US dollars spent that day. */
-  used: number
-  requests: number
-}
-
-/** One model's share of the retained spend in the window. */
-export interface UsageHistoryModel {
-  /** Gateway model id; empty when the response named none. */
-  model: string
-  used: number
-  requests: number
-}
-
-/** One account's share of the retained spend in the window. */
-export interface UsageHistoryAccount {
-  ref: string
-  used: number
-  requests: number
-}
-
-/** The aggregated history the console renders. */
-export interface UsageHistory {
-  /** Unix milliseconds of the oldest entry inside the window; 0 when empty. */
-  since: number
-  /** Requests inside the window. */
-  requests: number
-  /** US dollars spent inside the window. */
-  used: number
-  /** One bucket per calendar day, oldest first, including empty days. */
-  days: readonly UsageHistoryDay[]
-  /** Models by spend, largest first. */
-  models: readonly UsageHistoryModel[]
-  /** Accounts by spend, largest first. */
-  accounts: readonly UsageHistoryAccount[]
-  /** How many entries the store still holds, inside and outside the window. */
-  retained: number
-  /**
-   * Requests inside the window whose cost was estimated from token usage rather
-   * than reported by the gateway.
-   *
-   * A streamed answer advertises credit trailers the gateway does not send, so
-   * these figures come from the published tariff. The console states the count
-   * rather than presenting an estimate as the gateway's own accounting.
-   */
-  estimated: number
-  /**
-   * Whether new spend is being recorded right now. False when the reader turned
-   * the history off or set its retention to zero, so the page can explain an
-   * empty chart instead of implying nothing was spent.
-   */
-  recording: boolean
-}
-
-/** What the console asks for. */
-export interface UsageHistoryQuery {
-  /** How many calendar days to include, counting back from today. */
-  days: number
-  /** Minutes to add to UTC to reach the reader's local time (the negation of `Date#getTimezoneOffset`). */
-  tzOffsetMinutes: number
-}
-
-/** Result of clearing the retained history. */
-export interface HistoryClearResult {
-  /** How many entries were dropped. */
-  dropped: number
-}
-
-/** Days the console may ask for. */
-export const MIN_HISTORY_DAYS = 1
-export const MAX_HISTORY_DAYS = 365
-
-/** Days retained on disk before an entry ages out. */
-export const DEFAULT_HISTORY_RETENTION_DAYS = 30
-
-/** Retained entries cap; a busy account still keeps months. */
-export const MAX_HISTORY_ENTRIES = 20_000
-
-/** The file is bounded independently of the entry count. */
-export const MAX_HISTORY_BYTES = 8 * 1024 * 1024
-
-/**
- * Clamp a requested day count into the supported range.
- * @param value - the requested count, possibly absent or nonsense.
- * @param fallback - what to use when the value is not finite.
- * @returns a whole number of days inside `[MIN_HISTORY_DAYS, MAX_HISTORY_DAYS]`.
- */
-export function clampHistoryDays(value: number, fallback = DEFAULT_HISTORY_RETENTION_DAYS): number {
-  if (!Number.isFinite(value)) return fallback
-  return Math.min(MAX_HISTORY_DAYS, Math.max(MIN_HISTORY_DAYS, Math.round(value)))
-}
-
-/**
- * The calendar day an instant falls on, in an explicit offset.
- * @param at - unix milliseconds.
- * @param offsetMinutes - minutes added to UTC to reach local time.
- * @returns `YYYY-MM-DD`.
- */
-export function historyDayKey(at: number, offsetMinutes: number): string {
-  const shifted = new Date(at + offsetMinutes * 60_000)
-  const year = shifted.getUTCFullYear()
-  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0')
-  const day = String(shifted.getUTCDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-/**
- * Drop entries outside the retention window, keeping the newest when the count
- * itself is over the cap.
- * @param entries - entries in any order.
- * @param now - unix milliseconds treated as "now".
- * @param retentionDays - how many days back to keep.
- * @returns the retained entries, oldest first.
- */
-export function pruneHistory(
-  entries: readonly UsageHistoryEntry[],
-  now: number,
-  retentionDays = DEFAULT_HISTORY_RETENTION_DAYS,
-): UsageHistoryEntry[] {
-  const cutoff = now - clampHistoryDays(retentionDays) * 86_400_000
-  // A clock that jumped backwards must not drop the whole file.
-  const ceiling = now + 86_400_000
-  const kept = entries.filter(entry => entry.at >= cutoff && entry.at <= ceiling)
-  kept.sort((a, b) => a.at - b.at)
-  return kept.length > MAX_HISTORY_ENTRIES ? kept.slice(kept.length - MAX_HISTORY_ENTRIES) : kept
-}
-
-/**
- * Aggregate retained entries into the shape the console draws.
- *
- * The window ends on today and counts back `days` calendar days in the reader's
- * offset, so a chart always ends on the current day and never spans a DST seam
- * twice.
- * @param entries - retained entries, in any order.
- * @param query - window and timezone.
- * @param now - unix milliseconds treated as "now".
- * @returns the aggregate, with empty days included so the axis never skips.
- */
-export function summariseHistory(
-  entries: readonly UsageHistoryEntry[],
-  query: UsageHistoryQuery,
-  now: number,
-): UsageHistory {
-  const days = clampHistoryDays(query.days)
-  const offset = Number.isFinite(query.tzOffsetMinutes)
-    ? Math.max(-14 * 60, Math.min(14 * 60, Math.round(query.tzOffsetMinutes))) : 0
-  const keys: string[] = []
-  for (let back = days - 1; back >= 0; back -= 1) {
-    // Derive every key from an instant so month and year boundaries stay right.
-    keys.push(historyDayKey(now - back * 86_400_000, offset))
-  }
-  const wanted = new Set(keys)
-  const perDay = new Map<string, { used: number; requests: number }>(keys.map(key => [key, { used: 0, requests: 0 }]))
-  const perModel = new Map<string, { used: number; requests: number }>()
-  const perAccount = new Map<string, { used: number; requests: number }>()
-  let total = 0
-  let requests = 0
-  let since = 0
-  let estimated = 0
-  for (const entry of entries) {
-    const key = historyDayKey(entry.at, offset)
-    if (!wanted.has(key)) continue
-    const dollars = entry.used / 1_000_000
-    const day = perDay.get(key)!
-    day.used += dollars
-    day.requests += 1
-    const model = perModel.get(entry.model ?? '') ?? { used: 0, requests: 0 }
-    model.used += dollars
-    model.requests += 1
-    perModel.set(entry.model ?? '', model)
-    const account = perAccount.get(entry.ref) ?? { used: 0, requests: 0 }
-    account.used += dollars
-    account.requests += 1
-    perAccount.set(entry.ref, account)
-    total += dollars
-    requests += 1
-    if (entry.estimated === true) estimated += 1
-    if (since === 0 || entry.at < since) since = entry.at
-  }
-  // Adding tenths of a cent drifts; two decimals is the money unit.
-  const money = (value: number): number => Math.round(value * 100) / 100
-  const ranked = <T extends { used: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => b.used - a.used)
-  return {
-    since,
-    requests,
-    estimated,
-    used: money(total),
-    days: keys.map(day => {
-      const bucket = perDay.get(day)!
-      return { day, used: money(bucket.used), requests: bucket.requests }
-    }),
-    models: ranked([...perModel].map(([model, row]) => ({ model, used: money(row.used), requests: row.requests }))),
-    accounts: ranked([...perAccount].map(([ref, row]) => ({ ref, used: money(row.used), requests: row.requests }))),
-    retained: entries.length,
-    recording: true,
-  }
-}
-
-function parseHistoryQuery(value: unknown): UsageHistoryQuery {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo history query')
-  const row = value as Record<string, unknown>
-  if (!finiteNumber(row.days) || !finiteNumber(row.tzOffsetMinutes)) throw new Error('Invalid OpenKodo history query')
-  return { days: clampHistoryDays(row.days), tzOffsetMinutes: Math.round(row.tzOffsetMinutes) }
-}
-
-function parseHistorySpend(value: unknown, label: string): number {
-  if (!finiteNumber(value) || value < 0) throw new Error(`Invalid OpenKodo history ${label}`)
-  return value
-}
-
-/**
- * Validate one aggregate the host built. Shared with the client so a malformed
- * response surfaces as a typed error instead of a broken chart.
- * @param value - the wire value.
- * @returns the validated aggregate.
- */
-export function parseUsageHistory(value: unknown): UsageHistory {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo history')
-  const row = value as Record<string, unknown>
-  const totals = ['since', 'requests', 'used', 'retained'] as const
-  for (const key of totals) {
-    if (!finiteNumber(row[key]) || row[key] < 0) throw new Error('Invalid OpenKodo history totals')
-  }
-  const since = row.since as number, requests = row.requests as number
-  const used = row.used as number, retained = row.retained as number
-  if (!Array.isArray(row.days) || row.days.length > MAX_HISTORY_DAYS) throw new Error('Invalid OpenKodo history days')
-  if (!Array.isArray(row.models) || row.models.length > 512) throw new Error('Invalid OpenKodo history models')
-  if (!Array.isArray(row.accounts) || row.accounts.length > 512) throw new Error('Invalid OpenKodo history accounts')
-  const days: UsageHistoryDay[] = row.days.map(day => {
-    if (!day || typeof day !== 'object') throw new Error('Invalid OpenKodo history day')
-    const cell = day as Record<string, unknown>
-    if (typeof cell.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(cell.day)) throw new Error('Invalid OpenKodo history day')
-    if (!finiteNumber(cell.requests) || cell.requests < 0) throw new Error('Invalid OpenKodo history day')
-    return { day: cell.day, used: parseHistorySpend(cell.used, 'day'), requests: cell.requests }
-  })
-  const models: UsageHistoryModel[] = row.models.map(entry => {
-    if (!entry || typeof entry !== 'object') throw new Error('Invalid OpenKodo history model')
-    const cell = entry as Record<string, unknown>
-    if (typeof cell.model !== 'string' || cell.model.length > 128) throw new Error('Invalid OpenKodo history model')
-    if (!finiteNumber(cell.requests) || cell.requests < 0) throw new Error('Invalid OpenKodo history model')
-    return { model: cell.model, used: parseHistorySpend(cell.used, 'model'), requests: cell.requests }
-  })
-  const accounts: UsageHistoryAccount[] = row.accounts.map(entry => {
-    if (!entry || typeof entry !== 'object') throw new Error('Invalid OpenKodo history account')
-    const cell = entry as Record<string, unknown>
-    if (typeof cell.ref !== 'string' || !ACCOUNT_REF_PATTERN.test(cell.ref)) throw new Error('Invalid OpenKodo history account')
-    if (!finiteNumber(cell.requests) || cell.requests < 0) throw new Error('Invalid OpenKodo history account')
-    return { ref: cell.ref, used: parseHistorySpend(cell.used, 'account'), requests: cell.requests }
-  })
-  const estimated = finiteNumber(row.estimated) && row.estimated >= 0 ? row.estimated : 0
-  return { since, requests, estimated, used, retained, recording: row.recording !== false, days, models, accounts }
-}
-
-/**
- * Validate the result of clearing the history.
- * @param value - the wire value.
- * @returns the validated result.
- */
-export function parseHistoryClearResult(value: unknown): HistoryClearResult {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo history clear result')
-  const dropped = (value as Record<string, unknown>).dropped
-  if (!finiteNumber(dropped) || dropped < 0) throw new Error('Invalid OpenKodo history clear result')
-  return { dropped }
-}
-
 
 function finiteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -1361,10 +1053,6 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       read(): Promise<RemoteResult<KodoUsage>>
       readAccount(ref: string): Promise<RemoteResult<KodoUsage>>
     }
-    openkodoHistory: {
-      read(query: UsageHistoryQuery): Promise<RemoteResult<UsageHistory>>
-      clear(): Promise<RemoteResult<HistoryClearResult>>
-    }
   }
 }
 
@@ -1394,38 +1082,6 @@ export const usageRemote: TypertRemoteContribution = {
     service: 'openkodoUsage', namespace: 'openkodoUsage', method: 'readAccount',
     invocation: { kind: 'direct' }, parameters: [{ name: 'ref', wire: 'ref', source: 'json', codec: refCodec }],
     result: usageCodec,
-  }],
-}
-
-const historyQueryCodec = {
-  mode: 'strict' as const, typeSymbol: 'dsh-openkodo#UsageHistoryQuery',
-  schema: { parse: parseHistoryQuery }, create: () => ({ parse: parseHistoryQuery }),
-}
-
-const historyCodec = {
-  mode: 'strict' as const, typeSymbol: 'dsh-openkodo#UsageHistory',
-  schema: { parse: parseUsageHistory }, create: () => ({ parse: parseUsageHistory }),
-}
-
-const historyClearCodec = {
-  mode: 'strict' as const, typeSymbol: 'dsh-openkodo#HistoryClearResult',
-  schema: { parse: parseHistoryClearResult }, create: () => ({ parse: parseHistoryClearResult }),
-}
-
-/** The retained usage history, read by the console's History tab. */
-export const historyRemote: TypertRemoteContribution = {
-  package: 'dsh-openkodo',
-  descriptors: [{
-    id: 'dsh-openkodo#openkodoHistory/read',
-    service: 'openkodoHistory', namespace: 'openkodoHistory', method: 'read',
-    invocation: { kind: 'direct' },
-    parameters: [{ name: 'query', wire: 'query', source: 'json', codec: historyQueryCodec }],
-    result: historyCodec,
-  }, {
-    id: 'dsh-openkodo#openkodoHistory/clear',
-    service: 'openkodoHistory', namespace: 'openkodoHistory', method: 'clear',
-    invocation: { kind: 'direct' }, parameters: [],
-    result: historyClearCodec,
   }],
 }
 
@@ -1529,7 +1185,7 @@ export type SettingsWriteResult = 'applied' | 'rejected' | 'unknown'
 /** A registry owns one contribution per package; mount all plugin endpoints together. */
 export const kodoRemote: TypertRemoteContribution = {
   package: 'dsh-openkodo',
-  descriptors: [...usageRemote.descriptors, ...historyRemote.descriptors, ...modelsRemote.descriptors, ...accountsRemote.descriptors],
+  descriptors: [...usageRemote.descriptors, ...modelsRemote.descriptors, ...accountsRemote.descriptors],
 }
 
 /** Default image budgets, overridable through the adapter configuration. */

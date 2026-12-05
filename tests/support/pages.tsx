@@ -62,9 +62,7 @@ export function pageStateOf(overrides: Partial<OpenKodoSectionState> = {}): Open
     kodoPlan: field('go'),
     showSidebarQuota: field('false'),
     showModelBadge: field('true'),
-    usageHistory: field('true'),
-    usageHistoryDays: field('30'),
-    baseURL: field('https://api.openkodo.dev/v1'),
+        baseURL: field('https://api.openkodo.dev/v1'),
     proxyURL: field(''),
     refreshMinutes: field('60'),
     streamIdleTimeoutMs: field('300000'),
@@ -152,13 +150,7 @@ export function readersOf(overrides: Partial<PageReaders> = {}): PageReaders {
   return {
     readUsage: vi.fn(async () => usageOf()),
     readAccountUsage: vi.fn(async () => usageOf()),
-    // An empty history by default, so a page test opts into chart data.
-    readHistory: vi.fn(async () => ({
-      since: 0, requests: 0, used: 0, retained: 0, recording: true,
-      days: [], models: [], accounts: [],
-    })),
-    clearHistory: vi.fn(async () => ({ dropped: 0 })),
-    ...overrides,
+      ...overrides,
   }
 }
 

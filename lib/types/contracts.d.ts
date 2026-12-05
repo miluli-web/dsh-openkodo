@@ -228,14 +228,6 @@ export interface OpenKodoConfig {
      * the standard fetch transport.
      */
     requestCredits: boolean;
-    /**
-     * Keep what each finished request cost on this machine, so the console can
-     * chart a week of spend. Off keeps the plugin with no persistence of its own;
-     * the reports then only patch the live quota snapshot.
-     */
-    usageHistory: boolean;
-    /** Days of history to retain; `0` keeps no entries even while {@link usageHistory} is on. */
-    usageHistoryDays: number;
 }
 /** Settings snapshots may omit fields inherited from their base layer. */
 export type OpenKodoSettings = Partial<OpenKodoConfig>;
@@ -484,36 +476,6 @@ export declare function parseFailureFacts(value: unknown): KodoFailureFacts;
  */
 export declare function parseLastFailure(value: unknown): KodoLastFailure;
 /**
- * Local usage history. *
- * The gateway reports what one request cost; nothing upstream keeps those
- * reports for consultation. They stay on this machine — under
- * `${DSH_HOME}/storages/dsh-openkodo/` — and the console aggregates them. No
- * field here is ever sent anywhere: the history is read by the plugin's own
- * page and nothing else.
- */
-/** One finished request that reported its cost. */
-export interface UsageHistoryEntry {
-    /** Unix milliseconds when the response finished. */
-    at: number;
-    /** Credential reference of the account that served the request. */
-    ref: string;
-    /** Micro-credits this request deducted (1,000,000 = one US dollar). */
-    used: number;
-    /** Micro-credits left in the shared pool after the request. */
-    remaining: number;
-    /** Gateway model id, when the response named one. */
-    model?: string;
-    /**
-     * The cost was derived from the response's token usage and the published
-     * tariff, not reported by the gateway.
-     *
-     * A streamed answer advertises credit trailers upstream does not actually
-     * send, so this marker is how the console can label a figure as an estimate
-     * instead of presenting it as the gateway's own accounting.
-     */
-    estimated?: boolean;
-}
-/**
  * What the gateway said about one model it advertises but cannot serve.
  *
  * OpenKodo lists models in `/v1/models` before the upstream provider behind them
@@ -531,128 +493,6 @@ export interface KodoUnavailableModel {
     /** Unix milliseconds of the refusal the record came from. */
     at: number;
 }
-/** One day of spend, keyed by the reader's calendar day. */
-export interface UsageHistoryDay {
-    /** `YYYY-MM-DD` in the reader's timezone. */
-    day: string;
-    /** US dollars spent that day. */
-    used: number;
-    requests: number;
-}
-/** One model's share of the retained spend in the window. */
-export interface UsageHistoryModel {
-    /** Gateway model id; empty when the response named none. */
-    model: string;
-    used: number;
-    requests: number;
-}
-/** One account's share of the retained spend in the window. */
-export interface UsageHistoryAccount {
-    ref: string;
-    used: number;
-    requests: number;
-}
-/** The aggregated history the console renders. */
-export interface UsageHistory {
-    /** Unix milliseconds of the oldest entry inside the window; 0 when empty. */
-    since: number;
-    /** Requests inside the window. */
-    requests: number;
-    /** US dollars spent inside the window. */
-    used: number;
-    /** One bucket per calendar day, oldest first, including empty days. */
-    days: readonly UsageHistoryDay[];
-    /** Models by spend, largest first. */
-    models: readonly UsageHistoryModel[];
-    /** Accounts by spend, largest first. */
-    accounts: readonly UsageHistoryAccount[];
-    /** How many entries the store still holds, inside and outside the window. */
-    retained: number;
-    /**
-     * Requests inside the window whose cost was estimated from token usage rather
-     * than reported by the gateway.
-     *
-     * A streamed answer advertises credit trailers the gateway does not send, so
-     * these figures come from the published tariff. The console states the count
-     * rather than presenting an estimate as the gateway's own accounting.
-     */
-    estimated: number;
-    /**
-     * Whether new spend is being recorded right now. False when the reader turned
-     * the history off or set its retention to zero, so the page can explain an
-     * empty chart instead of implying nothing was spent.
-     */
-    recording: boolean;
-}
-/** What the console asks for. */
-export interface UsageHistoryQuery {
-    /** How many calendar days to include, counting back from today. */
-    days: number;
-    /** Minutes to add to UTC to reach the reader's local time (the negation of `Date#getTimezoneOffset`). */
-    tzOffsetMinutes: number;
-}
-/** Result of clearing the retained history. */
-export interface HistoryClearResult {
-    /** How many entries were dropped. */
-    dropped: number;
-}
-/** Days the console may ask for. */
-export declare const MIN_HISTORY_DAYS = 1;
-export declare const MAX_HISTORY_DAYS = 365;
-/** Days retained on disk before an entry ages out. */
-export declare const DEFAULT_HISTORY_RETENTION_DAYS = 30;
-/** Retained entries cap; a busy account still keeps months. */
-export declare const MAX_HISTORY_ENTRIES = 20000;
-/** The file is bounded independently of the entry count. */
-export declare const MAX_HISTORY_BYTES: number;
-/**
- * Clamp a requested day count into the supported range.
- * @param value - the requested count, possibly absent or nonsense.
- * @param fallback - what to use when the value is not finite.
- * @returns a whole number of days inside `[MIN_HISTORY_DAYS, MAX_HISTORY_DAYS]`.
- */
-export declare function clampHistoryDays(value: number, fallback?: number): number;
-/**
- * The calendar day an instant falls on, in an explicit offset.
- * @param at - unix milliseconds.
- * @param offsetMinutes - minutes added to UTC to reach local time.
- * @returns `YYYY-MM-DD`.
- */
-export declare function historyDayKey(at: number, offsetMinutes: number): string;
-/**
- * Drop entries outside the retention window, keeping the newest when the count
- * itself is over the cap.
- * @param entries - entries in any order.
- * @param now - unix milliseconds treated as "now".
- * @param retentionDays - how many days back to keep.
- * @returns the retained entries, oldest first.
- */
-export declare function pruneHistory(entries: readonly UsageHistoryEntry[], now: number, retentionDays?: number): UsageHistoryEntry[];
-/**
- * Aggregate retained entries into the shape the console draws.
- *
- * The window ends on today and counts back `days` calendar days in the reader's
- * offset, so a chart always ends on the current day and never spans a DST seam
- * twice.
- * @param entries - retained entries, in any order.
- * @param query - window and timezone.
- * @param now - unix milliseconds treated as "now".
- * @returns the aggregate, with empty days included so the axis never skips.
- */
-export declare function summariseHistory(entries: readonly UsageHistoryEntry[], query: UsageHistoryQuery, now: number): UsageHistory;
-/**
- * Validate one aggregate the host built. Shared with the client so a malformed
- * response surfaces as a typed error instead of a broken chart.
- * @param value - the wire value.
- * @returns the validated aggregate.
- */
-export declare function parseUsageHistory(value: unknown): UsageHistory;
-/**
- * Validate the result of clearing the history.
- * @param value - the wire value.
- * @returns the validated result.
- */
-export declare function parseHistoryClearResult(value: unknown): HistoryClearResult;
 /** Reject missing statistics rather than turning unavailable data into zero. */
 export declare function parseKodoUsage(value: unknown): KodoUsage;
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -672,15 +512,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
             read(): Promise<RemoteResult<KodoUsage>>;
             readAccount(ref: string): Promise<RemoteResult<KodoUsage>>;
         };
-        openkodoHistory: {
-            read(query: UsageHistoryQuery): Promise<RemoteResult<UsageHistory>>;
-            clear(): Promise<RemoteResult<HistoryClearResult>>;
-        };
     }
 }
 export declare const usageRemote: TypertRemoteContribution;
-/** The retained usage history, read by the console's History tab. */
-export declare const historyRemote: TypertRemoteContribution;
 export type AccountCommand = {
     kind: 'add';
     id: string;

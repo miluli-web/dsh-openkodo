@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-06
+
+### Removed
+
+- **用量历史功能整体移除。** 历史页、`usageHistory` / `usageHistoryDays` 两个设置项、外观页的开关与保留天数输入、`openkodoHistory` 远程命名空间、本机 `${DSH_HOME}/storages/dsh-openkodo/usage-history.json` 落盘，以及配套的 CSV / JSON 导出，全部删除。
+  原因：该功能依赖网关的每次请求花费上报，而网关对流式响应只声明 `trailer`、从不真的发送（原始 TCP 字节的结尾是空 trailer 块 `0\r\n\r\n`，`undici` 的 `trailers` 恒为 `{}`）。0.5.2 曾用响应体 `usage` 帧乘目录单价估算，但估算值终究替代不了网关自己的账目，与其长期显示一个「仅供参考」的数字，不如先把这个入口撤下来。
+  移除后：控制台页签为**概览 / 账号 / 模型 / 外观 / 高级设置 / 关于**，插件不再向磁盘写任何用量数据。额度透视、单次请求花费（非流式响应头路径）、模型目录、多账号与故障切换均不受影响。
+
+### Changed
+
+- **单次请求花费仍从 `usage` 帧补算**：`creditObservingFetch` 拿不到 trailer 时，`priceOf` 注入点会用已发现目录的单价估算，用于推进额度胶囊的余额——这条路径的估算标记保留，但它不再写入任何历史文件。
+- **`check:hygiene` 容忍暂存中的删除**：`git ls-files` 会列出「已 `git add` 但删除尚未提交」的路径，此时文件已不存在；检查器改为跳过这些条目而不是抛 `ENOENT`。
 ## [0.5.2] - 2026-12-05
 
 ### Fixed
