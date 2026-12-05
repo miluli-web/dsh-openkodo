@@ -1,5 +1,5 @@
 /** Request snapshots, SDK dispatch, deadlines and seamless account fallback. */
-import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel, type KodoFailureFacts } from './contracts.ts';
+import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel, type KodoFailureFacts, type KodoModelPrice } from './contracts.ts';
 import { type ResolvedRetryPolicy, type GenerateOptions, type ImageAttachmentAccess, type StreamChunk, LlmAdapter, type LlmModelInfo, type LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm';
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import type { Api, Model, Provider } from './sdk-types.ts';
@@ -70,6 +70,11 @@ export interface OpenKodoRequestExecutorOptions {
         code: string;
         facts: KodoFailureFacts;
     }) => void;
+    /**
+     * The published tariff of one model, for costing a stream the gateway did not
+     * price itself. Supplied by the host, which owns the catalog.
+     */
+    priceOf?: (modelId: string) => KodoModelPrice | undefined;
 }
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
 export interface OpenKodoRequestSnapshot {

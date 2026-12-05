@@ -427,6 +427,7 @@ export declare const en: {
     historyWindow30: string;
     historyWindow90: string;
     historyTotal: string;
+    historyEstimatedNote: string;
     historyRequests: string;
     historyAverage: string;
     historyBusiest: string;

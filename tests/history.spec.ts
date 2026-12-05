@@ -146,8 +146,26 @@ describe('aggregation', () => {
     expect(summary.recording).toBe(true)
   })
 
-  it('shifts the window with the timezone offset', () => {
-    // 04:00Z is the previous day at UTC-8, so a one-day window there covers 12-04.
+  it('counts the entries whose cost was estimated', () => {
+    const entries = [
+      entry(NOW, 1_000_000, { model: 'a' }),
+      entry(NOW, 500_000, { model: 'b', estimated: true }),
+      entry(NOW, 250_000, { model: 'b', estimated: true }),
+    ]
+    const summary = summariseHistory(entries, { days: 3, tzOffsetMinutes: 0 }, NOW)
+    // The console states this so an estimate never reads as gateway accounting.
+    expect(summary.estimated).toBe(2)
+    expect(summary.requests).toBe(3)
+  })
+
+  it('clamps a missing or invalid estimate count from the wire', () => {
+    const base = summariseHistory([entry(NOW, 1_000_000)], { days: 3, tzOffsetMinutes: 0 }, NOW)
+    expect(base.estimated).toBe(0)
+    const wire = { ...base, estimated: 'many' }
+    expect(parseUsageHistory(wire).estimated).toBe(0)
+    expect(parseUsageHistory({ ...base, estimated: 2 }).estimated).toBe(2)
+  })
+  it('shifts the window with the timezone offset', () => {    // 04:00Z is the previous day at UTC-8, so a one-day window there covers 12-04.
     const summary = summariseHistory([entry(NOW, 1_000_000)], { days: 1, tzOffsetMinutes: -8 * 60 }, NOW)
     expect(summary.days.map(day => day.day)).toEqual(['2026-12-04'])
     expect(summary.used).toBe(1)

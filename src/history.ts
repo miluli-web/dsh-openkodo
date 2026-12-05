@@ -72,6 +72,7 @@ function parseEntry(value: unknown): UsageHistoryEntry | undefined {
   if (typeof ref !== 'string' || ref.length === 0 || ref.length > 128) return undefined
   const entry: UsageHistoryEntry = { at, ref, used, remaining }
   if (typeof row.model === 'string' && row.model.length > 0 && row.model.length <= 128) entry.model = row.model
+  if (row.estimated === true) entry.estimated = true
   return entry
 }
 

@@ -503,6 +503,15 @@ export interface UsageHistoryEntry {
     remaining: number;
     /** Gateway model id, when the response named one. */
     model?: string;
+    /**
+     * The cost was derived from the response's token usage and the published
+     * tariff, not reported by the gateway.
+     *
+     * A streamed answer advertises credit trailers upstream does not actually
+     * send, so this marker is how the console can label a figure as an estimate
+     * instead of presenting it as the gateway's own accounting.
+     */
+    estimated?: boolean;
 }
 /**
  * What the gateway said about one model it advertises but cannot serve.
@@ -559,6 +568,15 @@ export interface UsageHistory {
     accounts: readonly UsageHistoryAccount[];
     /** How many entries the store still holds, inside and outside the window. */
     retained: number;
+    /**
+     * Requests inside the window whose cost was estimated from token usage rather
+     * than reported by the gateway.
+     *
+     * A streamed answer advertises credit trailers the gateway does not send, so
+     * these figures come from the published tariff. The console states the count
+     * rather than presenting an estimate as the gateway's own accounting.
+     */
+    estimated: number;
     /**
      * Whether new spend is being recorded right now. False when the reader turned
      * the history off or set its retention to zero, so the page can explain an

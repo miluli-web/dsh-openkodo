@@ -9,6 +9,7 @@ import {
   defaultKodoRetryPolicy,
   type KodoUnavailableModel,
   type KodoFailureFacts,
+  type KodoModelPrice,
 } from './contracts.ts'
 import { resolveActiveKodoPlan, resolveModelCatalogBadge, type CatalogBadge } from './model-badge.ts'
 import { normalizeContext } from 'openkodo-pi-ai'
@@ -45,6 +46,7 @@ import {
   type PiImageRequestContext,
 } from './conversion.ts'
 import { GatewayDiagnostics, waitWithSignal, ProxyTransport } from './transport.ts'
+import { estimateRequestCostUsd, type RequestTokens } from './quota-estimate.ts'
 import { creditObservingFetch, type FetchLike, type RequestCreditMicros } from './credits.ts'
 import {
   reasoningChoices,
@@ -145,6 +147,11 @@ export interface OpenKodoRequestExecutorOptions {
    * reads these instead of parsing the sentence.
    */
   onFailureFacts?: (detail: { model: string; code: string; facts: KodoFailureFacts }) => void
+  /**
+   * The published tariff of one model, for costing a stream the gateway did not
+   * price itself. Supplied by the host, which owns the catalog.
+   */
+  priceOf?: (modelId: string) => KodoModelPrice | undefined
 }
 
 /** Inputs already resolved by the adapter, including one account and the wire session ID. */
@@ -251,12 +258,52 @@ export class OpenKodoRequestExecutor {
       // on the standard fetch path.
       const servedRef = snapshot.config.apiKeyEnv
       const transported: FetchLike = this.transport.forProxy(config.proxyURL) ?? globalThis.fetch
+      // Set once a real credit report arrives, so the token-based estimate below
+      // never overwrites a figure the gateway actually charged.
+      let creditsReported = false
       const creditedFetch: FetchLike = config.requestCredits === false ? transported
         : creditObservingFetch(
           transported,
           () => this.transport.dispatcherFor(config.proxyURL),
-          credits => { observe(() => this.options.onRequestCredits?.({ ref: servedRef, credits })) },
+          credits => {
+            creditsReported = true
+            observe(() => this.options.onRequestCredits?.({ ref: servedRef, credits }))
+          },
         )
+      // The gateway advertises credit trailers on a stream but does not send
+      // them (measured: the chunked body ends with an empty trailer block), so a
+      // streamed answer never reports. The response does carry its token usage,
+      // so cost the request from the published tariff instead of leaving the
+      // History tab and the pool balance frozen.
+      const reportEstimatedCredits = (): void => {
+        if (creditsReported || config.requestCredits === false) return
+        const used = streamedUsage
+        if (used === undefined) return
+        const price = this.options.priceOf?.(model.id)
+        if (price === undefined) return
+        const requestUsd = estimateRequestCostUsd(price, {
+          input: used.inputTokens,
+          // The gateway reports the cached portion only when it is non-zero.
+          cacheRead: used.cacheReadTokens ?? 0,
+          output: used.outputTokens,
+        })
+        if (requestUsd === undefined) return
+        const usedMicros = Math.round(requestUsd * 1_000_000)
+        if (!Number.isSafeInteger(usedMicros) || usedMicros <= 0) return
+        creditsReported = true
+        observe(() => this.options.onRequestCredits?.({
+          ref: servedRef,
+          credits: {
+            usedMicros,
+            // The pool after this request is unknown without a gateway report;
+            // the next quota poll supplies it. `used` is what the history reads.
+            remainingMicros: 0,
+            model: model.id,
+            at: Date.now(),
+            estimated: true,
+          },
+        }))
+      }
       const diagnostics = new GatewayDiagnostics({
         provider: String(options.provider), model: model.id, apiKey, proxyURL: config.proxyURL,
         fetch: creditedFetch,
@@ -300,6 +347,7 @@ export class OpenKodoRequestExecutor {
       })
       const iterator = toStreamChunks(events, model.contextWindow, options.signal, model.id, options.provider, maxTokens, usageContext)[Symbol.asyncIterator]()
       let exhausted = false
+      let streamedUsage: { inputTokens: number; outputTokens: number; cacheReadTokens?: number } | undefined
       try {
         while (true) {
           const result = await waitWithSignal(() => watchdog.next(iterator), watchdog.signal)
@@ -312,6 +360,9 @@ export class OpenKodoRequestExecutor {
             return
           }
           const chunk = result.value
+          // Remember the reported tokens: if the gateway never sends the credit
+          // trailers it advertises, this is the only way to cost the request.
+          if (chunk.type === 'usage') streamedUsage = chunk.usage
           if (chunk.type === 'finish' && chunk.reason.kind === 'error') {
             const failure = chunk.reason.failure
             const message = await waitWithSignal(() => diagnostics.failureMessage(failure.message), watchdog.signal)
@@ -332,6 +383,10 @@ export class OpenKodoRequestExecutor {
               : { ...chunk.reason, failure: { ...chunk.reason.failure, message, code, ...failureFacts() } } }
             yield finished
           } else {
+            // A successful finish is the last chance to cost the request: if the
+            // gateway never sent its credit trailers, the tokens above are all
+            // there is, and without this the history would stay empty forever.
+            if (chunk.type === 'finish') reportEstimatedCredits()
             yield chunk
           }
         }

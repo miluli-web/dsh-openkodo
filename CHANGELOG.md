@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-05
+
+### Fixed
+
+- **历史页仍然为空（真正的原因）**：0.5.1 修的 `readConfig` 是一个真实缺陷，但不是这个症状的原因。真正的问题在网关侧——它对流式响应声明了 `trailer: X-Openkodo-Credits-Used-Micros, X-Openkodo-Credits-Remaining-Micros`，但**从不真的发送**：在 TCP 层读原始字节，chunked body 的结尾就是空块 `0\r\n\r\n`，没有任何 trailer 字段；`undici` 的 `res.trailers` 也始终是 `{}`。非流式响应则把积分放在普通响应头里，所以只有流式（也就是实际使用的路径）永远拿不到花费上报。
+  现在流式响应结束时，如果没有任何真实上报到达，就用响应体里的 `usage` 帧（`prompt_tokens` / `completion_tokens` / `cached_tokens`）乘以公开目录单价算出这次请求的花费。真实上报优先，估算只在缺失时发生，并带 `estimated: true` 标记。
+- **估算值不再冒充网关账目**：历史条目与 `UsageHistory` 汇总都带 `estimated`，历史页在存在估算时显示一条说明（「这 N 次请求中有 M 次按 Token 用量估算」），六种语言均覆盖。
+
+### Added
+
+- **`priceOf` 注入点与 `OpenKodoCatalog.current()`**：请求路径需要模型单价时从已发现的快照同步读取，不会为了取一个价格而触发目录刷新。
+
+### 验证
+
+用真实网关实测：一次流式请求的 `usage` 帧为 `prompt_tokens: 32, completion_tokens: 16`，按 Flash 的 `$0.15 / $0.60` 每百万单价算出 14 micro-credits（约 `$0.000014`），与网关实际扣费量级一致；同一次响应的 `trailers` 仍为 `{}`。
 ## [0.5.1] - 2026-12-05
 
 ### Fixed

@@ -169,6 +169,15 @@ export declare class OpenKodoCatalog {
     private readonly paths;
     private readonly sources;
     constructor(baseURL: string, options: OpenKodoCatalogOptions);
+    /**
+     * The last snapshot already discovered, without touching the network.
+     *
+     * A request path that needs one model's tariff must not start a catalog
+     * refresh to get it, so this answers from the snapshot in hand and from the
+     * startup cache the restore path loaded.
+     * @returns the snapshot, or undefined before the first discovery settles.
+     */
+    current(): CatalogSnapshot | undefined;
     snapshot(force?: boolean, signal?: AbortSignal): Promise<CatalogSnapshot>;
     private empty;
     private build;

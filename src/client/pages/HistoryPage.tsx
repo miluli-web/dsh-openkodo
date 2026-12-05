@@ -191,6 +191,15 @@ export function HistoryPage({ state, actions, locale }: PageViewProps) {
       </> : load.status === 'loading' || summary === undefined ? <p className={css.state} role="status">…</p>
         : summary.history.requests === 0 ? <p className={css.state}>{t('historyEmpty')}</p>
           : <>
+            {/* Streamed answers never carry the credit trailers the gateway
+                advertises, so their cost is derived from token usage. Saying so
+                keeps an estimate from reading as the gateway's own accounting. */}
+            {summary.history.estimated > 0 ? <p className={css.note} role="note">
+              {t('historyEstimatedNote', {
+                count: summary.history.estimated,
+                total: summary.history.requests,
+              })}
+            </p> : null}
             <div className={css.stats}>
               <div className={css.stat}>
                 <span className={css.statLabel}>{t('historyTotal')}</span>

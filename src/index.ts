@@ -185,8 +185,13 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   // every time the reader picks it.
   const unavailableModels = new Map<string, KodoUnavailableModel>()
   let lastFailure: KodoLastFailure | undefined
+  /** One warning when live credit reports are being dropped by the history gate. */
+  let historyGateWarned = false
   const adapterOptions = {
     transport,
+    // Cost a stream the gateway did not price: the catalog is the only source of
+    // tariffs, and a request must never trigger a refresh to read one.
+    priceOf: (modelId: string) => catalogs.forConfig(current()).current()?.details.get(modelId)?.price,
     config: () => current(),
     resolveApiKey,
     accountGeneration: () => accountManager.capture(),
@@ -222,13 +227,21 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
       // The same report is the history's only input: one entry per finished
       // request, kept on this machine so the console can chart the spend.
       const settings = current()
-      if (settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0) {
+      const recording = settings.usageHistory !== false && (settings.usageHistoryDays ?? DEFAULT_HISTORY_RETENTION_DAYS) > 0
+      if (!recording && !historyGateWarned) {
+        // A silent gate is how this feature went unexplained for a day: say once
+        // why a live report is being dropped instead of leaving the console empty.
+        historyGateWarned = true
+        ctx.logger.warn(`llm-openkodo: usage history is off (usageHistory=${String(settings.usageHistory)}, usageHistoryDays=${String(settings.usageHistoryDays)}); requests are not recorded`)
+      }
+      if (recording) {
         history.record({
           at: detail.credits.at,
           ref: detail.ref,
           used: detail.credits.usedMicros,
           remaining: detail.credits.remainingMicros,
           ...detail.credits.model === undefined ? {} : { model: detail.credits.model },
+          ...detail.credits.estimated === true ? { estimated: true } : {},
         })
       }
     },

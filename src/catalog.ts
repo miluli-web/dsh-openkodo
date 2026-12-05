@@ -632,6 +632,18 @@ export class OpenKodoCatalog {
     this.paths = { account: catalogCachePath('account', options.accountRef), public: catalogCachePath('public') }
   }
 
+  /**
+   * The last snapshot already discovered, without touching the network.
+   *
+   * A request path that needs one model's tariff must not start a catalog
+   * refresh to get it, so this answers from the snapshot in hand and from the
+   * startup cache the restore path loaded.
+   * @returns the snapshot, or undefined before the first discovery settles.
+   */
+  current(): CatalogSnapshot | undefined {
+    return this.served ?? this.startupCache
+  }
+
   async snapshot(force = false, signal?: AbortSignal): Promise<CatalogSnapshot> {
     if (signal?.aborted) throw new LlmError('openkodo catalog request aborted by caller', 'ABORTED', { cause: signal.reason })
     await waitForSnapshot((this.initialized ??= this.restore()).then(() => this.served ?? this.empty()), signal)

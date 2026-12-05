@@ -939,6 +939,15 @@ export interface UsageHistoryEntry {
   remaining: number
   /** Gateway model id, when the response named one. */
   model?: string
+  /**
+   * The cost was derived from the response's token usage and the published
+   * tariff, not reported by the gateway.
+   *
+   * A streamed answer advertises credit trailers upstream does not actually
+   * send, so this marker is how the console can label a figure as an estimate
+   * instead of presenting it as the gateway's own accounting.
+   */
+  estimated?: boolean
 }
 
 /**
@@ -1000,6 +1009,15 @@ export interface UsageHistory {
   accounts: readonly UsageHistoryAccount[]
   /** How many entries the store still holds, inside and outside the window. */
   retained: number
+  /**
+   * Requests inside the window whose cost was estimated from token usage rather
+   * than reported by the gateway.
+   *
+   * A streamed answer advertises credit trailers the gateway does not send, so
+   * these figures come from the published tariff. The console states the count
+   * rather than presenting an estimate as the gateway's own accounting.
+   */
+  estimated: number
   /**
    * Whether new spend is being recorded right now. False when the reader turned
    * the history off or set its retention to zero, so the page can explain an
@@ -1112,6 +1130,7 @@ export function summariseHistory(
   let total = 0
   let requests = 0
   let since = 0
+  let estimated = 0
   for (const entry of entries) {
     const key = historyDayKey(entry.at, offset)
     if (!wanted.has(key)) continue
@@ -1129,6 +1148,7 @@ export function summariseHistory(
     perAccount.set(entry.ref, account)
     total += dollars
     requests += 1
+    if (entry.estimated === true) estimated += 1
     if (since === 0 || entry.at < since) since = entry.at
   }
   // Adding tenths of a cent drifts; two decimals is the money unit.
@@ -1137,6 +1157,7 @@ export function summariseHistory(
   return {
     since,
     requests,
+    estimated,
     used: money(total),
     days: keys.map(day => {
       const bucket = perDay.get(day)!
@@ -1200,7 +1221,8 @@ export function parseUsageHistory(value: unknown): UsageHistory {
     if (!finiteNumber(cell.requests) || cell.requests < 0) throw new Error('Invalid OpenKodo history account')
     return { ref: cell.ref, used: parseHistorySpend(cell.used, 'account'), requests: cell.requests }
   })
-  return { since, requests, used, retained, recording: row.recording !== false, days, models, accounts }
+  const estimated = finiteNumber(row.estimated) && row.estimated >= 0 ? row.estimated : 0
+  return { since, requests, estimated, used, retained, recording: row.recording !== false, days, models, accounts }
 }
 
 /**

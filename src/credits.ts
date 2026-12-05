@@ -19,6 +19,18 @@ export interface RequestCreditMicros {
   requestId?: string
   /** Unix milliseconds when the response finished. */
   at: number
+  /**
+   * `used` was derived from the response's token usage and the published tariff
+   * rather than reported by the gateway.
+   *
+   * The streamed fast path is the reason this exists: the gateway advertises
+   * `trailer: X-Openkodo-Credits-*-Micros` on a stream but, measured on the wire,
+   * closes the chunked body with an empty trailer block — the credits never
+   * arrive. Only a non-streaming answer carries them as headers. The estimator
+   * keeps the History tab and the balance usable until upstream starts sending
+   * what it advertises.
+   */
+  estimated?: boolean
 }
 
 const USED = 'x-openkodo-credits-used-micros'
