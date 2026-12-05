@@ -50,8 +50,10 @@ describe('release body', () => {
   })
 
   it('carries both languages as separate prose', () => {
-    // The Chinese half is Chinese, the English half is English: a translated
-    // heading over untranslated text is exactly what this rules out.
+    // The Chinese half is Chinese and the English half reads as English. A
+    // translated heading over untranslated text is what this rules out; a stray
+    // CJK term inside the English half (a quote from the upstream message) is
+    // fine, so the check is that the English half is predominantly Latin.
     const cnStart = body.indexOf('<h3 id="cn-v0.6.0">')
     const enStart = body.indexOf('<h3 id="en-v0.6.0">')
     expect(cnStart).toBeGreaterThan(0)
@@ -59,7 +61,9 @@ describe('release body', () => {
     const chineseHalf = body.slice(cnStart, enStart)
     const englishHalf = body.slice(enStart)
     expect(chineseHalf).toMatch(/[\u4e00-\u9fff]/)
-    expect(englishHalf).not.toMatch(/^[\s\S]*?^- /m.test(englishHalf) ? /[\u4e00-\u9fff]{8,}/ : /(?!)/)
+    const cjk = (englishHalf.match(/[\u4e00-\u9fff]/g) ?? []).length
+    // A few quoted characters are acceptable; a copied paragraph is not.
+    expect(cjk).toBeLessThan(englishHalf.length / 100)
   })
 
   it('ends with a compare link to the previous tag', () => {
