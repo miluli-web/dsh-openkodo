@@ -122,8 +122,19 @@ export const Config = z.object(Object.fromEntries(
 export function readConfig(config: LiveConfig): OpenKodoConfig {
   // Schemastery preserves unknown profile fields as plain values. Only the
   // fields declared above are volatile references owned by this plugin.
+  const read = (key: keyof OpenKodoConfig): unknown => {
+    const ref = config[key] as { get?: () => unknown } | unknown
+    // A profile written before a field existed has no live reference for it, and
+    // a plain value carries no `get`. Reading through the defaults keeps the
+    // mounted plugin working instead of throwing on the first request — which a
+    // swallowed observer would turn into "this feature silently does nothing".
+    if (ref !== null && typeof ref === 'object' && typeof (ref as { get?: unknown }).get === 'function') {
+      return (ref as { get: () => unknown }).get()
+    }
+    return ref === undefined ? DEFAULT_CONFIG[key] : ref
+  }
   return Object.fromEntries((Object.keys(fields) as Array<keyof OpenKodoConfig>)
-    .map(key => [key, config[key].get()])) as unknown as OpenKodoConfig
+    .map(key => [key, read(key)])) as unknown as OpenKodoConfig
 }
 
 /**

@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.5.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.5.1`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.5.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.5.1.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.5.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.5.1.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.5.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.5.1.tgz
    ```
 
 **Option B: install from a local clone**

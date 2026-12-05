@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-05
+
+### Fixed
+
+- **历史页始终为空**：`readConfig` 对每个声明字段都直接调用其 live reference 的 `.get()`，但已有 profile 是在 `usageHistory` / `usageHistoryDays` 这两个字段加入之前写入的，宿主不会为它们建立引用。于是每次请求都抛 `TypeError: Cannot read properties of undefined (reading 'get')`；请求路径用 `observe()` 包裹观察者、按设计吞掉异常以免诊断影响请求，所以这个错误既没写进日志，也没让请求失败——表现就是「用了一整天，历史一条数据都没有」。
+  现在 `readConfig` 通过带 `get` 判断的读取器取值，缺失的字段回落到 schema 默认值。这也让任何今后新增的字段对旧 profile 保持兼容，而不是把对应功能静默关掉。
+  回归测试 `tests/stale-config.spec.ts` 用一份「缺字段」的 profile 复现并锁住这条路径：回退修复后该测试以同样的 `TypeError` 失败。
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

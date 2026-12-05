@@ -8,7 +8,7 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.5.0`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.5.1`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.5.0.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.5.1.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.5.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.5.1.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.5.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.5.1.tgz
    ```
 
 **方式 B：从本地克隆安装**
