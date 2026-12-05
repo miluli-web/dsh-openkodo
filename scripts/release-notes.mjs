@@ -61,30 +61,25 @@ function readVersion(text, version) {
   }
   const sections = new Map()
   let current = null
-  let paragraph = null
   for (const line of lines.slice(start + 1, end)) {
     const headingMatch = /^### (.+)$/.exec(line)
     if (headingMatch) {
       current = headingMatch[1].trim().toLowerCase()
-      paragraph = null
       if (!sections.has(current)) sections.set(current, [])
       continue
     }
     if (current === null) continue
+    const bullets = sections.get(current)
     if (/^[-*] /.test(line)) {
-      paragraph = null
-      sections.get(current).push(line.trim())
+      bullets.push(line.trim())
       continue
     }
-    // A wrapped bullet continues on an indented line; keep it as one bullet.
-    if (paragraph !== null && line.trim().length > 0) {
-      sections.get(current)[paragraph] += ' ' + line.trim()
-      continue
-    }
-    // A bare paragraph under a heading is kept verbatim as its own block.
-    if (line.trim().length > 0) {
-      sections.get(current).push(line.trim())
-      paragraph = sections.get(current).length - 1
+    // An indented line continues the bullet above it (a wrapped sentence, a
+    // second paragraph of the same entry); joining keeps one entry as one entry
+    // instead of splitting it into a stray paragraph that lands after the
+    // compare link.
+    if (line.trim().length > 0 && /^\s+\S/.test(line) && bullets.length > 0) {
+      bullets[bullets.length - 1] += ' ' + line.trim()
     }
   }
   // Drop sections that ended up empty.

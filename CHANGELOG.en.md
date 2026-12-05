@@ -13,6 +13,7 @@ the same releases and are kept in step.
 ### Changed
 
 - **Release notes follow one fixed shape**: the release body is generated in the form the upstream `deepseek-ai/deepseek-harness` releases use — the `[中文](#cn-vX.Y.Z) | [English](#en-vX.Y.Z)` anchor links at the top, a Chinese section and an English section with their own entries, and a `Full Changelog` compare link at the end. `npm run release:notes <version>` renders the body from `CHANGELOG.md` / `CHANGELOG.en.md` instead of it being written by hand.
+- **Fix a paragraph landing in the wrong place**: an indented continuation (a second paragraph of the same entry) was treated as its own paragraph and pushed *after* the compare link; it is now folded into the bullet above it. `tests/release-notes.spec.ts` pins a regression check that every version's body ends with the compare link or a bullet.
 - **`npm run release:publish <version>`** does the publishing in one step: the body goes to a UTF-8 temp file and then to `gh`, because routing it through a shell redirect on Windows rewrites it as UTF-16 and the release page shows mojibake.
 - **`CHANGELOG.en.md` added**: all twelve versions are translated, version for version. `tests/release-notes.spec.ts` pins the contract — both files list the same versions, use the same sections, carry both anchors, keep the two languages as separate prose, end with the right compare link, and render for every released version.
 ## [0.6.0] - 2026-12-06

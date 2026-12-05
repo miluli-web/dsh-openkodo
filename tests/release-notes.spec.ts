@@ -71,6 +71,20 @@ describe('release body', () => {
       .toBe('Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v0.5.2...v0.6.0')
   })
 
+  it('folds an indented continuation into its own bullet', () => {
+    // A bullet written across several indented lines used to be split into a
+    // stray paragraph, which landed *after* the compare link. Every version's
+    // body must end there, and no continuation may survive as its own block.
+    for (const version of versionsOf(cn)) {
+      const rendered = releaseBody(version)
+      const lines = rendered.trim().split('\n')
+      const last = lines.at(-1)
+      // The last line is either the compare link or, for the first release, a
+      // bullet; it is never a dangling prose line.
+      expect(last === undefined ? '' : last).toMatch(/^(Full Changelog: |[-*] )/)
+    }
+  })
+
   it('renders every released version without throwing', () => {
     // A version whose changelog entry was renamed would break here rather than at
     // release time.
