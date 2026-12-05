@@ -91,4 +91,8 @@ jobs:
           # Tests pinned to a Host-internal contract skip on the other line;
           # `tests/compat.spec.ts` records why, so the gap stays visible.
           DSH_COMPAT_LINE: ${{ matrix.line }}
+      # The installed smoke drives a Loader built from a bare context, which the
+      # 0.2.2 line cannot compose through; it reports SKIP there and runs here.
       - run: node --expose-internals scripts/installed-smoke.mjs
+        env:
+          DSH_COMPAT_LINE: ${{ matrix.line }}

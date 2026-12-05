@@ -30,9 +30,11 @@ const KNOWN_DIFFERENCES = [
     area: 'cordis 4.1 Loader composition',
     detail: 'cordis 4.1 guards `ctx.parent` behind an injection and `Entry#id` reads '
       + '`parent.tree.ctx.fiber.entry`, so a Loader built from a bare `new Context()` cannot mount '
-      + 'child entries; the shipped runtime works because its Loader sits under the real boot chain.',
+      + 'child entries or surface their services on the root context; the shipped runtime works '
+      + 'because it composes through the boot chain.',
     effect: '`Loader composition` and `profile forms and live configuration` in `tests/plugin.spec.ts` '
-      + 'skip on the 0.2.2 line (12 cases); the rest of the suite runs on both.',
+      + 'skip on the 0.2.2 line (12 cases), and `scripts/installed-smoke.mjs` reports SKIP there; '
+      + 'typecheck, hygiene and the rest of the suite still run.',
   },
   {
     area: 'LlmError code typing',
