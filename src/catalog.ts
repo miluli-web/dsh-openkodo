@@ -812,7 +812,15 @@ export class OpenKodoCatalog {
       || this.pending !== undefined && snapshot.updatedAtMs !== undefined && Date.now() >= snapshot.updatedAtMs + this.options.refreshMs + STALE_WHILE_REVALIDATE_MS) {
       snapshot = await this.snapshot(true, signal)
     }
-    if (snapshot.unavailable.has(id)) throw new LlmError(`openkodo model "${id}" is advertised but cannot be configured: ${snapshot.unavailable.get(id)}; refresh the model list to retry`, 'MODEL_METADATA_UNAVAILABLE')
+    if (snapshot.unavailable.has(id)) {
+      // The harness's own failure vocabulary is closed; `MODEL_METADATA_UNAVAILABLE`
+      // is this plugin's message, so it rides the closest built-in code that is
+      // still accurate: the model is advertised but unusable as configured.
+      throw new LlmError(
+        `openkodo model "${id}" is advertised but cannot be configured: ${snapshot.unavailable.get(id)}; refresh the model list to retry`,
+        'INVALID_CATALOG',
+      )
+    }
     if (!snapshot.models.has(id) && !snapshot.live) throw listingError(snapshot)
     return snapshot
   }

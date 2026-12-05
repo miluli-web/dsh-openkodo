@@ -38,15 +38,22 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
         };
         /**
          * The glyph shown beside one settings section in the settings dialog's
-         * navigation. DSH 0.2.2 grew this seat; the row's section id addresses it.
-         * Older hosts do not declare it, which is exactly what the capability probe
-         * in `settings-nav-icon.tsx` watches for.
+         * navigation. DSH 0.2.2 declares this seat itself; older hosts do not, and
+         * the capability probe in `settings-nav-icon.tsx` watches for it at runtime.
+         *
+         * Interface merging requires this declaration to be *identical* to the one
+         * the host ships, not merely compatible: on 0.2.2 both declarations are
+         * visible, and `inline: true` plus the owner shape below are that
+         * declaration verbatim. Only `size` is read here, and `?? 16` covers a host
+         * that predates the seat and passes no owner at all.
          */
         'settings.section.icon': {
             kind: 'list';
             scope: 'root';
+            inline: true;
             owner: {
-                size?: number;
+                size: number;
+                active: boolean;
             };
         };
     }

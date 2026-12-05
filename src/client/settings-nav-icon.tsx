@@ -179,6 +179,8 @@ export function installSettingsNavIcon(ctx: ClientContext, resolveLabel: () => s
     const dispose = ctx.slots.register({
       name: SETTINGS_SECTION_ICON_SLOT,
       id: SETTINGS_SECTION_ID,
+    // `active` is part of the seat's owner props but this glyph does not vary by
+    // selection, so only the requested size is read here.
     }, (owner: { size?: number } = {}) => <KodoRowIcon size={owner.size ?? 16} />)
     return typeof dispose === 'function' ? dispose : () => {}
   }), 'llm-openkodo: settings nav icon seat')

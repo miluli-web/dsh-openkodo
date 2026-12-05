@@ -128,6 +128,39 @@ describe('history page', () => {
     expect(screen.getByRole('img', { name: en.historyChartLabel })).toBeTruthy()
   })
 
+  it('saves the aggregate the page already holds as CSV or JSON', async () => {
+    // jsdom has no Blob URL support; capture the download instead.
+    const createObjectURL = vi.fn(() => 'blob:export')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL })
+    const clicks: { download: string; href: string }[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicks.push({ download: this.download, href: this.href })
+    })
+    try {
+      renderPage()
+      await waitFor(() => { expect(screen.getAllByText(/3\.50/).length).toBeGreaterThan(0) })
+      fireEvent.click(screen.getByRole('button', { name: en.historyExportCsv }))
+      expect(clicks).toHaveLength(1)
+      expect(clicks[0]!.download).toMatch(/^dsh-openkodo-usage-\d{4}-\d{2}-\d{2}\.csv$/)
+      expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob))
+      // The format is echoed back so the reader knows a file appeared.
+      expect(await screen.findByText(en.historyExported.replace('{format}', 'CSV'))).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: en.historyExportJson }))
+      expect(clicks).toHaveLength(2)
+      expect(clicks[1]!.download).toMatch(/\.json$/)
+    } finally {
+      click.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('offers no export before anything is recorded', async () => {
+    renderPage({}, historyOf({ requests: 0, used: 0, days: [], models: [], accounts: [], retained: 0, since: 0 }))
+    await waitFor(() => { expect(screen.getByText(en.historyEmpty)).toBeTruthy() })
+    expect((screen.getByRole('button', { name: en.historyExportCsv }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('names an account by its display name and falls back to the reference', async () => {
     const view = pagePropsOf({
       state: {

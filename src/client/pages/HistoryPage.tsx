@@ -11,6 +11,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { formatCredits, formatDateTime } from '../presentation.ts'
 import type { HistoryClearResult, UsageHistory, UsageHistoryQuery } from '../../contracts.ts'
 import type { PageViewProps } from './types.ts'
+import { historyFileName, historyToCsv, historyToJson, type ExportFormat } from './export.ts'
 import css from './HistoryPage.module.css'
 
 /** Windows the page offers, in days. */
@@ -63,6 +64,8 @@ export function HistoryPage({ state, actions, locale }: PageViewProps) {
   const [clearing, setClearing] = useState(false)
   const [notice, setNotice] = useState<string | undefined>(undefined)
   const [failure, setFailure] = useState<string | undefined>(undefined)
+  const [exported, setExported] = useState<ExportFormat | undefined>(undefined)
+  const [exportFailure, setExportFailure] = useState<string | undefined>(undefined)
   // One read per window change, and a late answer must not overwrite a newer one.
   const sequence = useRef(0)
   const reload = useCallback((window: HistoryWindow): void => {
@@ -103,6 +106,40 @@ export function HistoryPage({ state, actions, locale }: PageViewProps) {
     }
   }, [load])
 
+  /**
+   * Save the aggregate the page already holds.
+   *
+   * The browser writes the file through a Blob URL, so the export costs one
+   * render and no extra RPC: the history stays on this machine.
+   * @param format - the file format to write.
+   */
+  const onExport = useCallback((format: ExportFormat): void => {
+    if (summary === undefined) return
+    const now = Date.now()
+    const text = format === 'csv'
+      ? historyToCsv(summary.history, amount => formatCredits(amount, locale))
+      : historyToJson(summary.history, days, now)
+    setExportFailure(undefined)
+    setExported(format)
+    try {
+      const blob = new Blob([text], { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = historyFileName(format, now)
+      anchor.rel = 'noopener'
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      // A revoked URL raced the download in some browsers; one frame is enough.
+      setTimeout(() => { URL.revokeObjectURL(url) }, 1_000)
+    } catch {
+      setExported(undefined)
+      setExportFailure(t('historyExportFailed'))
+    }
+  }, [days, locale, summary, t])
+
+
   // A deployment without the remote cannot chart anything; say so instead of
   // showing an empty chart that reads as "you spent nothing".
   if (readHistory === undefined) {
@@ -130,8 +167,22 @@ export function HistoryPage({ state, actions, locale }: PageViewProps) {
               {t(WINDOW_COPY[window])}
             </button>)}
           </div>
+          {/* Export writes the aggregate the page already holds, so it costs no
+              extra request and never leaves this machine. */}
+          <div className={css.segment} role="group" aria-label={t('historyExport')}>
+            <button type="button" className={css.segmentButton}
+              disabled={summary === undefined || summary.history.requests === 0}
+              onClick={() => { onExport('csv') }}>{t('historyExportCsv')}</button>
+            <button type="button" className={css.segmentButton}
+              disabled={summary === undefined || summary.history.requests === 0}
+              onClick={() => { onExport('json') }}>{t('historyExportJson')}</button>
+          </div>
         </div>
       </div>
+      {exported ? <p className={css.cleared} role="status">
+        {t('historyExported', { format: exported.toUpperCase() })}
+      </p> : null}
+      {exportFailure ? <p className={css.failed} role="alert">{exportFailure}</p> : null}
       {load.status === 'failed' ? <>
         <p className={css.failed} role="alert">{t('historyFailed')}</p>
         <div className={css.actions}>

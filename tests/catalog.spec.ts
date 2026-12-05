@@ -739,7 +739,9 @@ describe('settings RPC and lifecycle', () => {
     expect((await ctx.llm.listModels('dsh-openkodo')).map(model => model.id)).toEqual(['valid'])
     expect((await discoverSettingsModels(adapter.catalogOf(config))).models).toContainEqual(expect.objectContaining({ id: 'bad', configurationMissing: true }))
     expect(await discoverCatalogModels(adapter.catalogOf(config))).toContainEqual(expect.objectContaining({ id: 'bad' }))
-    await expect(ctx.llm.resolveModelInfo('dsh-openkodo', 'bad')).rejects.toMatchObject({ code: 'MODEL_METADATA_UNAVAILABLE' })
+    // `INVALID_CATALOG` is the harness's own code for "advertised but cannot be
+    // configured"; it exists in both supported Host lines, unlike a local code.
+    await expect(ctx.llm.resolveModelInfo('dsh-openkodo', 'bad')).rejects.toMatchObject({ code: 'INVALID_CATALOG' })
     gateway.setListings(['bad', 'valid'])
     expect((await adapter.resolveModel('dsh-openkodo', 'bad')).id).toBe('bad')
     await adapter.dispose()

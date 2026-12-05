@@ -5,6 +5,27 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- **统计导出**：「历史」页新增 **CSV** / **JSON** 导出。CSV 按 `section,name,date,spent,requests` 分日 / 按模型 / 按账号三节再加一行总计，遵循 RFC 4180 引号规则与 CRLF 换行；以 `= + - @` 开头的单元格会加前导单引号，防止模型 id 之类的外部文本被表格软件当成公式执行。JSON 自带 `format` / `version` / `exportedAt` / `windowDays` / `totals` 头，脚本无需猜结构。导出由浏览器 Blob 直接落盘，不额外请求，数据仍只在本机。
+- **多语言：日语、德语、法语、西班牙语**。加上原有中英，界面文案与 `locale/*.json` 的市场描述覆盖 DSH 内置八种语言中的六种。450 个文案键全部翻译、占位符逐条校验；`tests/locales.spec.ts` 把「键集与顺序一致、无空串、占位符不丢、品牌与 `ok_live_` 不译、徽章标题保留两行换行」钉成断言。
+- **兼容矩阵进 CI**：新增 `compat` job，用 `scripts/retarget.mjs` 把依赖改挂到 **DSH 0.2.1-rc.5 / Cordis 4.0.5** 与 **DSH 0.2.2-rc.5 / Cordis 4.1.0** 两条已发布线，各跑一遍 typecheck、hygiene、完整测试与安装冒烟。此前「支持到哪个版本」只是文档承诺，现在每一线都被真实安装并执行。
+- **`tests/compat.spec.ts`**：登记两条线的已知宿主差异（`SessionStore` fork 头字段、cordis 4.1 的 Loader 组合限制、`LlmError` 代码联合收窄、`settings.section.icon` 由宿主声明、`dsh-error` 成为 0.2.2 的 peer），并记录测试侧的对应处理，避免用一次绿灯掩盖差异。
+
+### Changed
+
+- **`INVALID_CATALOG` 取代本地代码**：模型「广告了但无法配置」原先抛插件自定义的 `MODEL_METADATA_UNAVAILABLE`。DSH 0.2.2 把 `LlmError` 的代码收窄为内置联合类型，自定义码不再通过类型检查；改用两条线都定义、语义也准确的 `INVALID_CATALOG`。
+- **`settings.section.icon` 声明与宿主逐字一致**（`inline: true`、`owner: { size, active }`）：0.2.2 自己声明了该槽位，接口合并要求两边完全相同，否则编译失败。旧宿主没有该声明，合并后照样获得该槽位。
+- **`installHostSettings` 的 `internal/config` 监听器显式标注 `this: unknown`**：0.2.2 为该监听器补了 `this` 类型，0.2.1 留空，加注解让两条线都能编译。
+- **Loader 组合测试改在子 fiber 内挂载 Loader**：cordis 4.1 把 `ctx.parent` 放到注入之后才可读，根上下文没有 fiber 可挂链；两条线共用同一份代码路径。
+
+### Docs
+
+- README 中英双版补充「历史」页、导出、多语言与兼容矩阵说明，`docs/DETAIL` 同步。
+- 新增 FAQ：`503 provider_not_configured` 的含义与插件行为。
+
 ## [0.3.1] - 2026-12-05
 
 ### Added
@@ -14,7 +35,6 @@
 ### Fixed
 
 - **把「提供方未配置」当成可重试的服务端错误**：503 `provider_not_configured` 此前走通用 5xx 分支被归类为 `SERVER`，而宿主的重试策略默认重试 `SERVER`，于是选中该模型会在每次退避后重复失败（表现为「重试延迟 8323 毫秒」）。现在这类响应优先归类为 `MODEL_UNSUPPORTED`：不进入重试、不冷却账号、也不触发备用账号切换——换账号或等一会儿都不会让一个尚未接入的上游提供方出现。
-
 
 ## [0.3.0] - 2026-12-05
 

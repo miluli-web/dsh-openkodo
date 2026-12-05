@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.3.1`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.4.0`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.3.1.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.4.0.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.3.1.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.4.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.3.1.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.4.0.tgz
    ```
 
 **Option B: install from a local clone**
@@ -128,6 +128,17 @@ spend, total and average per request, and rankings by model and by account.
 - Local only: nothing is uploaded, and clearing the history never affects quota itself.
 - Recording can be turned off (`usageHistory`) or aged differently (`usageHistoryDays`; `0` stops
   recording without deleting what is already stored) on the **Appearance** tab.
+- **Export**: the **CSV** / **JSON** buttons in the page header save the current window as a file,
+  written by the browser with no extra request. CSV uses `section,name,date,spent,requests`
+  columns and prefixes any cell starting with `= + - @` with a single quote, so a spreadsheet never
+  runs external text as a formula; JSON carries a `format` / `version` / `exportedAt` /
+  `windowDays` / `totals` header.
+
+### Languages
+
+The interface copy and the plugin-market description ship in **Chinese, English, Japanese, German,
+French and Spanish**, following **Settings → General → Language**. The remaining DSH languages
+(Portuguese, Russian) fall back to English.
 
 ## Quota insight
 
@@ -255,6 +266,17 @@ The plugin reads the upstream `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Cre
 
 **Q: Can the usage endpoint change my subscription or billing?**
 No. `GET /api/plugin/usage` is read-only, and the plugin never creates, modifies or revokes keys.
+
+### Compatibility
+
+The package declares `engines.dsh >=0.2.1-rc.5`. CI's `compat` job retargets the dependencies onto each published line and runs the full suite against it:
+
+| Line | DSH | Cordis |
+| --- | --- | --- |
+| Baseline | `0.2.1-rc.5` | `4.0.5` |
+| Current desktop runtime | `0.2.2-rc.5` | `4.1.0` |
+
+`scripts/retarget.mjs` rewrites the devDependencies; peer ranges stay put, because they describe what the plugin accepts rather than what CI installed. The known Host-internal differences are recorded in `tests/compat.spec.ts` and surface as skips in the log instead of being silently hidden.
 
 ## Development and verification
 

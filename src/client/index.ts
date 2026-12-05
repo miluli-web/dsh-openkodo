@@ -33,7 +33,7 @@ import {
   type OpenKodoSettings,
   type ExecuteAccountCommand,
 } from './controller.ts'
-import { en, zh, type OpenKodoKey } from './presentation.ts'
+import { de, en, es, fr, ja, zh, type OpenKodoKey } from './presentation.ts'
 import { UsagePill, SidebarQuota, type UsagePillProps } from './UsagePill.tsx'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 
@@ -83,7 +83,20 @@ export const inject = ['slots', 'locale', 'remote', 'remote.credentials']
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'llm-openkodo: copy dictionaries')
+  // The batch form is typed to the declared namespace's own language set
+  // (`en` | `zh`), which the merge table sizes for two languages. Chinese and
+  // English go through it; every additional language registers one tag at a
+  // time, the form the locale service documents for language packs.
+  ctx.effect(() => {
+    const disposers = [
+      ctx.locale.register(NS, { zh, en }),
+      ctx.locale.register(NS, 'ja', ja),
+      ctx.locale.register(NS, 'de', de),
+      ctx.locale.register(NS, 'fr', fr),
+      ctx.locale.register(NS, 'es', es),
+    ]
+    return () => { for (const dispose of disposers) dispose() }
+  }, 'llm-openkodo: copy dictionaries')
   const modelsReady = ctx.remote.$mount(kodoRemote)
   ctx.effect(async () => await modelsReady)
   ctx.inject(['configForms', 'remote.openkodoModels'], child => {

@@ -8,7 +8,7 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.3.1`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.4.0`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.3.1.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.4.0.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.3.1.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.4.0.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.3.1.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.4.0.tgz
    ```
 
 **方式 B：从本地克隆安装**
@@ -126,6 +126,11 @@ dsh plugin --profile web remove dsh-openkodo
 - 日期按**你的本地时区**分桶，空白天也保留，坐标轴不会跳格。
 - 只写本机，不上传任何内容；清空历史不影响额度本身。
 - 可在「外观」页关闭记录（`usageHistory`）或调整保留天数（`usageHistoryDays`，`0` 只停记录不删数据）。
+- **导出**：页头 **CSV** / **JSON** 直接把当前窗口的数据存成文件，由浏览器落盘、不额外请求。CSV 为 `section,name,date,spent,requests` 列，以 `= + - @` 开头的单元格会加前导单引号，避免表格软件把外部文本当公式执行；JSON 自带 `format` / `version` / `exportedAt` / `windowDays` / `totals` 头。
+
+### 多语言
+
+界面文案与插件市场描述提供**中文、英文、日语、德语、法语、西班牙语**六种语言，跟随 DSH 的 **设置 → 通用 → 语言** 切换。DSH 内置的其余语言（葡萄牙语、俄语）会回退到英文。
 
 ## 配额透视
 
@@ -253,6 +258,17 @@ Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/head
 
 **Q：额度接口会修改我的订阅或账单吗？**
 不会。`GET /api/plugin/usage` 是只读接口，插件也不会创建、修改或吊销密钥。
+
+### 兼容性
+
+插件的 `engines.dsh` 声明为 `>=0.2.1-rc.5`。CI 的 `compat` job 会把依赖真实改挂到两条已发布线各跑一遍完整测试：
+
+| 线 | DSH | Cordis |
+| --- | --- | --- |
+| 基线 | `0.2.1-rc.5` | `4.0.5` |
+| 当前桌面运行时 | `0.2.2-rc.5` | `4.1.0` |
+
+`scripts/retarget.mjs` 负责改写 devDependencies，peer 范围不动（它描述插件接受什么，不是 CI 装了什么）。两条线的已知宿主差异登记在 `tests/compat.spec.ts`，并在日志里以 skip 形式出现而不是被静默掩盖。
 
 ## 开发与验证
 

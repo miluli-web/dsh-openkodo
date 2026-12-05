@@ -440,6 +440,11 @@ export declare const en: {
     historyClearFailed: string;
     historyTruncated: string;
     historyModelRequests: string;
+    historyExport: string;
+    historyExportCsv: string;
+    historyExportJson: string;
+    historyExported: string;
+    historyExportFailed: string;
     usageHistoryLabel: string;
     usageHistorySummary: string;
     usageHistoryHint: string;
@@ -451,6 +456,14 @@ export declare const en: {
 };
 /** Chinese copy; the key set mirrors {@link en}. */
 export declare const zh: typeof en;
+/** JA copy; the key set mirrors {@link en}. */
+export declare const ja: typeof en;
+/** DE copy; the key set mirrors {@link en}. */
+export declare const de: typeof en;
+/** FR copy; the key set mirrors {@link en}. */
+export declare const fr: typeof en;
+/** ES copy; the key set mirrors {@link en}. */
+export declare const es: typeof en;
 /** Every copy key this page's dictionaries must supply. */
 export type OpenKodoKey = keyof typeof en;
 /** All visual values shared by the settings and quota surfaces. */

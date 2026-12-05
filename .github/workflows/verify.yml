@@ -10,16 +10,17 @@ permissions:
   contents: read
 
 # Compatibility coverage (deliberate scope):
+#
 # - `core` is the full acceptance path (typecheck, source hygiene, check:dist,
-#   the complete Vitest suite and the installed-package smoke) against the pinned
-#   development baseline DSH 0.2.1-rc.5 / Cordis 4.0.5 / Schemastery 3.18.5, on
-#   Linux and Windows with Node 22.19.0 and 24.
-# - The published package requires DSH >=0.2.1-rc.5. Later Host lines are not
-#   exercised by CI; the Web/client surface is verified manually against an
-#   installed DSH Desktop build.
-# - Nothing is published to npm. Releases are cut by
-#   .github/workflows/release.yml, which attaches the installable
-#   `dsh-openkodo-<version>.tgz` tarball to the GitHub Release.
+#   the complete Vitest suite and the installed-package smoke) against the
+#   pinned development baseline, on Linux and Windows with Node 22.19.0 and 24.
+# - `compat` re-runs the same suite against the *published* dependency lines the
+#   plugin claims to support: the pinned baseline (DSH 0.2.1-rc.5) and the 0.2.2
+#   line, which is what the current Desktop build ships. A `>=0.2.1-rc.5`
+#   promise is only worth the versions CI actually exercises.
+# - The published package requires DSH >=0.2.1-rc.5. Nothing is published to
+#   npm; releases are cut by .github/workflows/release.yml, which attaches the
+#   installable `dsh-openkodo-<version>.tgz` tarball to the GitHub Release.
 
 jobs:
   core:
@@ -43,3 +44,51 @@ jobs:
       - run: npm ci --strict-peer-deps
       - run: npm run verify
       - run: npm run check:pack
+
+  # The dependency lines this plugin promises to run on. `scripts/retarget.mjs`
+  # rewrites the DSH and Cordis pins in place; everything else still has
+  # to pass, so a Host API change surfaces here instead of on a reader's machine.
+  compat:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - line: baseline
+            dsh: '0.2.1-rc.5'
+            cordis: '4.0.5'
+          - line: 0.2.2
+            dsh: '0.2.2-rc.5'
+            cordis: '4.1.0'
+    # One OS is enough: `core` already covers the platform axis, and every extra
+    # combination multiplies install time without adding a distinct signal.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Retarget the dependency line
+        run: node scripts/retarget.mjs "${{ matrix.dsh }}" "${{ matrix.cordis }}"
+      # `--legacy-peer-deps`: the retargeted line may satisfy the package's own
+      # peer ranges only through the range we widened on purpose, and a strict
+      # install turns a supported combination into a resolver error.
+      - run: npm install --no-audit --no-fund --legacy-peer-deps
+      # DSH 0.2.2 declares `@deepseek-ai/dsh-error` as a peer of `dsh-llm` and
+      # does not install it transitively; typechecking the line needs it present.
+      # The line publishes no 0.2.1 counterpart, so this is per-line, not a
+      # dependency of this package.
+      - if: matrix.line == '0.2.2'
+        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps '@deepseek-ai/dsh-error@${{ matrix.dsh }}'
+      # The committed `lib/` was built against the baseline, so the retargeted
+      # line cannot assert byte parity; everything else still has to hold.
+      - run: npm run typecheck
+      - run: npm run check:hygiene
+      - name: Compatibility suite
+        run: npm test
+        env:
+          # Tests pinned to a Host-internal contract skip on the other line;
+          # `tests/compat.spec.ts` records why, so the gap stays visible.
+          DSH_COMPAT_LINE: ${{ matrix.line }}
+      - run: node --expose-internals scripts/installed-smoke.mjs

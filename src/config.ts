@@ -213,8 +213,10 @@ export function installHostSettings(ctx: Context): void {
   ctx.inject(['settings'], settingsCtx => {
     settingsCtx.effect(() => settingsCtx.settings.configure({ auto: false }, ctx.fiber))
   })
-  ctx.on('internal/config', function (_raw, next) {
+  ctx.on('internal/config', function (this: unknown, _raw, next) {
     const value = next()
+    // 0.2.2 types the listener's `this`; the 0.2.1 line leaves it implicit, so
+    // the annotation above keeps both lines compiling.
     if (this !== ctx.fiber) return value
     const raw = value as { apiKeyEnv?: unknown }
     if (typeof raw.apiKeyEnv === 'string') assertApiKeyEnv(raw.apiKeyEnv)
