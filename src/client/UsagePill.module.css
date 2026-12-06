@@ -190,9 +190,21 @@ button.accChip:disabled { opacity: .5; cursor: default; }
 .retry:disabled { opacity: .5; cursor: default; }
 .retry:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: -2px; }
 
-/* The account picker opens above the footer card. */
-.sidebarRoot { display: flex; width: 100%; min-width: 0; }
-.sidebarRoot[data-wide='false'] { width: 36px; min-width: 36px; flex: none; }
+/* The account picker opens above the footer card.
+   `sidebar.footer.action` is one horizontal lane shared with every other plugin
+   that registers there, so an entry may take only the width it needs. Claiming
+   the whole row here clipped a neighbouring plugin to a couple of letters.
+   The lane's shared contract: a 42px labelled row while the row can hold 112px
+   of label per seat, otherwise the 36x36 icon target, both with a 2px inline
+   margin so neighbours sit 4px apart. */
+.sidebarRoot { display: flex; flex: none; width: 36px; min-width: 36px; margin: 0 2px; }
+/* Expanded, the card is a multi-row reading (three windows, a guardrail and a
+   reset stamp), so it grows to its content rather than to the lane's 42px single
+   label row. What it must not do is claim the whole lane's width: `fit-content`
+   keeps it at its own size and `max-width: 100%` keeps it inside the lane when
+   the sidebar is narrow. */
+.sidebarRoot[data-wide='true'] { flex: 0 1 auto; width: fit-content; min-width: 36px; max-width: 100%; }
+.sidebarRoot[data-wide='false'] { flex: none; width: 36px; min-width: 36px; height: 36px; }
 .sidebarCard, .sidebarIcon { box-sizing: border-box; border: 1px solid var(--kodo-border); background: var(--kodo-surface); color: var(--kodo-text); font: inherit; }
 .sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 11px; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
 .sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
