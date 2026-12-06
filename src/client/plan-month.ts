@@ -11,9 +11,16 @@
  * The pinned amount is therefore that total split by the observed request mix.
  * It is an attribution, not a ledger: a model used earlier in the period but
  * idle for the last five hours is not pinned, and the UI says so.
+ *
+ * The caps come from the gateway too (`model_allowances`), and they are not
+ * independent budgets. Every model draws on the one shared pool and a cap is that
+ * model's share of it, so spending half of one model's cap halves what every
+ * other model may still spend. A model a tier does not list is not included in
+ * it at all.
  */
 import {
   KODO_PLAN_INFO,
+  type KodoAllowances,
   type KodoModelPrice,
   type KodoPlan,
 } from '../contracts.ts'
@@ -42,12 +49,17 @@ export interface PlanRow {
   name: string
   /** Cost of one standard request; absent without a usable tariff. */
   requestUsd?: number
+  /**
+   * The most this tier may spend on the model, in US dollars. Absent when the
+   * gateway publishes no caps; zero-cap rows are excluded from the tier instead.
+   */
+  capUsd?: number
+  /** The tier does not include this model, so it cannot be allocated here. */
+  excluded?: boolean
   /** Whether the period's spend is attributed here, which locks the row. */
   pinned: boolean
   /** Attributed period spend in US dollars; zero unless {@link PlanRow.pinned}. */
   pinnedUsd: number
-  /** Requests the pinned spend bought; absent without a tariff. */
-  pinnedRequests?: number
   /** The model was used but the catalog no longer lists it, so it has no tariff. */
   unlisted?: boolean
 }
@@ -58,8 +70,6 @@ export interface MonthPlan {
   poolUsd: number
   /** Credits the period has already spent, in US dollars. */
   spentUsd: number
-  /** What the sliders may still divide: the pool minus what is pinned. */
-  remainingUsd: number
   /** Whether the period spent anything at all. */
   hasSpend: boolean
   /**
@@ -68,6 +78,8 @@ export interface MonthPlan {
    * the period's spend and the reader is told rather than shown a wrong total.
    */
   unattributedUsd: number
+  /** Whether the gateway's per-model caps apply to this plan. */
+  capped: boolean
   /** Share of the pool one 5-hour window may spend, as a percentage. */
   fiveHourPct?: number
   /** Share of the pool one 7-day window may spend, as a percentage. */
@@ -124,7 +136,7 @@ export function attributePeriodSpend(
 
 /**
  * Build the rows and totals of one month's plan.
- * @param input - the catalog models, the period's usage and the tier to plan for.
+ * @param input - the catalog models, the period's usage, the tier and its caps.
  * @returns the plan; rows without a usable tariff are omitted unless they are pinned.
  */
 export function buildMonthPlan(input: {
@@ -132,6 +144,8 @@ export function buildMonthPlan(input: {
   usage?: PlanUsage
   /** Tier whose published pool is used when the account reports none. */
   plan?: KodoPlan
+  /** Per-model caps the gateway publishes; absent when they could not be read. */
+  allowances?: KodoAllowances
   /**
    * Window caps the account actually reports, for the tier it is on. A published
    * cap is a default, not a promise: a promotional account can be granted more.
@@ -143,34 +157,45 @@ export function buildMonthPlan(input: {
   const poolUsd = round2(Math.max(0, input.usage?.poolUsd ?? tier.monthlyUsd))
   const { attributed, unattributedUsd } = attributePeriodSpend(input.usage?.modelWindows, spentUsd)
 
+  const tierCaps = input.allowances?.enforced === true ? input.allowances.caps[input.plan ?? 'go'] : undefined
+  const capped = tierCaps !== undefined
+
   const rows: PlanRow[] = []
   const seen = new Set<string>()
   for (const model of input.models) {
     seen.add(model.id)
     const requestUsd = estimateRequestCostUsd(model.price, STANDARD_REQUEST_TOKENS)
     const pinnedUsd = attributed.get(model.id) ?? 0
+    const capUsd = tierCaps?.[model.id]
+    // A tier that lists caps excludes the models it does not name; without caps
+    // every model may draw on the whole pool.
+    const excluded = capped && capUsd === undefined
     // A model with neither a tariff nor attributed spend has nothing to plan
-    // with, so it would be a dead row.
+    // with, so it would be a dead row. An excluded model that does have a tariff
+    // stays: "this tier does not include it" is what a tier preview needs to say.
     if (requestUsd === undefined && pinnedUsd <= 0) continue
-    const pinned = pinnedUsd > 0
     rows.push({
       id: model.id,
       name: model.name ?? model.id,
       ...(requestUsd === undefined ? {} : { requestUsd }),
-      pinned,
+      ...(capUsd === undefined ? {} : { capUsd }),
+      ...(excluded ? { excluded: true } : {}),
+      pinned: pinnedUsd > 0,
       pinnedUsd,
-      ...(requestUsd === undefined ? {} : { pinnedRequests: Math.floor(pinnedUsd / requestUsd) }),
     })
   }
   // A model the period used but the catalog no longer lists still holds part of
   // the spend; dropping it would make the pinned total fall short of the period.
   for (const [id, pinnedUsd] of attributed) {
     if (seen.has(id) || pinnedUsd <= 0) continue
-    rows.push({ id, name: id, pinned: true, pinnedUsd, unlisted: true })
+    const capUsd = tierCaps?.[id]
+    rows.push({
+      id, name: id, pinned: true, pinnedUsd, unlisted: true,
+      ...(capUsd === undefined ? {} : { capUsd }),
+      ...(capped && capUsd === undefined ? { excluded: true } : {}),
+    })
   }
 
-  const pinnedTotal = round2(rows.reduce((sum, row) => sum + row.pinnedUsd, 0))
-  const remainingUsd = round2(Math.max(0, poolUsd - pinnedTotal))
   const fiveHourUsd = input.windowCaps?.fiveHourUsd ?? tier.fiveHourUsd
   const weeklyUsd = input.windowCaps?.weeklyUsd ?? tier.weeklyUsd
   const fiveHourPct = poolUsd > 0 ? round2((fiveHourUsd / poolUsd) * 100) : undefined
@@ -180,53 +205,104 @@ export function buildMonthPlan(input: {
     rows,
     poolUsd,
     spentUsd,
-    remainingUsd,
     hasSpend: spentUsd > 0,
     unattributedUsd,
+    capped,
     ...(fiveHourPct === undefined ? {} : { fiveHourPct }),
     ...(weeklyPct === undefined ? {} : { weeklyPct }),
   }
 }
 
 /**
- * Requests one allocation buys at the standard request shape.
+ * The share of the shared pool one model's spend consumes.
+ *
+ * The caps are shares of one pool, so a dollar on a model with a small cap
+ * consumes more of the plan than a dollar on a model with a large one — which is
+ * what the gateway's planner means by "using half of one model's quota leaves
+ * half for every other model". Without a cap the model's share is the pool
+ * itself, so a dollar consumes `1/pool` of the plan.
  * @param row - the model's row.
- * @param usd - credits allocated to it.
- * @returns the whole requests it funds, or undefined without a tariff.
+ * @param usd - credits spent on it.
+ * @param poolUsd - the shared pool.
+ * @returns the consumed share, where 1 is the whole plan.
  */
-export function planRequests(row: Pick<PlanRow, 'requestUsd'>, usd: number): number | undefined {
-  if (row.requestUsd === undefined || !Number.isFinite(usd) || usd <= 0) return undefined
-  return Math.floor(usd / row.requestUsd)
+export function planShare(row: Pick<PlanRow, 'capUsd' | 'excluded'>, usd: number, poolUsd: number): number {
+  if (!Number.isFinite(usd) || usd <= 0 || poolUsd <= 0) return 0
+  const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
+  return usd / denominator
+}
+
+/** The share of the pool every row's spend adds up to. */
+export function totalShare(
+  rows: readonly PlanRow[],
+  allocations: Readonly<Record<string, number>>,
+  poolUsd: number,
+): number {
+  let total = 0
+  for (const row of rows) {
+    total += planShare(row, row.pinnedUsd + (allocations[row.id] ?? 0), poolUsd)
+  }
+  return total
 }
 
 /**
  * The most one row's slider may take without pushing the plan past the pool.
+ * @param rows - every row of the plan.
  * @param allocations - what every adjustable row currently holds, by model id.
- * @param remainingUsd - credits the sliders divide in total.
+ * @param poolUsd - the shared pool.
  * @param id - the row being dragged.
  * @returns that row's ceiling in US dollars.
  */
 export function maxAllocation(
+  rows: readonly PlanRow[],
   allocations: Readonly<Record<string, number>>,
-  remainingUsd: number,
+  poolUsd: number,
   id: string,
 ): number {
-  let others = 0
-  for (const [key, value] of Object.entries(allocations)) {
-    if (key !== id && Number.isFinite(value) && value > 0) others += value
+  const row = rows.find(entry => entry.id === id)
+  if (row === undefined || row.excluded === true) return 0
+  // Everything already spoken for, this row's own spend included; its ceiling is
+  // whatever share of the pool is still free, converted back to its own dollars.
+  const others = totalShare(rows, allocations, poolUsd) - planShare(row, allocations[id] ?? 0, poolUsd)
+  const free = Math.max(0, 1 - others)
+  const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
+  return round2(Math.max(0, free * denominator))
+}
+
+/**
+ * Requests one allocation buys.
+ *
+ * The gateway publishes the requests a tier's full cap buys, so a partial
+ * allocation is that count scaled by its share of the cap. Without a published
+ * count the tariff's own standard request price is the fallback.
+ * @param row - the model's row.
+ * @param usd - credits allocated to it.
+ * @param published - requests the tier's whole cap buys on this model.
+ * @returns the whole requests it funds, or undefined without either basis.
+ */
+export function planRequests(
+  row: Pick<PlanRow, 'requestUsd' | 'capUsd'>,
+  usd: number,
+  published?: number,
+): number | undefined {
+  if (!Number.isFinite(usd) || usd <= 0) return undefined
+  if (published !== undefined && published > 0 && row.capUsd !== undefined && row.capUsd > 0) {
+    return Math.floor((usd / row.capUsd) * published)
   }
-  return round2(Math.max(0, remainingUsd - others))
+  if (row.requestUsd === undefined) return undefined
+  return Math.floor(usd / row.requestUsd)
 }
 
 /** Total requests a set of allocations funds, pinned spend included. */
 export function totalPlannedRequests(
   rows: readonly PlanRow[],
   allocations: Readonly<Record<string, number>>,
+  publishedRequests?: Readonly<Record<string, number>>,
 ): number {
   let total = 0
   for (const row of rows) {
     const usd = row.pinnedUsd + (allocations[row.id] ?? 0)
-    const requests = planRequests(row, usd)
+    const requests = planRequests(row, usd, publishedRequests?.[row.id])
     if (requests !== undefined) total += requests
   }
   return total

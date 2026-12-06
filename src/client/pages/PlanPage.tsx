@@ -5,18 +5,22 @@
  * period already spent: a model with usage is checked and locked at its
  * attributed cost, so the sliders only divide what is left. That makes the
  * default view an answer rather than a question.
+ *
+ * Each model's own cap comes from the gateway too, and it is a share of the one
+ * shared pool rather than a private budget: spending half of one model's cap
+ * halves what every other model may still spend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Switch } from '../primitives.ts'
-import { KODO_PLANS, isKodoPlan, type KodoPlan } from '../../contracts.ts'
+import { KODO_PLANS, isKodoPlan, type KodoAllowances, type KodoPlan } from '../../contracts.ts'
 import {
   buildMonthPlan,
   maxAllocation,
   planRequests,
   totalPlannedRequests,
+  totalShare,
   type PlanRow,
 } from '../plan-month.ts'
-import { formatCredits } from '../presentation.ts'
 import type { PageViewProps } from './types.ts'
 import css from './PlanPage.module.css'
 
@@ -50,6 +54,21 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   }, [state.status, state.models.status])
   useEffect(() => { loadAccounts.current() }, [])
 
+  // The caps are published per tier, so one read answers every tier switch. A
+  // failure leaves the planner uncapped rather than empty: without caps every
+  // model may draw on the whole pool, which is what the gateway used to allow.
+  const readAllowances = actions.readers?.readAllowances
+  const [allowances, setAllowances] = useState<KodoAllowances | undefined>(undefined)
+  const allowanceReader = useRef(readAllowances)
+  allowanceReader.current = readAllowances
+  useEffect(() => {
+    const read = allowanceReader.current
+    if (read === undefined) return
+    let stopped = false
+    void read().then(next => { if (!stopped) setAllowances(next) }, () => { /* stay uncapped */ })
+    return () => { stopped = true }
+  }, [])
+
   const accountRef = state.accounts.activeRef
   const active = state.accounts.entries.find(entry => entry.apiKeyEnv === accountRef)
   const usage = active?.usage
@@ -73,42 +92,47 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       modelWindows: usage.modelWindows,
     },
     plan: tier,
+    ...(allowances === undefined ? {} : { allowances }),
     windowCaps: onOwnTier
       ? { fiveHourUsd: usage?.rolling.limit, weeklyUsd: usage?.weekly.limit }
       : undefined,
-  }), [state.models, usage, tier, onOwnTier])
+  }), [state.models, usage, tier, onOwnTier, allowances])
 
   const [allocations, setAllocations] = useState<Record<string, number>>({})
   const [checked, setChecked] = useState<Record<string, boolean>>({})
 
-  // A tier switch changes what is left to divide, so a stale slider would claim
-  // more than the pool holds.
-  useEffect(() => { setAllocations({}) }, [tier])
+  // A tier switch changes the caps and the remainder, so a stale slider would
+  // claim more than the tier allows.
+  useEffect(() => { setAllocations({}); setChecked({}) }, [tier])
 
-  const allocatedUsd = Object.entries(allocations).reduce(
-    (sum, [id, value]) => sum + (plan.rows.some(row => row.id === id && !row.pinned) ? value : 0),
-    0,
-  )
-  const pinnedUsd = plan.rows.reduce((sum, row) => sum + row.pinnedUsd, 0)
-  const plannedUsd = pinnedUsd + allocatedUsd
-  const plannedPct = plan.poolUsd > 0 ? Math.min(100, (plannedUsd / plan.poolUsd) * 100) : 0
-  const leftUsd = Math.max(0, plan.poolUsd - plannedUsd)
-  const leftPct = plan.poolUsd > 0 ? Math.max(0, 100 - plannedPct) : 0
+  // The gateway publishes the requests a tier's full cap buys, which is the
+  // figure its own planner shows; the tariff is only the fallback.
+  const publishedRequests = useMemo(() => {
+    const row = allowances?.requests[tier]
+    if (row === undefined) return undefined
+    const counts: Record<string, number> = {}
+    for (const [id, value] of Object.entries(row)) {
+      if (value.monthly !== undefined && value.monthly > 0) counts[id] = value.monthly
+    }
+    return counts
+  }, [allowances, tier])
+  const share = totalShare(plan.rows, allocations, plan.poolUsd)
+  const plannedPct = Math.min(100, share * 100)
+  const leftPct = Math.max(0, 100 - plannedPct)
+  const totalRequests = totalPlannedRequests(plan.rows, allocations, publishedRequests)
 
   const setAllocation = (row: PlanRow, next: number) => {
-    if (row.pinned) return
-    const ceiling = maxAllocation(allocations, plan.remainingUsd, row.id)
+    if (row.pinned || row.excluded === true) return
+    const ceiling = maxAllocation(plan.rows, allocations, plan.poolUsd, row.id)
     const clamped = Math.max(0, Math.min(ceiling, Math.round(next / STEP_USD) * STEP_USD))
     setAllocations(current => ({ ...current, [row.id]: clamped }))
   }
 
   const toggle = (row: PlanRow, next: boolean) => {
-    if (row.pinned) return
+    if (row.pinned || row.excluded === true) return
     setChecked(current => ({ ...current, [row.id]: next }))
     if (!next) setAllocations(current => ({ ...current, [row.id]: 0 }))
   }
-
-  const totalRequests = totalPlannedRequests(plan.rows, allocations)
 
   if (state.models.status === 'ready' && plan.rows.length === 0) {
     return <div className={css.page}><p className={css.note}>{t('planEmpty')}</p></div>
@@ -143,14 +167,15 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       </div>
 
       {plan.rows.map(row => {
-        const adjustable = !row.pinned
+        const excluded = row.excluded === true
+        const adjustable = !row.pinned && !excluded
         const isChecked = row.pinned || checked[row.id] === true
         const allocation = allocations[row.id] ?? 0
         const rowUsd = row.pinnedUsd + allocation
-        const requests = planRequests(row, rowUsd)
-        const ceiling = maxAllocation(allocations, plan.remainingUsd, row.id)
+        const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
+        const ceiling = maxAllocation(plan.rows, allocations, plan.poolUsd, row.id)
         const sliderId = `plan-${row.id}`
-        return <div key={row.id} className={row.pinned ? css.rowPinned : css.row}>
+        return <div key={row.id} className={row.pinned || excluded ? css.rowPinned : css.row}>
           <Switch checked={isChecked} disabled={!adjustable}
             label={row.name}
             onChange={next => { toggle(row, next) }} />
@@ -160,14 +185,17 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
                 {row.name}
                 {row.pinned ? <span className={css.pinnedTag}>{t('planPinnedTag')}</span> : null}
                 {row.unlisted ? <span className={css.pinnedTag}>{t('planUnlistedTag')}</span> : null}
+                {excluded ? <span className={css.excludedTag}>{t('planNotIncluded')}</span> : null}
               </label>
               <span className={css.rowAmount}>{usd(rowUsd, locale)}</span>
               <span className={css.rowRequests}>
-                {requests === undefined ? '' : t('planRequests', { count: count(requests, locale) })}
+                {excluded || requests === undefined ? '' : t('planRequests', { count: count(requests, locale) })}
               </span>
             </div>
             <p className={css.rowBudget}>
-              {t('planBudget', { usd: usd(adjustable ? ceiling + allocation : row.pinnedUsd, locale) })}
+              {row.capUsd === undefined
+                ? t('planBudgetPool', { usd: usd(plan.poolUsd, locale) })
+                : t('planBudget', { usd: usd(row.capUsd, locale) })}
             </p>
             <input id={sliderId} className={css.slider} type="range"
               min={0} max={Math.max(ceiling, allocation)} step={STEP_USD}
@@ -191,6 +219,9 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     </section>
 
     <p className={css.note}>{t('planBasisNote')}</p>
+    {plan.capped
+      ? <p className={css.note}>{t('planCapNote')}</p>
+      : <p className={css.note}>{t('planUncappedNote')}</p>}
     {plan.hasSpend
       ? <p className={css.note}>{t('planAttributionNote')}</p>
       : <p className={css.note}>{t('planNoSpendNote')}</p>}

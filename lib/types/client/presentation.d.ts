@@ -391,6 +391,10 @@ export declare const en: {
     planUnattributed: string;
     planPreviewNote: string;
     planEmpty: string;
+    planNotIncluded: string;
+    planBudgetPool: string;
+    planCapNote: string;
+    planUncappedNote: string;
     tabAppearance: string;
     tabAdvanced: string;
     tabAbout: string;

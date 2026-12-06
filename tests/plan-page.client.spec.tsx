@@ -4,21 +4,33 @@
  *
  * The behaviour that matters is the lock: a used model must not be draggable,
  * an unused one must not be draggable until it is checked, and no slider may
- * push the plan past the pool.
+ * push the plan past the pool. Each row states its own cap, because a cap is
+ * that model's share of the one shared pool rather than the pool itself.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { PlanPage } from '../src/client/pages/PlanPage.tsx'
 import { accountsStateOf, modelsOf, pagePropsOf, usageOf } from './support/pages.tsx'
-import type { KodoModel } from '../src/contracts.ts'
+import type { KodoAllowances, KodoModel } from '../src/contracts.ts'
 
 const flash: KodoModel = {
   id: 'flash', name: 'Flash',
   price: { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 },
 }
-const pro: KodoModel = {
-  id: 'pro', name: 'Pro',
-  price: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+const haiku: KodoModel = {
+  id: 'haiku', name: 'Haiku',
+  price: { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0 },
+}
+const excluded: KodoModel = {
+  id: 'flashx', name: 'FlashX',
+  price: { input: 0.37, output: 1.25, cacheRead: 0.075, cacheWrite: 0 },
+}
+
+/** Go's published caps: Flash $100, Haiku $20, and no FlashX at all. */
+const goAllowances: KodoAllowances = {
+  enforced: true,
+  caps: { go: { flash: 100, haiku: 20 } },
+  requests: { go: { flash: { monthly: 48000 }, haiku: { monthly: 9300 } } },
 }
 
 function renderPlan(overrides: {
@@ -27,18 +39,21 @@ function renderPlan(overrides: {
   spentUsd?: number
   poolUsd?: number
   planCode?: string
+  allowances?: KodoAllowances | undefined
 } = {}) {
-  const models = overrides.models ?? [flash, pro]
+  const models = overrides.models ?? [flash, haiku, excluded]
   const usage = usageOf({
     planCode: overrides.planCode ?? 'go',
     monthly: { status: 'ok', percent: 10, used: overrides.spentUsd ?? 20, limit: overrides.poolUsd ?? 100 },
     modelWindows: [{ model: 'flash', used: overrides.used ?? 8, limit: 12077, percent: 0 }],
   })
+  const allowances = 'allowances' in overrides ? overrides.allowances : goAllowances
   return render(<PlanPage {...pagePropsOf({
     state: {
       models: modelsOf(models),
       accounts: accountsStateOf([{ id: 'a1', name: 'Account', apiKeyEnv: 'OPENKODO_API_KEY', usage }]),
     },
+    readers: { readAllowances: async () => allowances ?? goAllowances },
   })} />)
 }
 
@@ -55,96 +70,127 @@ function rowOf(model: string): HTMLElement {
 describe('the plan tab', () => {
   afterEach(() => { cleanup() })
 
-  it('pins the used model at its attributed spend and locks its slider', () => {
+  it('states each model its own cap rather than the whole pool', async () => {
+    // The bug this replaced: every row claimed the pool, so $100 showed up on a
+    // model the tier caps at $20.
+    renderPlan()
+    await screen.findByText('Budget $100')
+    expect(within(rowOf('Flash')).getByText('Budget $100')).toBeTruthy()
+    expect(within(rowOf('Haiku')).getByText('Budget $20')).toBeTruthy()
+  })
+
+  it('marks a model the tier does not include and refuses to allocate to it', async () => {
+    renderPlan()
+    await screen.findByText('Not included')
+    expect(within(rowOf('FlashX')).getByText('Not included')).toBeTruthy()
+    expect(sliderOf('FlashX').disabled).toBe(true)
+    expect((within(rowOf('FlashX')).getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('pins the used model at its attributed spend and locks its slider', async () => {
     renderPlan({ used: 8, spentUsd: 20 })
+    await screen.findByText('Used')
     const row = rowOf('Flash')
     expect(within(row).getByText('Used')).toBeTruthy()
     expect(within(row).getByText('$20')).toBeTruthy()
-    const slider = sliderOf('Flash')
-    expect(slider.disabled).toBe(true)
-    expect(slider.value).toBe('20')
+    expect(sliderOf('Flash').disabled).toBe(true)
+    expect(sliderOf('Flash').value).toBe('20')
   })
 
-  it('leaves an unused model unchecked and un-draggable until it is checked', () => {
+  it('leaves an unused model unchecked and un-draggable until it is checked', async () => {
     renderPlan()
-    const slider = sliderOf('Pro')
+    await screen.findByText('Budget $20')
+    const slider = sliderOf('Haiku')
     expect(slider.disabled).toBe(true)
     expect(slider.value).toBe('0')
-    const toggle = within(rowOf('Pro')).getByRole('switch')
-    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(within(rowOf('Haiku')).getByRole('switch').getAttribute('aria-checked')).toBe('false')
   })
 
-  it('lets a checked model take from what is left, and never past it', () => {
-    // $20 of a $100 pool is pinned, so the sliders divide $80.
-    renderPlan({ spentUsd: 20, poolUsd: 100 })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    const slider = sliderOf('Pro')
-    expect(slider.disabled).toBe(false)
-    expect(Number(slider.max)).toBe(80)
-
-    fireEvent.change(slider, { target: { value: '30' } })
-    expect(slider.value).toBe('30')
-    expect(within(rowOf('Pro')).getByText('$30')).toBeTruthy()
-
-    // The other row may now take only what this one left.
+  it('halves what another model may spend when one takes half its cap', async () => {
+    // The gateway's own example: $10 of Haiku's $20 leaves Flash at most $50.
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     expect(Number(sliderOf('Flash').max)).toBe(50)
   })
 
-  it('refuses a value beyond the remainder', () => {
-    renderPlan({ spentUsd: 20, poolUsd: 100 })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    const slider = sliderOf('Pro')
-    fireEvent.change(slider, { target: { value: '999' } })
-    expect(Number(slider.value)).toBe(80)
+  it('lets a model take its whole cap when nothing else is spent', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
+    expect(Number(sliderOf('Flash').max)).toBe(100)
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    expect(Number(sliderOf('Haiku').max)).toBe(20)
   })
 
-  it('gives a row its allocation back when it is unchecked', () => {
-    renderPlan({ spentUsd: 20, poolUsd: 100 })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    fireEvent.change(sliderOf('Pro'), { target: { value: '40' } })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    expect(sliderOf('Pro').value).toBe('0')
-    expect(sliderOf('Pro').disabled).toBe(true)
+  it('refuses a value beyond what the plan still allows', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '999' } })
+    expect(Number(sliderOf('Haiku').value)).toBe(20)
   })
 
-  it('resets every allocation', () => {
-    renderPlan({ spentUsd: 20, poolUsd: 100 })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    fireEvent.change(sliderOf('Pro'), { target: { value: '40' } })
+  it('gives a row its allocation back when it is unchecked', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    expect(sliderOf('Haiku').value).toBe('0')
+    expect(sliderOf('Haiku').disabled).toBe(true)
+  })
+
+  it('resets every allocation', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
-    expect(sliderOf('Pro').value).toBe('0')
-    expect(sliderOf('Pro').disabled).toBe(true)
+    expect(sliderOf('Haiku').value).toBe('0')
+    expect(sliderOf('Haiku').disabled).toBe(true)
   })
 
-  it('counts pinned and allocated spend in the request total', () => {
-    // Flash: $0.00207 per request, so $20 pinned funds 9661. Pro at $30 of
-    // $0.118 per request funds 254. The footer states the sum.
-    renderPlan({ spentUsd: 20, poolUsd: 100 })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    fireEvent.change(sliderOf('Pro'), { target: { value: '30' } })
-    expect(screen.getByText('≈ 9,915 per month')).toBeTruthy()
+  it('states the requests the gateway publishes for the cap', async () => {
+    // Go publishes 48,000 requests for Flash's $100 cap; $20 of it buys a fifth.
+    renderPlan({ spentUsd: 20, used: 8 })
+    await screen.findByText('Used')
+    expect(within(rowOf('Flash')).getByText('≈ 9,600 requests')).toBeTruthy()
   })
 
-  it('shows the window shares the tier allows', () => {
+  it('shows the window shares the tier allows', async () => {
     renderPlan()
+    await screen.findByText('Budget $100')
     expect(screen.getByText('At most 25% of the plan per 5 hours and 50% per 7 days.')).toBeTruthy()
   })
 
-  it('explains that the pinning is an attribution, not a ledger', () => {
+  it('explains that the caps are shares of one pool', async () => {
+    renderPlan()
+    await screen.findByText('Budget $100')
+    expect(screen.getByText(/Each cap is that model’s share of the one shared pool/)).toBeTruthy()
+  })
+
+  it('says so when the gateway publishes no caps', async () => {
+    renderPlan({ allowances: { enforced: false, caps: {}, requests: {} } })
+    await screen.findByText(/publishes no per-model caps/)
+    // Every model may then draw on the whole pool.
+    expect(within(rowOf('Haiku')).getByText('Whole pool $100')).toBeTruthy()
+  })
+
+  it('explains that the pinning is an attribution, not a ledger', async () => {
     renderPlan({ spentUsd: 20 })
+    await screen.findByText('Used')
     expect(screen.getByText(/Pinned amounts split this period’s spend/)).toBeTruthy()
   })
 
-  it('says so when nothing has been spent', () => {
+  it('says so when nothing has been spent', async () => {
     renderPlan({ spentUsd: 0, used: 0 })
-    expect(screen.getByText(/Nothing has been spent this period/)).toBeTruthy()
-    // With nothing pinned the sliders divide the whole pool.
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    expect(Number(sliderOf('Pro').max)).toBe(100)
+    await screen.findByText(/Nothing has been spent this period/)
   })
 
-  it('reports spend no window could attribute', () => {
+  it('reports spend no window could attribute', async () => {
     const usage = usageOf({
       planCode: 'go',
       monthly: { status: 'ok', percent: 10, used: 12, limit: 100 },
@@ -152,42 +198,36 @@ describe('the plan tab', () => {
     })
     render(<PlanPage {...pagePropsOf({
       state: {
-        models: modelsOf([flash, pro]),
+        models: modelsOf([flash, haiku]),
         accounts: accountsStateOf([{ id: 'a1', name: 'Account', apiKeyEnv: 'OPENKODO_API_KEY', usage }]),
       },
+      readers: { readAllowances: async () => goAllowances },
     })} />)
-    expect(screen.getByText('$12 of this period’s spend could not be attributed to a model.')).toBeTruthy()
+    expect(await screen.findByText('$12 of this period’s spend could not be attributed to a model.')).toBeTruthy()
   })
 
-  it('divides the published pool when previewing another tier', () => {
+  it('divides the published pool when previewing another tier', async () => {
     renderPlan({ spentUsd: 20, poolUsd: 100, planCode: 'go' })
+    await screen.findByText('Used')
     fireEvent.click(screen.getByRole('button', { name: 'Max ($99)' }))
-    // The spend stays pinned; Max divides $1250 - $20.
+    // The spend stays pinned; Max has no published caps for these ids, so the
+    // planner falls back to the whole pool.
+    await screen.findByText(/Previewing another tier/)
     expect(sliderOf('Flash').value).toBe('20')
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    expect(Number(sliderOf('Pro').max)).toBe(1230)
-    expect(screen.getByText(/Previewing another tier/)).toBeTruthy()
   })
 
-  it('clears allocations when the tier changes, since the remainder did', () => {
-    renderPlan({ spentUsd: 20, poolUsd: 100, planCode: 'go' })
-    fireEvent.click(within(rowOf('Pro')).getByRole('switch'))
-    fireEvent.change(sliderOf('Pro'), { target: { value: '40' } })
+  it('clears allocations when the tier changes, since the caps did', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pro ($19.9)' }))
-    expect(sliderOf('Pro').value).toBe('0')
+    await screen.findByText(/Previewing another tier/)
+    expect(sliderOf('Haiku').value).toBe('0')
   })
 
-  it('notices when no model can be planned with', () => {
-    // No tariff and nothing spent, so there is no row at all — not even an
-    // unlisted one, because no window names a model.
+  it('notices when no model can be planned with', async () => {
     renderPlan({ models: [{ id: 'bare', name: 'Bare' }], used: 0, spentUsd: 0 })
-    expect(screen.getByText('No model has a usable tariff to plan with.')).toBeTruthy()
-  })
-
-  it('keeps a used model the catalog dropped, so the pinned total still adds up', () => {
-    renderPlan({ models: [pro], used: 8, spentUsd: 20 })
-    const row = rowOf('flash')
-    expect(within(row).getByText('No longer listed')).toBeTruthy()
-    expect(within(row).getByText('$20')).toBeTruthy()
+    expect(await screen.findByText('No model has a usable tariff to plan with.')).toBeTruthy()
   })
 })

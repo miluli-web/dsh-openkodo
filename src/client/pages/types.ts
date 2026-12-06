@@ -7,6 +7,7 @@ import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 import type {
   ConnectionProbeInput,
   ConnectionProbeResult,
+  KodoAllowances,
   KodoUsage,
 } from '../../contracts.ts'
 import type { OpenKodoSectionFace, OpenKodoSectionState } from '../controller.ts'
@@ -37,6 +38,8 @@ export const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>> = {
 export interface PageReaders {
   readUsage?: (force?: boolean) => Promise<KodoUsage>
   readAccountUsage?: (ref: string, force?: boolean) => Promise<KodoUsage>
+  /** Per-model spend allowances for every tier; absent without the remote. */
+  readAllowances?: () => Promise<KodoAllowances>
   /** Drop every retained entry; absent without the remote. */
 }
 

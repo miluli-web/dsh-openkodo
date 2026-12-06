@@ -544,6 +544,40 @@ export interface KodoUnavailableModel {
  * @returns the validated totals.
  */
 export declare function parsePeriodTotals(value: unknown): KodoPeriodTotals;
+/** Request counts one tier buys when the whole plan is spent on one model. */
+export interface KodoAllowanceRequests {
+    /** Requests the rolling 5-hour window allows. */
+    fiveHour?: number;
+    /** Requests the billing period allows. */
+    monthly?: number;
+}
+/**
+ * What one tier may spend on each model, as OpenKodo publishes it.
+ *
+ * The caps are not independent budgets: every model draws on the one shared
+ * pool, and a cap is that model's share of it. Spending half of one model's cap
+ * therefore halves what every other model may still spend, which is what the
+ * gateway's own planner shows. `enforced` false means the gateway publishes no
+ * caps at all, and a model absent from a tier is not included in it.
+ */
+export interface KodoAllowances {
+    /** Whether the gateway enforces per-model allowances. */
+    enforced: boolean;
+    /** Tier code -> model id -> the most that tier may spend on it, in US dollars. */
+    caps: Record<string, Record<string, number>>;
+    /** Tier code -> model id -> the requests that cap buys. */
+    requests: Record<string, Record<string, KodoAllowanceRequests>>;
+}
+/**
+ * Read `GET {origin}/api/public/plans`.
+ *
+ * The endpoint is public and carries far more than the allowances, so this keeps
+ * only the two maps the planner needs and drops anything malformed rather than
+ * failing: a planner without caps is still useful, a planner that throws is not.
+ * @param value - the parsed response body.
+ * @returns the published allowances.
+ */
+export declare function parseKodoAllowances(value: unknown): KodoAllowances;
 export declare function parseKodoUsage(value: unknown): KodoUsage;
 declare module '@deepseek-ai/dsh-typert-protocol' {
     interface RemoteErrorDetailsMap {
@@ -556,11 +590,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
             readonly source?: string;
             readonly lastSwitch?: KodoAccountSwitch;
         };
+        'openkodo/allowances-unavailable': {
+            readonly retryable: boolean;
+            readonly retainPrevious: boolean;
+            /** Upstream HTTP status of a refused plans read, when the gateway answered. */
+            readonly status?: number;
+        };
     }
     interface TypertRemoteNamespaceMap {
         openkodoUsage: {
             read(): Promise<RemoteResult<KodoUsage>>;
             readAccount(ref: string): Promise<RemoteResult<KodoUsage>>;
+            readAllowances(): Promise<RemoteResult<KodoAllowances>>;
         };
     }
 }

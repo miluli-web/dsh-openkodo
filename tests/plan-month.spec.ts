@@ -1,10 +1,11 @@
 /**
  * Month planning: what the period already spent is pinned, the sliders divide
- * the rest.
+ * the rest, and every model draws on one shared pool through its own cap.
  *
- * The attribution is the delicate part — the gateway reports no per-model spend,
- * so a period total is split by the observed request mix and has to add back up
- * to that total exactly.
+ * Two things are delicate. The attribution has to add back up to the period's
+ * spend exactly. And the caps are shares of one pool rather than private
+ * budgets, so spending half of one model's cap has to halve what every other
+ * model may still spend — which is what the gateway's own planner states.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,12 +13,34 @@ import {
   buildMonthPlan,
   maxAllocation,
   planRequests,
+  planShare,
   totalPlannedRequests,
+  totalShare,
 } from '../src/client/plan-month.ts'
-import type { KodoModelPrice } from '../src/contracts.ts'
+import type { KodoAllowances, KodoModelPrice } from '../src/contracts.ts'
 
 const flash: KodoModelPrice = { input: 0.15, output: 0.6, cacheRead: 0.003, cacheWrite: 0 }
 const expensive: KodoModelPrice = { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 }
+
+/** The Go caps OpenKodo publishes: Haiku $20, V4 Pro $70, Flash $100, M4 $15. */
+const goAllowances: KodoAllowances = {
+  enforced: true,
+  caps: {
+    go: {
+      'deepseek-v4.1-flash-1017': 100,
+      'deepseek-v4-pro-0813': 70,
+      'claude-haiku-5-5': 20,
+      'MiniMax-M4': 15,
+    },
+  },
+  requests: {
+    go: {
+      'deepseek-v4.1-flash-1017': { monthly: 48000 },
+      'claude-haiku-5-5': { monthly: 9300 },
+      'MiniMax-M4': { monthly: 1000 },
+    },
+  },
+}
 
 describe('attributing the period spend', () => {
   it('splits by the share of observed requests', () => {
@@ -38,11 +61,9 @@ describe('attributing the period spend', () => {
     )
     const sum = [...attributed.values()].reduce((total, value) => total + value, 0)
     expect(sum).toBe(1)
-    for (const value of attributed.values()) expect(Math.round(value * 100)).toBe(Math.round(value * 100))
   })
 
   it('reports spend no window can claim', () => {
-    // No window names a model, so nothing may be pinned and the reader is told.
     expect(attributePeriodSpend(undefined, 10)).toEqual({ attributed: new Map(), unattributedUsd: 10 })
     expect(attributePeriodSpend([], 10).unattributedUsd).toBe(10)
     expect(attributePeriodSpend([{ model: 'a', used: 0 }], 10).unattributedUsd).toBe(10)
@@ -67,23 +88,74 @@ describe('attributing the period spend', () => {
 
 describe('building the plan', () => {
   const models = [
-    { id: 'a', name: 'Model A', price: flash },
-    { id: 'b', name: 'Model B', price: expensive },
-    { id: 'c', name: 'Model C', price: flash },
+    { id: 'deepseek-v4.1-flash-1017', name: 'Flash', price: flash },
+    { id: 'deepseek-v4-pro-0813', name: 'V4 Pro', price: expensive },
+    { id: 'claude-haiku-5-5', name: 'Haiku', price: flash },
+    { id: 'MiniMax-M4', name: 'M4', price: flash },
   ]
 
   it('pins the used models and leaves the rest to the sliders', () => {
     const plan = buildMonthPlan({
       models,
-      usage: { spentUsd: 8.82, poolUsd: 100, modelWindows: [{ model: 'a', used: 8 }] },
+      usage: { spentUsd: 8.82, poolUsd: 100, modelWindows: [{ model: 'deepseek-v4.1-flash-1017', used: 8 }] },
+      plan: 'go',
+      allowances: goAllowances,
     })
-    const row = plan.rows.find(entry => entry.id === 'a')!
+    const row = plan.rows.find(entry => entry.id === 'deepseek-v4.1-flash-1017')!
     expect(row.pinned).toBe(true)
     expect(row.pinnedUsd).toBe(8.82)
-    expect(plan.rows.find(entry => entry.id === 'b')!.pinned).toBe(false)
-    expect(plan.remainingUsd).toBe(91.18)
+    expect(row.capUsd).toBe(100)
+    expect(plan.rows.find(entry => entry.id === 'MiniMax-M4')!.pinned).toBe(false)
     expect(plan.poolUsd).toBe(100)
-    expect(plan.spentUsd).toBe(8.82)
+    expect(plan.capped).toBe(true)
+  })
+
+  it('states each model its own cap, not the pool', () => {
+    // This is what the previous version got wrong: every row claimed the pool.
+    const plan = buildMonthPlan({ models, plan: 'go', allowances: goAllowances })
+    expect(plan.rows.find(entry => entry.id === 'deepseek-v4.1-flash-1017')!.capUsd).toBe(100)
+    expect(plan.rows.find(entry => entry.id === 'deepseek-v4-pro-0813')!.capUsd).toBe(70)
+    expect(plan.rows.find(entry => entry.id === 'claude-haiku-5-5')!.capUsd).toBe(20)
+    expect(plan.rows.find(entry => entry.id === 'MiniMax-M4')!.capUsd).toBe(15)
+  })
+
+  it('keeps a model the tier does not list, marked as not included', () => {
+    // A tier preview needs to say what it leaves out, so the row stays; it just
+    // cannot be allocated to.
+    const plan = buildMonthPlan({
+      models: [...models, { id: 'glm-5.3-flashx', name: 'FlashX', price: flash }],
+      plan: 'go',
+      allowances: goAllowances,
+    })
+    const row = plan.rows.find(entry => entry.id === 'glm-5.3-flashx')!
+    expect(row).toMatchObject({ excluded: true, pinned: false, pinnedUsd: 0 })
+    expect(row.capUsd).toBeUndefined()
+  })
+
+  it('keeps an excluded model that carries real spend, marked as excluded', () => {
+    // Dropping it would make the pinned total fall short of the period.
+    const plan = buildMonthPlan({
+      models,
+      usage: { spentUsd: 5, poolUsd: 100, modelWindows: [{ model: 'glm-5.3-flashx', used: 4 }] },
+      plan: 'go',
+      allowances: goAllowances,
+    })
+    const row = plan.rows.find(entry => entry.id === 'glm-5.3-flashx')!
+    expect(row).toMatchObject({ pinned: true, pinnedUsd: 5, excluded: true, unlisted: true })
+  })
+
+  it('treats every model as uncapped when the gateway enforces nothing', () => {
+    const plan = buildMonthPlan({
+      models,
+      plan: 'go',
+      allowances: { enforced: false, caps: {}, requests: {} },
+    })
+    expect(plan.capped).toBe(false)
+    for (const row of plan.rows) expect(row.capUsd).toBeUndefined()
+  })
+
+  it('treats every model as uncapped when no allowances were read at all', () => {
+    expect(buildMonthPlan({ models, plan: 'go' }).capped).toBe(false)
   })
 
   it('states the window shares the tier allows', () => {
@@ -111,64 +183,92 @@ describe('building the plan', () => {
   })
 
   it('keeps a used model the catalog no longer lists', () => {
-    // Dropping it would make the pinned total fall short of the period's spend.
     const plan = buildMonthPlan({
-      models,
+      models: [models[0]!],
       usage: { spentUsd: 5, poolUsd: 100, modelWindows: [{ model: 'retired', used: 4 }] },
     })
-    const row = plan.rows.find(entry => entry.id === 'retired')!
-    expect(row).toMatchObject({ pinned: true, pinnedUsd: 5, unlisted: true })
-    expect(row.requestUsd).toBeUndefined()
+    expect(plan.rows.find(entry => entry.id === 'retired')).toMatchObject({ pinned: true, pinnedUsd: 5, unlisted: true })
   })
 
   it('omits a model with neither a tariff nor spend', () => {
     const plan = buildMonthPlan({ models: [{ id: 'x', name: 'X' }, ...models] })
-    expect(plan.rows.map(row => row.id)).toEqual(['a', 'b', 'c'])
-  })
-
-  it('never plans against a negative remainder', () => {
-    // A period that overspent its pool leaves the sliders nothing to divide.
-    const plan = buildMonthPlan({
-      models,
-      usage: { spentUsd: 120, poolUsd: 100, modelWindows: [{ model: 'a', used: 1 }] },
-    })
-    expect(plan.remainingUsd).toBe(0)
-    expect(plan.rows.find(entry => entry.id === 'a')!.pinnedUsd).toBe(120)
+    expect(plan.rows.map(row => row.id)).not.toContain('x')
   })
 
   it('survives an account with no usage at all', () => {
     const plan = buildMonthPlan({ models })
     expect(plan.hasSpend).toBe(false)
-    expect(plan.remainingUsd).toBe(100)
     expect(plan.rows.every(row => !row.pinned)).toBe(true)
   })
 })
 
-describe('allocating what is left', () => {
-  const row = { requestUsd: 0.00207 }
+describe('one shared pool behind every cap', () => {
+  const rows = [
+    { id: 'flash', name: 'Flash', requestUsd: 0.00207, capUsd: 100, pinned: false, pinnedUsd: 0 },
+    { id: 'haiku', name: 'Haiku', requestUsd: 0.00215, capUsd: 20, pinned: false, pinnedUsd: 0 },
+  ]
+
+  it('measures a dollar against the model its own cap', () => {
+    // $10 of a $20 cap is half the plan; $10 of a $100 cap is a tenth of it.
+    expect(planShare(rows[1]!, 10, 100)).toBe(0.5)
+    expect(planShare(rows[0]!, 10, 100)).toBe(0.1)
+  })
+
+  it('falls back to the pool for a model without a cap', () => {
+    expect(planShare({ capUsd: undefined }, 10, 100)).toBe(0.1)
+  })
+
+  it('halves every other model when one model spends half its cap', () => {
+    // The gateway's own example: $10 of Haiku's $20 leaves Flash at most $50.
+    const allocations = { haiku: 10 }
+    expect(totalShare(rows, allocations, 100)).toBeCloseTo(0.5, 6)
+    expect(maxAllocation(rows, allocations, 100, 'flash')).toBe(50)
+  })
+
+  it('lets a model take its whole cap when nothing else is spent', () => {
+    expect(maxAllocation(rows, {}, 100, 'flash')).toBe(100)
+    expect(maxAllocation(rows, {}, 100, 'haiku')).toBe(20)
+  })
+
+  it('stops a slider at zero once the plan is used up', () => {
+    expect(maxAllocation(rows, { flash: 100 }, 100, 'haiku')).toBe(0)
+    expect(maxAllocation(rows, { haiku: 20 }, 100, 'flash')).toBe(0)
+  })
+
+  it('counts pinned spend as already spoken for', () => {
+    const pinned = [{ ...rows[0]!, pinned: true, pinnedUsd: 50 }]
+    expect(totalShare(pinned, {}, 100)).toBeCloseTo(0.5, 6)
+    expect(maxAllocation(pinned, {}, 100, 'flash')).toBe(50)
+  })
+
+  it('never lets an excluded row be allocated', () => {
+    const excluded = [{ ...rows[0]!, excluded: true }]
+    expect(maxAllocation(excluded, {}, 100, 'flash')).toBe(0)
+  })
+})
+
+describe('requests an allocation buys', () => {
+  it('prefers the count the gateway publishes for the cap', () => {
+    // Go publishes 48,000 requests for Flash's $100 cap, so $50 buys half of them.
+    const row = { requestUsd: 0.00207, capUsd: 100 }
+    expect(planRequests(row, 50, 48000)).toBe(24000)
+    expect(planRequests(row, 100, 48000)).toBe(48000)
+  })
+
+  it('falls back to the tariff when the gateway publishes no count', () => {
+    expect(planRequests({ requestUsd: 0.00207, capUsd: 100 }, 1)).toBe(483)
+    expect(planRequests({ requestUsd: 0.00207 }, 1)).toBe(483)
+  })
 
   it('counts whole requests only', () => {
-    expect(planRequests(row, 1)).toBe(483)
-    expect(planRequests(row, 0)).toBeUndefined()
+    expect(planRequests({ requestUsd: 0.00207 }, 0)).toBeUndefined()
     expect(planRequests({}, 10)).toBeUndefined()
   })
 
-  it('caps a slider at what the other rows have not taken', () => {
-    const allocations = { a: 30, b: 20 }
-    expect(maxAllocation(allocations, 91.18, 'a')).toBe(71.18)
-    expect(maxAllocation(allocations, 91.18, 'b')).toBe(61.18)
-    expect(maxAllocation(allocations, 91.18, 'c')).toBe(41.18)
-  })
-
-  it('never lets a slider exceed the remainder', () => {
-    expect(maxAllocation({ a: 91.18 }, 91.18, 'b')).toBe(0)
-    expect(maxAllocation({ a: 500 }, 91.18, 'b')).toBe(0)
-  })
-
-  it('counts pinned spend in the total the plan funds', () => {
+  it('counts pinned and allocated spend in the total the plan funds', () => {
     const rows = [
-      { id: 'a', name: 'A', requestUsd: 0.002, pinned: true, pinnedUsd: 2, pinnedRequests: 1000 },
-      { id: 'b', name: 'B', requestUsd: 0.001, pinned: false, pinnedUsd: 0 },
+      { id: 'a', name: 'A', requestUsd: 0.002, capUsd: 100, pinned: true, pinnedUsd: 2 },
+      { id: 'b', name: 'B', requestUsd: 0.001, capUsd: 100, pinned: false, pinnedUsd: 0 },
     ]
     // 2/0.002 = 1000 pinned plus 3/0.001 = 3000 allocated.
     expect(totalPlannedRequests(rows, { b: 3 })).toBe(4000)

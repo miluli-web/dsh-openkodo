@@ -101,6 +101,20 @@
   color: var(--kodo-muted);
 }
 
+/* A tier that does not include the model: the row stays for the spend it may
+   already carry, but it reads as unavailable rather than merely locked. */
+.excludedTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--kodo-border);
+  border-radius: 3px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--kodo-muted-soft);
+}
+.rowPinned .excludedTag + .rowAmount { opacity: .7; }
+
 .slider { display: block; width: 100%; margin: 8px 0 0; accent-color: var(--kodo-accent); cursor: pointer; }
 .slider:disabled { cursor: default; }
 .slider:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 3px; }

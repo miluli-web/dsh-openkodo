@@ -11,8 +11,14 @@
  * The pinned amount is therefore that total split by the observed request mix.
  * It is an attribution, not a ledger: a model used earlier in the period but
  * idle for the last five hours is not pinned, and the UI says so.
+ *
+ * The caps come from the gateway too (`model_allowances`), and they are not
+ * independent budgets. Every model draws on the one shared pool and a cap is that
+ * model's share of it, so spending half of one model's cap halves what every
+ * other model may still spend. A model a tier does not list is not included in
+ * it at all.
  */
-import { type KodoModelPrice, type KodoPlan } from '../contracts.ts';
+import { type KodoAllowances, type KodoModelPrice, type KodoPlan } from '../contracts.ts';
 /** One model the plan can allocate to. */
 export interface PlanModel {
     id: string;
@@ -37,12 +43,17 @@ export interface PlanRow {
     name: string;
     /** Cost of one standard request; absent without a usable tariff. */
     requestUsd?: number;
+    /**
+     * The most this tier may spend on the model, in US dollars. Absent when the
+     * gateway publishes no caps; zero-cap rows are excluded from the tier instead.
+     */
+    capUsd?: number;
+    /** The tier does not include this model, so it cannot be allocated here. */
+    excluded?: boolean;
     /** Whether the period's spend is attributed here, which locks the row. */
     pinned: boolean;
     /** Attributed period spend in US dollars; zero unless {@link PlanRow.pinned}. */
     pinnedUsd: number;
-    /** Requests the pinned spend bought; absent without a tariff. */
-    pinnedRequests?: number;
     /** The model was used but the catalog no longer lists it, so it has no tariff. */
     unlisted?: boolean;
 }
@@ -52,8 +63,6 @@ export interface MonthPlan {
     poolUsd: number;
     /** Credits the period has already spent, in US dollars. */
     spentUsd: number;
-    /** What the sliders may still divide: the pool minus what is pinned. */
-    remainingUsd: number;
     /** Whether the period spent anything at all. */
     hasSpend: boolean;
     /**
@@ -62,6 +71,8 @@ export interface MonthPlan {
      * the period's spend and the reader is told rather than shown a wrong total.
      */
     unattributedUsd: number;
+    /** Whether the gateway's per-model caps apply to this plan. */
+    capped: boolean;
     /** Share of the pool one 5-hour window may spend, as a percentage. */
     fiveHourPct?: number;
     /** Share of the pool one 7-day window may spend, as a percentage. */
@@ -86,7 +97,7 @@ export declare function attributePeriodSpend(windows: readonly {
 };
 /**
  * Build the rows and totals of one month's plan.
- * @param input - the catalog models, the period's usage and the tier to plan for.
+ * @param input - the catalog models, the period's usage, the tier and its caps.
  * @returns the plan; rows without a usable tariff are omitted unless they are pinned.
  */
 export declare function buildMonthPlan(input: {
@@ -94,6 +105,8 @@ export declare function buildMonthPlan(input: {
     usage?: PlanUsage;
     /** Tier whose published pool is used when the account reports none. */
     plan?: KodoPlan;
+    /** Per-model caps the gateway publishes; absent when they could not be read. */
+    allowances?: KodoAllowances;
     /**
      * Window caps the account actually reports, for the tier it is on. A published
      * cap is a default, not a promise: a promotional account can be granted more.
@@ -104,19 +117,41 @@ export declare function buildMonthPlan(input: {
     };
 }): MonthPlan;
 /**
- * Requests one allocation buys at the standard request shape.
+ * The share of the shared pool one model's spend consumes.
+ *
+ * The caps are shares of one pool, so a dollar on a model with a small cap
+ * consumes more of the plan than a dollar on a model with a large one — which is
+ * what the gateway's planner means by "using half of one model's quota leaves
+ * half for every other model". Without a cap the model's share is the pool
+ * itself, so a dollar consumes `1/pool` of the plan.
  * @param row - the model's row.
- * @param usd - credits allocated to it.
- * @returns the whole requests it funds, or undefined without a tariff.
+ * @param usd - credits spent on it.
+ * @param poolUsd - the shared pool.
+ * @returns the consumed share, where 1 is the whole plan.
  */
-export declare function planRequests(row: Pick<PlanRow, 'requestUsd'>, usd: number): number | undefined;
+export declare function planShare(row: Pick<PlanRow, 'capUsd' | 'excluded'>, usd: number, poolUsd: number): number;
+/** The share of the pool every row's spend adds up to. */
+export declare function totalShare(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number): number;
 /**
  * The most one row's slider may take without pushing the plan past the pool.
+ * @param rows - every row of the plan.
  * @param allocations - what every adjustable row currently holds, by model id.
- * @param remainingUsd - credits the sliders divide in total.
+ * @param poolUsd - the shared pool.
  * @param id - the row being dragged.
  * @returns that row's ceiling in US dollars.
  */
-export declare function maxAllocation(allocations: Readonly<Record<string, number>>, remainingUsd: number, id: string): number;
+export declare function maxAllocation(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, id: string): number;
+/**
+ * Requests one allocation buys.
+ *
+ * The gateway publishes the requests a tier's full cap buys, so a partial
+ * allocation is that count scaled by its share of the cap. Without a published
+ * count the tariff's own standard request price is the fallback.
+ * @param row - the model's row.
+ * @param usd - credits allocated to it.
+ * @param published - requests the tier's whole cap buys on this model.
+ * @returns the whole requests it funds, or undefined without either basis.
+ */
+export declare function planRequests(row: Pick<PlanRow, 'requestUsd' | 'capUsd'>, usd: number, published?: number): number | undefined;
 /** Total requests a set of allocations funds, pinned spend included. */
-export declare function totalPlannedRequests(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>): number;
+export declare function totalPlannedRequests(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, publishedRequests?: Readonly<Record<string, number>>): number;

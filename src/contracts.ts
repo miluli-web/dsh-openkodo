@@ -1048,6 +1048,87 @@ export function parsePeriodTotals(value: unknown): KodoPeriodTotals {
   }
   return { requests: read('requests'), inputTokens: read('inputTokens'), outputTokens: read('outputTokens') }
 }
+/** Request counts one tier buys when the whole plan is spent on one model. */
+export interface KodoAllowanceRequests {
+  /** Requests the rolling 5-hour window allows. */
+  fiveHour?: number
+  /** Requests the billing period allows. */
+  monthly?: number
+}
+
+/**
+ * What one tier may spend on each model, as OpenKodo publishes it.
+ *
+ * The caps are not independent budgets: every model draws on the one shared
+ * pool, and a cap is that model's share of it. Spending half of one model's cap
+ * therefore halves what every other model may still spend, which is what the
+ * gateway's own planner shows. `enforced` false means the gateway publishes no
+ * caps at all, and a model absent from a tier is not included in it.
+ */
+export interface KodoAllowances {
+  /** Whether the gateway enforces per-model allowances. */
+  enforced: boolean
+  /** Tier code -> model id -> the most that tier may spend on it, in US dollars. */
+  caps: Record<string, Record<string, number>>
+  /** Tier code -> model id -> the requests that cap buys. */
+  requests: Record<string, Record<string, KodoAllowanceRequests>>
+}
+
+function allowanceNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+/**
+ * Read `GET {origin}/api/public/plans`.
+ *
+ * The endpoint is public and carries far more than the allowances, so this keeps
+ * only the two maps the planner needs and drops anything malformed rather than
+ * failing: a planner without caps is still useful, a planner that throws is not.
+ * @param value - the parsed response body.
+ * @returns the published allowances.
+ */
+export function parseKodoAllowances(value: unknown): KodoAllowances {
+  const source = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
+  const caps: KodoAllowances['caps'] = {}
+  const requests: KodoAllowances['requests'] = {}
+
+  const capsSource = source.model_allowances
+  if (capsSource && typeof capsSource === 'object' && !Array.isArray(capsSource)) {
+    for (const [tier, models] of Object.entries(capsSource as Record<string, unknown>)) {
+      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      const row: Record<string, number> = {}
+      for (const [model, micros] of Object.entries(models as Record<string, unknown>)) {
+        const amount = allowanceNumber(micros)
+        // Micro-dollars are the wire unit; a tier that lists a model with no
+        // usable amount is treated as not including it.
+        if (amount !== undefined && amount > 0) row[model] = amount / 1_000_000
+      }
+      if (Object.keys(row).length > 0) caps[tier] = row
+    }
+  }
+
+  const requestsSource = source.model_requests
+  if (requestsSource && typeof requestsSource === 'object' && !Array.isArray(requestsSource)) {
+    for (const [tier, models] of Object.entries(requestsSource as Record<string, unknown>)) {
+      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      const row: Record<string, KodoAllowanceRequests> = {}
+      for (const [model, counts] of Object.entries(models as Record<string, unknown>)) {
+        if (!counts || typeof counts !== 'object' || Array.isArray(counts)) continue
+        const fiveHour = allowanceNumber((counts as Record<string, unknown>).five_hour)
+        const monthly = allowanceNumber((counts as Record<string, unknown>).monthly)
+        if (fiveHour === undefined && monthly === undefined) continue
+        row[model] = { ...fiveHour === undefined ? {} : { fiveHour }, ...monthly === undefined ? {} : { monthly } }
+      }
+      if (Object.keys(row).length > 0) requests[tier] = row
+    }
+  }
+
+  // An enforced allowance map is the only reason to trust the caps; without one
+  // the gateway is saying every model may draw on the whole pool.
+  const enforced = source.allowances_enforced === true && Object.keys(caps).length > 0
+  return { enforced, caps, requests }
+}
+
 export function parseKodoUsage(value: unknown): KodoUsage {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo usage response')
   const source = value as Record<string, unknown>
@@ -1114,11 +1195,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly source?: string
       readonly lastSwitch?: KodoAccountSwitch
     }
+    'openkodo/allowances-unavailable': {
+      readonly retryable: boolean
+      readonly retainPrevious: boolean
+      /** Upstream HTTP status of a refused plans read, when the gateway answered. */
+      readonly status?: number
+    }
   }
   interface TypertRemoteNamespaceMap {
     openkodoUsage: {
       read(): Promise<RemoteResult<KodoUsage>>
       readAccount(ref: string): Promise<RemoteResult<KodoUsage>>
+      readAllowances(): Promise<RemoteResult<KodoAllowances>>
     }
   }
 }
@@ -1127,6 +1215,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 const usageCodec = {
   mode: 'strict' as const, typeSymbol: 'dsh-openkodo#KodoUsage',
   schema: { parse: parseKodoUsage }, create: () => ({ parse: parseKodoUsage }),
+}
+
+const allowancesCodec = {
+  mode: 'strict' as const, typeSymbol: 'dsh-openkodo#KodoAllowances',
+  schema: { parse: parseKodoAllowances }, create: () => ({ parse: parseKodoAllowances }),
 }
 
 const parseRef = (value: unknown): string => {
@@ -1149,6 +1242,11 @@ export const usageRemote: TypertRemoteContribution = {
     service: 'openkodoUsage', namespace: 'openkodoUsage', method: 'readAccount',
     invocation: { kind: 'direct' }, parameters: [{ name: 'ref', wire: 'ref', source: 'json', codec: refCodec }],
     result: usageCodec,
+  }, {
+    id: 'dsh-openkodo#openkodoUsage/readAllowances',
+    service: 'openkodoUsage', namespace: 'openkodoUsage', method: 'readAllowances',
+    invocation: { kind: 'direct' }, parameters: [],
+    result: allowancesCodec,
   }],
 }
 

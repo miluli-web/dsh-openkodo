@@ -249,6 +249,11 @@ function createPageReaders(
     sharedUsage = store
     readers.readUsage = (force?: boolean) => store.readActive(force)
     readers.readAccountUsage = (ref: string, force?: boolean) => store.readAccount(ref, force)
+    readers.readAllowances = async () => {
+      const result = await remote.openkodoUsage.readAllowances()
+      if (!result.ok) throw result.error
+      return result.value
+    }
   })
   return { readers, usageStore: () => sharedUsage }
 }

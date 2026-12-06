@@ -8,6 +8,9 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A model’s budget is no longer the whole pool**: the month planner used `plan.poolUsd` as every model’s budget, so Haiku showed $100 on Go where OpenKodo caps it at $20. The caps now come from `model_allowances` in `GET /api/public/plans` (`openkodoUsage.readAllowances`, cached for 30 minutes) and follow the gateway’s shared-pool rule: spending half of one model’s cap halves what every other model may still spend. A model a tier does not list reads "Not included" and cannot be allocated to; when the caps cannot be read the planner falls back to "every model may draw on the whole pool" and says so.
 ### Added
 
 - **A "Month plan" tab**: divide one month’s pool across models, with each slider showing the requests it buys. Models already used are checked and **pinned** to what they actually cost, so the sliders only divide what is left — the gateway’s own planner can only be dragged from zero. Pinned amounts split the period’s spend by each model’s share of requests in the last 5 hours (OpenKodo reports per-model request counts for that window, not per-model spend for the period), and the tab says so. A tier switch previews what an upgrade would leave.
