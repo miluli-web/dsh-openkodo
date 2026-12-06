@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **发布说明的对比链接不再依赖 git 标签**：`scripts/release-notes.mjs` 改为从 `CHANGELOG.md` 的版本标题推导上一版本，浅克隆（无标签）下也能生成 `Full Changelog` 链接；仓库地址在读不到 git remote 时回退到 `package.json` 的 `repository.url`。`tests/release-notes.spec.ts` 恢复对对比链接的无条件断言并逐版本钉死期望链接；compat 任务不再重复跑发布说明测试（它测的是发布工具而非宿主兼容性，core 已在四种 OS/Node 组合上覆盖）。
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

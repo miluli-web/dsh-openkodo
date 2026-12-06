@@ -8,6 +8,10 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The release-notes compare link no longer depends on git tags**: `scripts/release-notes.mjs` now derives the previous version from the `CHANGELOG.md` version headings, so the `Full Changelog` link renders in a shallow, tagless clone too; the repository falls back to `package.json`'s `repository.url` when no git remote answers. `tests/release-notes.spec.ts` asserts the compare link unconditionally again and pins the exact expected link for every version; compat runs no longer repeat the release-notes suite (it exercises release tooling, not Host compatibility, and core already runs it across four OS/Node combinations).
+
 ## [0.7.0] - 2026-12-06
 
 ### Added
