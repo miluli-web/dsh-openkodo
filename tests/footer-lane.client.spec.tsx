@@ -1,13 +1,14 @@
 /**
  * The shared footer lane.
  *
- * `sidebar.footer.action` is one horizontal flex row owned by the host, and every
- * plugin in the profile registers a child into it. An entry that declares the
- * full row takes the space its neighbours need: a plugin that rendered fine on
- * its own was reduced to a truncated letter next to this card.
+ * `sidebar.footer.action` is one non-wrapping flex row that the host owns and
+ * every plugin in the profile registers a child into. Whatever width an entry
+ * asks for comes out of its neighbours: a card that stacks three quota windows
+ * there turned a neighbour's label into `R...`.
  *
- * jsdom does not lay anything out, so these assertions pin the declarations that
- * decide who gets the row rather than rendered geometry.
+ * This entry therefore occupies only the lane's 36px icon seat and floats the
+ * reading above the row, so installing the plugin never changes the lane's shape.
+ * jsdom lays nothing out, so the assertions pin the declarations that decide it.
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -15,10 +16,10 @@ import { resolve } from 'node:path'
 
 const css = readFileSync(resolve(process.cwd(), 'src/client/UsagePill.module.css'), 'utf8')
 
-/** The three selectors this entry uses for its lane states. */
 const ROOT = '.sidebarRoot {'
 const WIDE = ".sidebarRoot[data-wide='true']"
 const RAIL = ".sidebarRoot[data-wide='false']"
+const CARD = ".sidebarRoot[data-wide='true'] .sidebarCard"
 
 /** The declaration block of one selector, comments stripped. */
 function block(selector: string): string {
@@ -42,39 +43,57 @@ function declarations(selector: string): Map<string, string> {
 }
 
 describe('shared footer lane contract', () => {
-  it('does not claim the row from the plugins next to it', () => {
-    // The regression: `width: 100%` on the expanded entry made this card the
-    // whole lane, so a neighbour rendered as a couple of letters.
-    expect(declarations(WIDE).get('width')).toBe('fit-content')
-    expect(declarations(WIDE).get('width')).not.toBe('100%')
-  })
-
-  it('cannot be stretched past its content', () => {
-    // `flex-grow` must stay 0 in every state, or the lane hands this entry space
-    // at its neighbours' expense.
+  it('occupies one icon seat in the lane, in both sidebar states', () => {
+    // The lane is shared and does not wrap, so this is the only footprint that
+    // cannot change the shape of anybody else's entry.
     for (const selector of [ROOT, WIDE, RAIL]) {
-      const flex = declarations(selector).get('flex') ?? ''
-      const grow = flex === 'none' ? '0' : flex.split(' ')[0]
-      expect(grow).toBe('0')
-    }
-  })
-
-  it('keeps the icon floor and the lane gap in every state', () => {
-    for (const selector of [ROOT, WIDE, RAIL]) {
+      expect(declarations(selector).get('width')).toBe('36px')
       expect(declarations(selector).get('min-width')).toBe('36px')
     }
-    // The shared contract spaces neighbouring seats 4px apart.
+  })
+
+  it('never grows into a neighbour seat', () => {
+    for (const selector of [ROOT, WIDE, RAIL]) {
+      expect(declarations(selector).get('flex')).toBe('none')
+    }
+  })
+
+  it('keeps the lane gap the shared contract expects', () => {
+    // Neighbouring seats sit 4px apart, i.e. 2px of margin per side.
     expect(declarations(ROOT).get('margin')).toBe('0 2px')
   })
 
-  it('caps the expanded card at the lane width so it can never overflow', () => {
-    expect(declarations(WIDE).get('max-width')).toBe('100%')
+  it('anchors the reading out of the row rather than inside it', () => {
+    // `position: absolute` is what makes the card cost the lane nothing.
+    const card = declarations(CARD)
+    expect(card.get('position')).toBe('absolute')
+    expect(card.get('z-index')).toBe('40')
+    // It opens upward from the seat so the sidebar's own footer stays clear.
+    expect(card.get('bottom')).toBe('calc(100% + 6px)')
+    // Centred on the seat, because a left-anchored 216px card would push past the
+    // sidebar's own clipped edge.
+    expect(card.get('left')).toBe('50%')
   })
 
-  it('lets the expanded card grow vertically, since it is not a label row', () => {
-    // Three windows, a guardrail and a reset stamp: capping this at the lane's
-    // 42px single-row height would clip the whole reading.
-    expect(declarations(WIDE).has('height')).toBe(false)
-    expect(declarations(RAIL).get('height')).toBe('36px')
+  it('gives the card a fixed reading width of its own', () => {
+    // Free of the lane, the card can use the width three window rows need.
+    expect(declarations(CARD).get('width')).toBe('216px')
+    expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
+  })
+
+  it('stays hidden until opened, and reachable without hover', () => {
+    const card = declarations(CARD)
+    expect(card.get('visibility')).toBe('hidden')
+    // Hover alone would strand keyboard and touch users, so an explicit
+    // `data-open` (set by the seat button) opens it too.
+    const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(clean).toContain(":hover .sidebarCard")
+    expect(clean).toContain(":focus-within .sidebarCard")
+    expect(clean).toContain("[data-open='true'] .sidebarCard")
+  })
+
+  it('respects a reduced-motion preference', () => {
+    const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(clean).toContain('prefers-reduced-motion')
   })
 })

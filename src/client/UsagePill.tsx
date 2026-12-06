@@ -616,6 +616,9 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const [settingsMiss, setSettingsMiss] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [switchFailed, setSwitchFailed] = useState(false)
+  // The sidebar card floats above the footer lane rather than sitting in it, so
+  // it needs an explicit opener for touch and keyboard, where hover cannot reach.
+  const [seatOpen, setSeatOpen] = useState(false)
   const [view, setView] = useState<'usage' | 'accounts'>('usage')
   const [rovingIndex, setRovingIndex] = useState(0)
   const [accountQuotas, setAccountQuotas] = useState<Readonly<Record<string, KodoUsage | 'failed'>>>({})
@@ -849,8 +852,20 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const triggerClass = variant === 'sidebar' ? css.sidebarCard : variant === 'sidebar-icon' ? css.sidebarIcon
     : [css.trigger, !pillBorder ? css.plain : undefined].filter(Boolean).join(' ')
   const Trigger = sidebar ? 'span' : 'button'
+  // In the sidebar, the reading is a floating card rather than an in-row
+  // occupant: the footer lane is one non-wrapping flex row shared with every other
+  // plugin, and a multi-row card there takes its width from its neighbours. The
+  // seat keeps the lane's icon size; the card opens above it on hover or focus.
+  const sidebarSeat = variant === 'sidebar' ? <button type="button" className={css.sidebarIcon} data-seat=""
+    aria-expanded={seatOpen} onClick={() => { setSeatOpen(value => !value) }}
+    aria-label={`${t('usageTitle')}: ${label}`} title={label}
+    data-stale={failure || stale ? '' : undefined}>
+    {usage ? <QuotaMark usage={usage} size={17} /> : <KodoMark size={17} />}
+  </button> : null
   return <span className={[css.root, sidebar ? css.sidebarRoot : undefined].filter(Boolean).join(' ')}
-    data-wide={sidebar ? String(variant === 'sidebar') : undefined} ref={root} style={themeStyle(tokens)}>
+    data-wide={sidebar ? String(variant === 'sidebar') : undefined}
+    data-open={variant === 'sidebar' ? String(seatOpen) : undefined} ref={root} style={themeStyle(tokens)}>
+    {sidebarSeat}
     <Trigger type={sidebar ? undefined : 'button'} role={sidebar ? 'group' : undefined}
       ref={!sidebar ? triggerRef : undefined} className={triggerClass}
       data-pill-style={!sidebar ? pillStyle : undefined}

@@ -197,18 +197,50 @@ button.accChip:disabled { opacity: .5; cursor: default; }
    The lane's shared contract: a 42px labelled row while the row can hold 112px
    of label per seat, otherwise the 36x36 icon target, both with a 2px inline
    margin so neighbours sit 4px apart. */
-.sidebarRoot { display: flex; flex: none; width: 36px; min-width: 36px; margin: 0 2px; }
-/* Expanded, the card is a multi-row reading (three windows, a guardrail and a
-   reset stamp), so it grows to its content rather than to the lane's 42px single
-   label row. What it must not do is claim the whole lane's width: `fit-content`
-   keeps it at its own size and `max-width: 100%` keeps it inside the lane when
-   the sidebar is narrow. */
-.sidebarRoot[data-wide='true'] { flex: 0 1 auto; width: fit-content; min-width: 36px; max-width: 100%; }
+.sidebarRoot { position: relative; display: flex; flex: none; width: 36px; min-width: 36px; margin: 0 2px; }
+/* The host's `footerActions` is one non-wrapping flex row shared by every plugin
+   that registers a footer action, so this entry's width is taken directly from
+   its neighbours. A card that stacks three window rows therefore cannot be an
+   in-row occupant: it either squeezes whoever sits next to it, or it is cramped.
+   It keeps the lane's 36px seat and floats the reading above the row instead, so
+   the footer lane never changes shape because this plugin is installed. */
+.sidebarRoot[data-wide='true'] { flex: none; width: 36px; min-width: 36px; }
 .sidebarRoot[data-wide='false'] { flex: none; width: 36px; min-width: 36px; height: 36px; }
+/* The card leaves the flow and opens upward from its seat, the way the composer
+   popover does. Hidden by default and shown on hover, keyboard focus, or the
+   explicit `data-open` the seat button toggles — hover alone would leave it
+   unreachable by keyboard and by touch.
+   It is anchored at the seat's left edge, which sits near the sidebar's own
+   inline padding, so `left: 0` would push 216px of card past the sidebar and get
+   clipped. An inline-start offset of the seat's own width centres it under the
+   sidebar instead, and `max-width` keeps it inside on a narrow window. */
+.sidebarRoot[data-wide='true'] .sidebarCard {
+  position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 50%;
+  width: 216px; max-width: calc(100vw - 24px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateX(-50%) translateY(4px);
+  transition: opacity .14s ease, transform .14s ease, visibility 0s linear .14s;
+}
+.sidebarRoot[data-wide='true']:hover .sidebarCard,
+.sidebarRoot[data-wide='true']:focus-within .sidebarCard,
+.sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard,
+.sidebarRoot[data-wide='true'] .sidebarCard:focus-within {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+  transition: opacity .14s ease, transform .14s ease, visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebarRoot[data-wide='true'] .sidebarCard { transition: none; transform: translateX(-50%); }
+}
 .sidebarCard, .sidebarIcon { box-sizing: border-box; border: 1px solid var(--kodo-border); background: var(--kodo-surface); color: var(--kodo-text); font: inherit; }
 .sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 11px; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
 .sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
-.sidebarHead > strong { flex: none; font-family: var(--kodo-display-font); font-size: 15px; font-weight: var(--kodo-display-weight); white-space: nowrap; letter-spacing: var(--kodo-display-tracking); }
+/* The wordmark must yield before a neighbour in the lane loses its own seat:
+   `flex: none` + `nowrap` made the card's min-content width larger than the
+   share it may take, so the overflow came out of the other entries. */
+.sidebarHead > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--kodo-display-font); font-size: 15px; font-weight: var(--kodo-display-weight); letter-spacing: var(--kodo-display-tracking); }
 .sidebarHeadRight { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
 .sidebarBadge { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 5px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small);
   background: transparent; color: var(--kodo-muted); font-size: 11px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -261,8 +293,12 @@ button.accChip:disabled { opacity: .5; cursor: default; }
   border-color: var(--kodo-border-strong);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--kodo-muted) 18%, transparent);
 }
-.sidebarWindow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 36px; align-items: center; gap: 7px; font-size: 11px; line-height: 1.5; }
-.sidebarWindow > span { color: var(--kodo-muted); white-space: nowrap; }
+/* Every column may shrink: fixed 44px and 36px columns together set a min-content
+   width this entry must not demand from a shared row. The label ellipsises, the
+   bar keeps a usable run, and the percentage holds a small floor so a
+   three-digit value stays readable inside the 140px basis above. */
+.sidebarWindow { display: grid; grid-template-columns: minmax(26px, auto) minmax(20px, 1fr) minmax(22px, auto); align-items: center; gap: 6px; font-size: 11px; line-height: 1.5; }
+.sidebarWindow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--kodo-muted); white-space: nowrap; }
 .sidebarWindow > strong { text-align: right; font-family: var(--kodo-number-font); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
 /* The guardrail row sizes its own columns: the label ellipsises with a title and
    the request count is never clipped. */
