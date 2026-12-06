@@ -623,6 +623,25 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   // toggles it and the card carries its own close button, so there is a way back
   // to the icon-only seat.
   const [seatOpen, setSeatOpen] = useState(true)
+  // Pressing collapse leaves the pointer inside the card and the focus on the
+  // button that was pressed, so `:hover` and `:focus-within` would hold it open
+  // and the button would look dead. This marks an explicit collapse; the CSS
+  // ignores hover while it is set, and leaving clears it so a peek still works.
+  const [seatCollapsed, setSeatCollapsed] = useState(false)
+  const collapseSeat = (): void => {
+    setSeatOpen(false)
+    setSeatCollapsed(true)
+    // Focus the seat so the keyboard path can reopen it immediately.
+    seatRef.current?.focus()
+  }
+  // A hidden card receives no pointer events, so `pointerleave` may never fire to
+  // clear the marker. Release it on a timer instead: long enough for the collapse
+  // transition to finish, short enough that a later hover still peeks.
+  useEffect(() => {
+    if (!seatCollapsed) return
+    const timer = setTimeout(() => { setSeatCollapsed(false) }, 400)
+    return () => { clearTimeout(timer) }
+  }, [seatCollapsed])
   const [view, setView] = useState<'usage' | 'accounts'>('usage')
   const [rovingIndex, setRovingIndex] = useState(0)
   const [accountQuotas, setAccountQuotas] = useState<Readonly<Record<string, KodoUsage | 'failed'>>>({})
@@ -633,6 +652,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const tokens = useKodoThemeTokens()
   const root = useRef<HTMLSpanElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const seatRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
   const retry = useRef<() => void>(() => {})
@@ -860,15 +880,18 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   // occupant: the footer lane is one non-wrapping flex row shared with every other
   // plugin, and a multi-row card there takes its width from its neighbours. The
   // seat keeps the lane's icon size; the card opens above it on hover or focus.
-  const sidebarSeat = variant === 'sidebar' ? <button type="button" className={css.sidebarIcon} data-seat=""
-    aria-expanded={seatOpen} onClick={() => { setSeatOpen(value => !value) }}
+  const sidebarSeat = variant === 'sidebar' ? <button type="button" className={css.sidebarIcon} data-seat="" ref={seatRef}
+    aria-expanded={seatOpen} onClick={() => { seatOpen ? collapseSeat() : (setSeatOpen(true), setSeatCollapsed(false)) }}
     aria-label={`${t('usageTitle')}: ${label}`} title={label}
     data-stale={failure || stale ? '' : undefined}>
     {usage ? <QuotaMark usage={usage} size={17} /> : <KodoMark size={17} />}
   </button> : null
   return <span className={[css.root, sidebar ? css.sidebarRoot : undefined].filter(Boolean).join(' ')}
     data-wide={sidebar ? String(variant === 'sidebar') : undefined}
-    data-open={variant === 'sidebar' ? String(seatOpen) : undefined} ref={root} style={themeStyle(tokens)}>
+    data-open={variant === 'sidebar' ? String(seatOpen) : undefined}
+    data-collapsed={variant === 'sidebar' && seatCollapsed ? 'true' : undefined}
+    onPointerLeave={variant === 'sidebar' ? () => { setSeatCollapsed(false) } : undefined}
+    ref={root} style={themeStyle(tokens)}>
     {sidebarSeat}
     <Trigger type={sidebar ? undefined : 'button'} role={sidebar ? 'group' : undefined}
       ref={!sidebar ? triggerRef : undefined} className={triggerClass}
@@ -900,7 +923,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
                 otherwise it covers the sidebar until the reader toggles it. */}
             <button type="button" className={css.sidebarRefresh} data-close=""
               aria-label={t('sidebarQuotaCollapse')} title={t('sidebarQuotaCollapse')}
-              onClick={() => { setSeatOpen(false) }}>
+              onClick={collapseSeat}>
               <ChevronDown />
             </button>
           </span>

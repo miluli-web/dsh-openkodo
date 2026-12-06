@@ -107,6 +107,34 @@ describe('sidebar seat', () => {
     expect(seat.getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('marks the collapse so hover cannot hold the card open', async () => {
+    // The bug: pressing collapse left the pointer inside the card and the focus
+    // on the button just pressed, so `:hover` and `:focus-within` both stayed
+    // true and the card never went away — the button looked dead.
+    const { container } = render(<SidebarQuota {...propsOf()} />)
+    const seat = await seatOf(container)
+    const root = container.querySelector('[data-wide]') as HTMLElement
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
+    fireEvent.click(container.querySelector('[data-close]') as HTMLButtonElement)
+    await waitFor(() => { expect(root.getAttribute('data-collapsed')).toBe('true') })
+    // Focus moved to the seat, which is outside the card, so the card is not held
+    // open by the focus that triggered the collapse.
+    expect(document.activeElement).toBe(seat)
+  })
+
+  it('reopens from the seat after collapsing', async () => {
+    const { container } = render(<SidebarQuota {...propsOf()} />)
+    const seat = await seatOf(container)
+    const root = container.querySelector('[data-wide]') as HTMLElement
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
+    fireEvent.click(container.querySelector('[data-close]') as HTMLButtonElement)
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('false') })
+    fireEvent.click(seat)
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
+    // Reopening clears the collapse marker so hover peeking works again.
+    await waitFor(() => { expect(root.getAttribute('data-collapsed')).toBeNull() })
+  })
+
   it('renders nothing when the reader has the sidebar card switched off', async () => {
     const { container } = render(<SidebarQuota {...propsOf(switchedOff())} />)
     // Give the effect a turn, then assert the lane stays empty.

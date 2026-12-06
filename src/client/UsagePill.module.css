@@ -230,15 +230,18 @@ button.accChip:disabled { opacity: .5; cursor: default; }
   display: flex; flex-direction: column; gap: 11px;
   max-height: min(70vh, 320px); overflow: hidden auto;
 }
-.sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard,
-.sidebarRoot[data-wide='true'] .sidebarCard:focus-within {
+.sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard {
   opacity: 1; visibility: visible; pointer-events: auto;
   transform: translateX(-50%) translateY(0);
   transition: opacity .14s ease, transform .14s ease, visibility 0s;
 }
-/* Hover reveals a collapsed card for a glance without committing to it; the seat
-   click or the close button is what changes the state. */
-.sidebarRoot[data-wide='true']:hover .sidebarCard {
+/* Hover and focus reveal a collapsed card for a glance. They must not be able to
+   hold it open against the reader: pressing collapse leaves the pointer inside
+   the card and the focus on the button that was just pressed, so both `:hover`
+   and `:focus-within` stayed true and the card never went away. Once the reader
+   has explicitly collapsed it, `data-collapsed` suspends both until they leave. */
+.sidebarRoot[data-wide='true']:not([data-collapsed='true']):hover .sidebarCard,
+.sidebarRoot[data-wide='true']:not([data-collapsed='true']) .sidebarCard:focus-within {
   opacity: 1; visibility: visible; pointer-events: auto;
   transform: translateX(-50%) translateY(0);
   transition: opacity .14s ease, transform .14s ease, visibility 0s;
