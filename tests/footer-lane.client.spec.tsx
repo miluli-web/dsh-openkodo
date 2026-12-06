@@ -81,6 +81,18 @@ describe('shared footer lane contract', () => {
     expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
   })
 
+  it('keeps the wordmark inside the head at the card width it has', () => {
+    // The head is the wordmark, the account badge and two buttons inside 216px
+    // minus its own padding. At 15px the three needed about 197px in a 192px
+    // row, which cut the title to `OpenKo...`; the ellipsis stays for a
+    // genuinely narrower sidebar.
+    const title = declarations('.sidebarHead > strong {')
+    expect(title.get('font-size')).toBe('13px')
+    expect(title.get('text-overflow')).toBe('ellipsis')
+    // Still allowed to shrink rather than push a neighbour out of the lane.
+    expect(title.get('flex')).toBe('0 1 auto')
+  })
+
   it('shows only while opened, so nothing can reopen what was just closed', () => {
     const card = declarations(CARD)
     expect(card.get('visibility')).toBe('hidden')

@@ -252,9 +252,12 @@ button.accChip:disabled { opacity: .5; cursor: default; }
 .sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
 /* The wordmark must yield before a neighbour in the lane loses its own seat:
    `flex: none` + `nowrap` made the card's min-content width larger than the
-   share it may take, so the overflow came out of the other entries. */
+   share it may take, so the overflow came out of the other entries.
+   13px rather than 15px: at 15px the wordmark, the account badge and the two
+   buttons need about 197px inside a 192px row, which is what cut the title to
+   `OpenKo...`. The ellipsis stays for a genuinely narrow sidebar. */
 .sidebarHead > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--kodo-display-font); font-size: 15px; font-weight: var(--kodo-display-weight); letter-spacing: var(--kodo-display-tracking); }
+  font-family: var(--kodo-display-font); font-size: 13px; font-weight: var(--kodo-display-weight); letter-spacing: var(--kodo-display-tracking); }
 .sidebarHeadRight { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
 .sidebarBadge { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 5px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small);
   background: transparent; color: var(--kodo-muted); font-size: 11px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
