@@ -21,6 +21,7 @@ const REQUIRED_FILES = [
   'README.md',
   'README.en.md',
   'CHANGELOG.md',
+  'CHANGELOG.en.md',
   'SECURITY.md',
   'THIRD_PARTY_NOTICES.md',
   'cordis.patch.yml',

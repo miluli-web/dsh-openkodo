@@ -217,7 +217,12 @@ button.accChip:disabled { opacity: .5; cursor: default; }
    on the inner content wrapper (`.sidebarCardBody`), which scrolls instead. */
 .sidebarRoot[data-wide='true'] .sidebarCard {
   position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 50%;
-  width: 216px; max-width: calc(100vw - 24px);
+  /* Wide enough for the head to read in full: the wordmark, the account badge
+     and the two buttons need 240px, and the card's padding adds 24. 216px cut
+     the title to `OpenKo...`. The cap keeps it inside a narrow sidebar rather
+     than only inside the viewport. */
+  width: 248px;
+  max-width: min(calc(100vw - 24px), calc(100% + 32px));
   box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
   opacity: 0; visibility: hidden; pointer-events: none;
   transform: translateX(-50%) translateY(4px);

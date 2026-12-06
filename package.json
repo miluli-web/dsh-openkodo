@@ -41,6 +41,7 @@
     "THIRD_PARTY_NOTICES.md",
     "scripts/licenses",
     "CHANGELOG.md",
+    "CHANGELOG.en.md",
     "SECURITY.md"
   ],
   "dsh": {
