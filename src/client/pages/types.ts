@@ -14,7 +14,7 @@ import type { en } from '../presentation.ts'
 import type { OpenKodoSectionInjected } from '../Section.tsx'
 
 /** Tabs of the OpenKodo console page, in reading order. */
-export const PAGE_TABS = ['overview', 'accounts', 'models', 'appearance', 'advanced', 'about'] as const
+export const PAGE_TABS = ['overview', 'accounts', 'models', 'plan', 'appearance', 'advanced', 'about'] as const
 
 export type PageTab = typeof PAGE_TABS[number]
 
@@ -23,6 +23,7 @@ export const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>> = {
   overview: 'tabOverview',
   accounts: 'tabAccounts',
   models: 'tabModels',
+  plan: 'tabPlan',
   appearance: 'tabAppearance',
   advanced: 'tabAdvanced',
   about: 'tabAbout',

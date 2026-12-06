@@ -1,0 +1,126 @@
+/* Plan tab: one card holding the tier switch, the allocation bar and a row per
+   model, then the notes that explain what the numbers are built from. The shell
+   owns the header and the tab strip, so this file only lays out the card. */
+
+.page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 17px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-card);
+  background: var(--kodo-surface);
+  box-shadow: var(--kodo-card-shadow);
+}
+
+/* The title and the tier switch share a line while there is room; the switch
+   wraps below it on a narrow panel rather than squeezing the title. */
+.head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.title { margin: 0; font-size: 14.5px; line-height: 21px; font-weight: 600; color: var(--kodo-text); }
+.subtitle { margin: 4px 0 0; max-width: 62ch; font-size: 11.5px; line-height: 1.6; color: var(--kodo-muted); }
+.tiers { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.tier, .tierOn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--kodo-border);
+  border-radius: var(--kodo-radius-small);
+  background: transparent;
+  color: var(--kodo-muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.tier:hover { color: var(--kodo-text); background: var(--kodo-surface-2); }
+.tierOn { border-color: var(--kodo-accent); background: var(--kodo-accent-soft); color: var(--kodo-text); font-weight: 600; }
+.tier:focus-visible, .tierOn:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 2px; }
+
+.progressHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 6px;
+  font-size: 11.5px;
+  color: var(--kodo-text);
+}
+.muted { color: var(--kodo-muted); }
+
+/* The bar reads left to right as "planned" against "still free"; a track that
+   is only 2px tall disappears against the card border. */
+.progress {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--kodo-surface-2);
+  overflow: hidden;
+}
+.progressFill { display: block; height: 100%; border-radius: 3px; background: var(--kodo-accent); transition: width .16s ease; }
+
+/* A row is a switch plus the slider block, so the slider keeps the full card
+   width regardless of the label's length. */
+.row, .rowPinned {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 0 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--kodo-border);
+}
+.rowMain { flex: 1; min-width: 0; }
+.rowHead { display: flex; align-items: baseline; gap: 10px; }
+.rowName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--kodo-text);
+  cursor: default;
+}
+.rowAmount { flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--kodo-text); }
+.rowRequests { flex: none; min-width: 11ch; text-align: right; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--kodo-muted); }
+.rowBudget { margin: 2px 0 0; font-size: 11px; color: var(--kodo-muted); }
+
+/* A pinned row is already spent: the track stays visible so the reader can see
+   how much of the pool it holds, but it cannot be dragged. */
+.rowPinned .slider { opacity: .55; cursor: default; }
+.pinnedTag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--kodo-border);
+  border-radius: 3px;
+  background: var(--kodo-accent-soft);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--kodo-muted);
+}
+
+.slider { display: block; width: 100%; margin: 8px 0 0; accent-color: var(--kodo-accent); cursor: pointer; }
+.slider:disabled { cursor: default; }
+.slider:focus-visible { outline: var(--kodo-focus-width) solid var(--kodo-accent); outline-offset: 3px; }
+
+.footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--kodo-border);
+}
+.footerLabel { margin: 0; font-size: 11.5px; color: var(--kodo-muted); }
+.footerValue { margin: 2px 0 0; font-size: 20px; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--kodo-text); }
+.footerNote { margin: 0; max-width: 46ch; font-size: 11px; line-height: 1.6; color: var(--kodo-muted); text-align: right; }
+
+.note { margin: 0; font-size: 11.5px; line-height: 1.6; color: var(--kodo-muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill { transition: none; }
+}

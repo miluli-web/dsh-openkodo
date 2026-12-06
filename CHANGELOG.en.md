@@ -8,6 +8,9 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+### Added
+
+- **A "Month plan" tab**: divide one month’s pool across models, with each slider showing the requests it buys. Models already used are checked and **pinned** to what they actually cost, so the sliders only divide what is left — the gateway’s own planner can only be dragged from zero. Pinned amounts split the period’s spend by each model’s share of requests in the last 5 hours (OpenKodo reports per-model request counts for that window, not per-model spend for the period), and the tab says so. A tier switch previews what an upgrade would leave.
 ### Fixed
 
 - **The Lite tier is new and the Max caps moved up**: `KODO_PLANS` gained `lite` ($4.99/mo, $40 pool, $10 per 5 hours, $20 per week), and Max's 5-hour cap went from $250 to $400 while its weekly cap went from $500 to $625, all read from the official `GET /api/public/plans`. The plugin did not know `lite` before, so a Lite account was rejected outright by `assertAccounts` and its multiplier was priced against the wrong $100 pool.

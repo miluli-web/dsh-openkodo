@@ -9,7 +9,7 @@ import type { OpenKodoSectionFace, OpenKodoSectionState } from '../controller.ts
 import type { en } from '../presentation.ts';
 import type { OpenKodoSectionInjected } from '../Section.tsx';
 /** Tabs of the OpenKodo console page, in reading order. */
-export declare const PAGE_TABS: readonly ["overview", "accounts", "models", "appearance", "advanced", "about"];
+export declare const PAGE_TABS: readonly ["overview", "accounts", "models", "plan", "appearance", "advanced", "about"];
 export type PageTab = typeof PAGE_TABS[number];
 /** Copy key of each tab's label. */
 export declare const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>>;
