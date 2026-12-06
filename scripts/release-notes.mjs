@@ -89,20 +89,56 @@ function readVersion(text, version) {
   return sections
 }
 
-/** The nearest earlier tag, for the compare link. */
-function previousTag(version) {
-  const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { encoding: 'utf8' })
-    .split('\n').map(tag => tag.trim()).filter(Boolean)
-  const index = tags.indexOf('v' + version)
-  if (index < 0 || index + 1 >= tags.length) return undefined
-  return tags[index + 1]
+/**
+ * The nearest earlier version, for the compare link.
+ *
+ * Derived from the changelog's own `## [x.y.z]` headings (newest first), not
+ * from `git tag`: a shallow clone (`actions/checkout` without
+ * `fetch-depth: 0`) fetches no tags, and the compare link silently vanished
+ * there while the full-history job kept it. The changelog is already the
+ * single source of truth for what was released, so the previous version is
+ * simply the next heading below this one. Git tags stay as a fallback for a
+ * version the changelog does not list.
+ * @param text - the whole changelog file.
+ * @param version - the version being released, without a leading `v`.
+ * @returns the previous version's tag, or undefined for the first release.
+ */
+function previousTag(text, version) {
+  const versions = [...text.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)].map(match => match[1])
+  const index = versions.indexOf(version)
+  if (index >= 0) {
+    return index + 1 < versions.length ? 'v' + versions[index + 1] : undefined
+  }
+  try {
+    const tags = execFileSync('git', ['tag', '--list', 'v*', '--sort=-v:refname'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\n').map(tag => tag.trim()).filter(Boolean)
+    const tagIndex = tags.indexOf('v' + version)
+    if (tagIndex < 0 || tagIndex + 1 >= tags.length) return undefined
+    return tags[tagIndex + 1]
+  } catch {
+    return undefined
+  }
 }
 
-/** The repository the compare link points at, read from `origin`. */
+/**
+ * The repository the compare link points at.
+ *
+ * Read from the `origin` remote when git can answer, and from
+ * `package.json`'s `repository.url` otherwise, so the link still renders
+ * from an exported tree or a clone whose remote was never configured.
+ */
 function repository() {
-  const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim()
-  const match = /github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/.exec(url)
-  if (!match) throw new Error('origin is not a GitHub repository: ' + url)
+  const parse = url => /github\.com[:/]([^/]+)\/([^/.]+?)(?:\.git)?$/.exec(url ?? '')
+  try {
+    const url = execFileSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    const match = parse(url)
+    if (match) return { owner: match[1], repo: match[2] }
+  } catch {
+    // Fall through to package.json.
+  }
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const match = parse(typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url)
+  if (!match) throw new Error('no GitHub repository found in origin or package.json')
   return { owner: match[1], repo: match[2] }
 }
 
@@ -113,7 +149,8 @@ function repository() {
  */
 export function releaseBody(version) {
   const tag = 'v' + version
-  const cn = readVersion(readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8'), version)
+  const cnText = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+  const cn = readVersion(cnText, version)
   const en = readVersion(readFileSync(new URL('../CHANGELOG.en.md', import.meta.url), 'utf8'), version)
 
   /** Render one language's blocks, anchoring the first heading to the section. */
@@ -144,7 +181,7 @@ export function releaseBody(version) {
   const enBody = render(en, 'en')
   if (enBody) parts.push(enBody)
 
-  const previous = previousTag(version)
+  const previous = previousTag(cnText, version)
   if (previous !== undefined) {
     const { owner, repo } = repository()
     parts.push(`Full Changelog: https://github.com/${owner}/${repo}/compare/${previous}...${tag}`)
