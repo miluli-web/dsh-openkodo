@@ -10,6 +10,10 @@ the same releases and are kept in step.
 
 ### Fixed
 
+- **Switching tiers no longer clears the plan**: an allocation now follows its model across a tier switch, clamped to the new cap, and a model the new tier does not cover loses its row and its allocation together — keeping it would claim pool that tier cannot spend.
+- **A slider keeps its length**: each range is fixed to the model’s own cap, so taking pool in one row no longer shortens another row’s slider; a drag that would overrun the plan stops at what is left. The previous version narrowed `max`, so filling one model made the next slider visibly shorter.
+- **The bar shows one segment per model**: segments follow the model list rather than the order they were dragged, alternate in tone, and pinned spend reads apart from chosen spend, so the bar says which models hold the plan instead of only how much of it is held.
+- **Request figures are stated in whole hundreds**: the value is still computed exactly from the counts the gateway publishes for each cap, and only the display is rounded, matching the gateway planner’s own reading (8,835 reads as 8,800).
 - **A model’s budget is no longer the whole pool**: the month planner used `plan.poolUsd` as every model’s budget, so Haiku showed $100 on Go where OpenKodo caps it at $20. The caps now come from `model_allowances` in `GET /api/public/plans` (`openkodoUsage.readAllowances`, cached for 30 minutes) and follow the gateway’s shared-pool rule: spending half of one model’s cap halves what every other model may still spend. A model a tier does not list reads "Not included" and cannot be allocated to; when the caps cannot be read the planner falls back to "every model may draw on the whole pool" and says so.
 ### Added
 

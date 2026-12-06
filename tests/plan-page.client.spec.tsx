@@ -106,23 +106,86 @@ describe('the plan tab', () => {
     expect(within(rowOf('Haiku')).getByRole('switch').getAttribute('aria-checked')).toBe('false')
   })
 
-  it('halves what another model may spend when one takes half its cap', async () => {
+  it('stops a drag at what is left instead of shrinking the slider', async () => {
     // The gateway's own example: $10 of Haiku's $20 leaves Flash at most $50.
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
     fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
-    expect(Number(sliderOf('Flash').max)).toBe(50)
+    fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
+    expect(Number(sliderOf('Flash').value)).toBe(50)
   })
 
-  it('lets a model take its whole cap when nothing else is spent', async () => {
+  it('keeps the slider one length whatever the other rows hold', async () => {
+    // The range is the model's own cap, so filling Haiku must not shorten the
+    // Flash slider; the drag stops instead, which is what the gateway does.
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    expect(Number(sliderOf('Flash').max)).toBe(100)
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    expect(Number(sliderOf('Flash').max)).toBe(100)
+    // The stored value stops at what is left of the plan.
+    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
+    fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
+    expect(Number(sliderOf('Flash').value)).toBe(50)
+  })
+
+  it('keeps the slider usable when the plan is already full', async () => {
+    // Disabling the row would hide the fact that it is simply out of room.
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
     fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
-    expect(Number(sliderOf('Flash').max)).toBe(100)
+    fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
     fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
-    expect(Number(sliderOf('Haiku').max)).toBe(20)
+    expect(sliderOf('Haiku').disabled).toBe(false)
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    expect(Number(sliderOf('Haiku').value)).toBe(0)
+  })
+
+  it('draws one bar segment per allocated model', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    const bar = screen.getByRole('progressbar')
+    expect(within(bar).queryByText(/./)).toBeNull()
+    expect(bar.querySelectorAll('[data-model]').length).toBe(0)
+
+    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
+    fireEvent.change(sliderOf('Flash'), { target: { value: '60' } })
+    expect(bar.querySelectorAll('[data-model]').length).toBe(1)
+    expect(bar.querySelector('[data-model="flash"]')).toBeTruthy()
+
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    const segments = bar.querySelectorAll('[data-model]')
+    expect(segments.length).toBe(2)
+    // Row order, not drag order.
+    expect([...segments].map(node => node.getAttribute('data-model'))).toEqual(['flash', 'haiku'])
+  })
+
+  it('falls back to the pool for a model without a published cap', async () => {
+    renderPlan({
+      allowances: { enforced: false, caps: {}, requests: {} },
+      spentUsd: 0,
+      used: 0,
+    })
+    // Every row states the pool, so match the Haiku row's own text rather than
+    // the whole document.
+    await screen.findByText(/publishes no per-model caps/)
+    expect(within(rowOf('Haiku')).getByText('Whole pool $100')).toBeTruthy()
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    expect(Number(sliderOf('Haiku').max)).toBe(100)
+  })
+
+  it('states request counts in whole hundreds, like the gateway', async () => {
+    // $19 of Haiku's $20 cap buys 8,835 requests, which the gateway states as
+    // 8,800 and its own planner shows the same way.
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '19' } })
+    expect(within(rowOf('Haiku')).getByText('≈ 8,800 requests')).toBeTruthy()
   })
 
   it('refuses a value beyond what the plan still allows', async () => {
@@ -216,14 +279,48 @@ describe('the plan tab', () => {
     expect(sliderOf('Flash').value).toBe('20')
   })
 
-  it('clears allocations when the tier changes, since the caps did', async () => {
-    renderPlan({ spentUsd: 0, used: 0 })
+  it('keeps the allocation when the tier changes, clamped to the new cap', async () => {
+    // The gateway keeps the reader's choices across a tier switch: a model the
+    // new tier also covers keeps its amount instead of resetting to zero.
+    renderPlan({ spentUsd: 0, used: 0, planCode: 'go' })
     await screen.findByText('Budget $20')
     fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Pro ($19.9)' }))
+    expect(sliderOf('Haiku').value).toBe('10')
+
+    // Lite caps Haiku at $50 rather than $20 here, so $10 still fits.
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
     await screen.findByText(/Previewing another tier/)
+    expect(sliderOf('Haiku').value).toBe('10')
+  })
+
+  it('drops the allocation for a model the new tier does not cover', async () => {
+    // Keeping it would claim pool the new tier cannot spend.
+    const liteOnly: KodoAllowances = {
+      enforced: true,
+      caps: { lite: { flash: 40 }, go: { flash: 100, haiku: 20 } },
+      requests: { go: { flash: { monthly: 48000 } } },
+    }
+    renderPlan({ allowances: liteOnly, spentUsd: 0, used: 0, planCode: 'go' })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
+    // Haiku is not in Lite, so its row reads as excluded and carries no
+    // allocation; the row itself stays so the reader can see what it loses.
+    await screen.findByText(/Previewing another tier/)
+    expect(within(rowOf('Haiku')).getByText('Not included')).toBeTruthy()
     expect(sliderOf('Haiku').value).toBe('0')
+    expect(sliderOf('Haiku').disabled).toBe(true)
+  })
+
+  it('clears allocations only on Reset, not on a tier switch', async () => {
+    renderPlan({ spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
+    fireEvent.change(sliderOf('Flash'), { target: { value: '60' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(sliderOf('Flash').value).toBe('0')
   })
 
   it('notices when no model can be planned with', async () => {

@@ -49,15 +49,36 @@
 .muted { color: var(--kodo-muted); }
 
 /* The bar reads left to right as "planned" against "still free"; a track that
-   is only 2px tall disappears against the card border. */
+   is only 2px tall disappears against the card border. Segments sit flush so the
+   bar reads as one quantity rather than a set of separate meters. */
 .progress {
   position: relative;
+  display: flex;
   height: 6px;
   border-radius: 3px;
   background: var(--kodo-surface-2);
   overflow: hidden;
 }
-.progressFill { display: block; height: 100%; border-radius: 3px; background: var(--kodo-accent); transition: width .16s ease; }
+
+/* One segment per allocated model. Alternating segments are the same fill at a
+   lighter opacity, which separates neighbours without adding a second colour. */
+.progressFill {
+  display: block;
+  height: 100%;
+  background: var(--kodo-accent);
+  transition: width .16s ease;
+}
+.progressFill[data-alternate='true'] { opacity: .55; }
+
+/* Pinned spend is already gone, so it reads at the same weight but slightly
+   muted: present in the bar, distinct from what the reader chose. */
+.progressPinned {
+  display: block;
+  height: 100%;
+  background: var(--kodo-muted);
+  opacity: .7;
+  transition: width .16s ease;
+}
 
 /* A row is a switch plus the slider block, so the slider keeps the full card
    width regardless of the label's length. */

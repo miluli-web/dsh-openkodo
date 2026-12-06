@@ -11,8 +11,11 @@ import { describe, expect, it } from 'vitest'
 import {
   attributePeriodSpend,
   buildMonthPlan,
+  clampAllocation,
+  displayRequests,
   maxAllocation,
   planRequests,
+  planSegments,
   planShare,
   totalPlannedRequests,
   totalShare,
@@ -244,6 +247,98 @@ describe('one shared pool behind every cap', () => {
   it('never lets an excluded row be allocated', () => {
     const excluded = [{ ...rows[0]!, excluded: true }]
     expect(maxAllocation(excluded, {}, 100, 'flash')).toBe(0)
+  })
+})
+
+describe('the plan bar', () => {
+  const rows = [
+    { id: 'flash', name: 'Flash', requestUsd: 0.00207, capUsd: 100, pinned: false, pinnedUsd: 0 },
+    { id: 'haiku', name: 'Haiku', requestUsd: 0.00215, capUsd: 20, pinned: false, pinnedUsd: 0 },
+    { id: 'v4pro', name: 'V4 Pro', requestUsd: 0.00957, capUsd: 70, pinned: false, pinnedUsd: 0 },
+  ]
+
+  it('draws one segment per allocated model, in row order', () => {
+    // The gateway's planner shows which models hold the plan, not only how much
+    // of it is held, so $60 of Flash and $14 of V4 Pro are two segments.
+    const segments = planSegments(rows, { flash: 60, v4pro: 14 }, 100)
+    expect(segments.map(segment => segment.id)).toEqual(['flash', 'v4pro'])
+    expect(segments[0]!.share).toBeCloseTo(0.6, 6)
+    expect(segments[1]!.share).toBeCloseTo(0.2, 6)
+  })
+
+  it('follows row order rather than the order rows were dragged', () => {
+    // Allocating V4 Pro first must not put its segment before Flash's.
+    const segments = planSegments(rows, { v4pro: 14, flash: 60 }, 100)
+    expect(segments.map(segment => segment.id)).toEqual(['flash', 'v4pro'])
+  })
+
+  it('leaves an unallocated model out of the bar', () => {
+    expect(planSegments(rows, { flash: 60 }, 100).map(segment => segment.id)).toEqual(['flash'])
+  })
+
+  it('marks pinned segments so they read apart from chosen ones', () => {
+    const pinned = [{ ...rows[0]!, pinned: true, pinnedUsd: 30 }, rows[1]!]
+    const segments = planSegments(pinned, { haiku: 10 }, 100)
+    expect(segments[0]).toMatchObject({ id: 'flash', pinned: true })
+    expect(segments[1]).toMatchObject({ id: 'haiku', pinned: false })
+  })
+
+  it('adds up to the same total the percentage states', () => {
+    const allocations = { flash: 60, haiku: 10 }
+    const segments = planSegments(rows, allocations, 100)
+    const sum = segments.reduce((total, segment) => total + segment.share, 0)
+    expect(sum).toBeCloseTo(totalShare(rows, allocations, 100), 6)
+  })
+})
+
+describe('a drag that would overrun the pool', () => {
+  const rows = [
+    { id: 'flash', name: 'Flash', requestUsd: 0.00207, capUsd: 100, pinned: false, pinnedUsd: 0 },
+    { id: 'haiku', name: 'Haiku', requestUsd: 0.00215, capUsd: 20, pinned: false, pinnedUsd: 0 },
+  ]
+
+  it('stops at what is left instead of shrinking the slider', () => {
+    // The slider's own range stays the model's cap; only the stored value stops.
+    const allocations = { haiku: 10 }
+    expect(clampAllocation(rows, allocations, 100, 'flash', 100)).toBe(50)
+  })
+
+  it('keeps a request that fits', () => {
+    expect(clampAllocation(rows, {}, 100, 'haiku', 10)).toBe(10)
+    expect(clampAllocation(rows, {}, 100, 'flash', 100)).toBe(100)
+  })
+
+  it('stops at zero once the plan is full', () => {
+    expect(clampAllocation(rows, { flash: 100 }, 100, 'haiku', 5)).toBe(0)
+  })
+
+  it('refuses a negative or unusable value', () => {
+    expect(clampAllocation(rows, {}, 100, 'haiku', -5)).toBe(0)
+    expect(clampAllocation(rows, {}, 100, 'haiku', Number.NaN)).toBe(0)
+  })
+
+  it('leaves an excluded row at zero', () => {
+    const excluded = [{ ...rows[1]!, excluded: true }]
+    expect(clampAllocation(excluded, {}, 100, 'haiku', 5)).toBe(0)
+  })
+})
+
+describe('the requests figure', () => {
+  it('states whole hundreds from a hundred upward', () => {
+    expect(displayRequests(8835)).toBe(8800)
+    expect(displayRequests(28800)).toBe(28800)
+    expect(displayRequests(28849)).toBe(28800)
+    expect(displayRequests(48000)).toBe(48000)
+  })
+
+  it('states the exact count below a hundred, where rounding would lose it', () => {
+    expect(displayRequests(43)).toBe(43)
+    expect(displayRequests(99)).toBe(99)
+  })
+
+  it('reports nothing for an unusable count', () => {
+    expect(displayRequests(0)).toBe(0)
+    expect(displayRequests(Number.NaN)).toBe(0)
   })
 })
 

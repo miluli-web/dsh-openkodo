@@ -246,6 +246,57 @@ export function totalShare(
 }
 
 /**
+ * The requests figure the planner shows.
+ *
+ * The gateway's own planner states whole hundreds from about a hundred upward,
+ * which keeps a changing figure readable while a slider moves. Below that the
+ * exact count is short enough to state in full.
+ * @param count - the exact request count.
+ * @returns the figure to display.
+ */
+export function displayRequests(count: number): number {
+  if (!Number.isFinite(count) || count <= 0) return 0
+  if (count < 100) return Math.round(count)
+  return Math.round(count / 100) * 100
+}
+
+/** One segment of the plan bar: a model's share of the pool. */
+export interface PlanSegment {
+  id: string
+  /** Share of the pool this segment occupies, 0..1. */
+  share: number
+  /** Whether the row is pinned spend rather than a slider allocation. */
+  pinned: boolean
+}
+
+/**
+ * The bar's segments, in row order.
+ *
+ * The gateway's planner draws one segment per allocated model rather than a
+ * single fill, so a reader can see which models hold the plan. Segments follow
+ * the row order rather than the order they were dragged, which keeps the bar
+ * stable while the reader moves between sliders.
+ * @param rows - every row of the plan.
+ * @param allocations - what every adjustable row currently holds, by model id.
+ * @param poolUsd - the shared pool.
+ * @returns the non-empty segments, in row order.
+ */
+export function planSegments(
+  rows: readonly PlanRow[],
+  allocations: Readonly<Record<string, number>>,
+  poolUsd: number,
+): PlanSegment[] {
+  const segments: PlanSegment[] = []
+  for (const row of rows) {
+    const usd = row.pinnedUsd + (allocations[row.id] ?? 0)
+    const share = planShare(row, usd, poolUsd)
+    if (share <= 0) continue
+    segments.push({ id: row.id, share, pinned: row.pinned })
+  }
+  return segments
+}
+
+/**
  * The most one row's slider may take without pushing the plan past the pool.
  * @param rows - every row of the plan.
  * @param allocations - what every adjustable row currently holds, by model id.
@@ -267,6 +318,32 @@ export function maxAllocation(
   const free = Math.max(0, 1 - others)
   const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
   return round2(Math.max(0, free * denominator))
+}
+
+/**
+ * Resolve a dragged value against the pool, without resizing the slider.
+ *
+ * The slider's own range is the model's cap, so it keeps one length whatever the
+ * other rows hold; a drag that would overrun the pool stops at what is left. This
+ * is the behaviour the gateway's planner shows: the handle stops rather than the
+ * track shortening under the pointer.
+ * @param rows - every row of the plan.
+ * @param allocations - what every adjustable row currently holds, by model id.
+ * @param poolUsd - the shared pool.
+ * @param id - the row being dragged.
+ * @param next - the value the pointer asked for.
+ * @returns the value to store.
+ */
+export function clampAllocation(
+  rows: readonly PlanRow[],
+  allocations: Readonly<Record<string, number>>,
+  poolUsd: number,
+  id: string,
+  next: number,
+): number {
+  if (!Number.isFinite(next) || next <= 0) return 0
+  const ceiling = maxAllocation(rows, allocations, poolUsd, id)
+  return round2(Math.max(0, Math.min(ceiling, next)))
 }
 
 /**

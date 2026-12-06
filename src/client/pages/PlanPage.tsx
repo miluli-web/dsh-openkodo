@@ -15,8 +15,10 @@ import { Button, Switch } from '../primitives.ts'
 import { KODO_PLANS, isKodoPlan, type KodoAllowances, type KodoPlan } from '../../contracts.ts'
 import {
   buildMonthPlan,
-  maxAllocation,
+  clampAllocation,
+  displayRequests,
   planRequests,
+  planSegments,
   totalPlannedRequests,
   totalShare,
   type PlanRow,
@@ -101,9 +103,30 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const [allocations, setAllocations] = useState<Record<string, number>>({})
   const [checked, setChecked] = useState<Record<string, boolean>>({})
 
-  // A tier switch changes the caps and the remainder, so a stale slider would
-  // claim more than the tier allows.
-  useEffect(() => { setAllocations({}); setChecked({}) }, [tier])
+  // A tier switch changes every cap, but the reader's choices stay: a model the
+  // new tier also covers keeps its dollar amount, clamped to the new total. A
+  // model the new tier drops disappears from the rows, and its allocation goes
+  // with it — keeping it would silently claim pool the tier cannot spend.
+  useEffect(() => {
+    setAllocations(current => {
+      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
+      const kept: Record<string, number> = {}
+      for (const [id, value] of Object.entries(current)) {
+        if (covered.has(id)) kept[id] = value
+      }
+      return kept
+    })
+    // A tier that stops covering a model must not leave it checked either.
+    setChecked(current => {
+      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
+      const kept: Record<string, boolean> = {}
+      for (const [id, value] of Object.entries(current)) {
+        if (covered.has(id)) kept[id] = value
+      }
+      return kept
+    })
+    // `plan.rows` is derived from the tier, so the tier is the real trigger.
+  }, [tier]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The gateway publishes the requests a tier's full cap buys, which is the
   // figure its own planner shows; the tariff is only the fallback.
@@ -119,12 +142,13 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const share = totalShare(plan.rows, allocations, plan.poolUsd)
   const plannedPct = Math.min(100, share * 100)
   const leftPct = Math.max(0, 100 - plannedPct)
+  const segments = planSegments(plan.rows, allocations, plan.poolUsd)
   const totalRequests = totalPlannedRequests(plan.rows, allocations, publishedRequests)
 
   const setAllocation = (row: PlanRow, next: number) => {
     if (row.pinned || row.excluded === true) return
-    const ceiling = maxAllocation(plan.rows, allocations, plan.poolUsd, row.id)
-    const clamped = Math.max(0, Math.min(ceiling, Math.round(next / STEP_USD) * STEP_USD))
+    const snapped = Math.round(next / STEP_USD) * STEP_USD
+    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, snapped)
     setAllocations(current => ({ ...current, [row.id]: clamped }))
   }
 
@@ -163,7 +187,13 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       </div>
       <div className={css.progress} role="progressbar" aria-valuenow={Math.round(plannedPct)}
         aria-valuemin={0} aria-valuemax={100} aria-label={t('planAllocated', { pct: count(plannedPct, locale) })}>
-        <span className={css.progressFill} style={{ width: `${plannedPct}%` }} />
+        {/* One segment per allocated model, in row order, so the bar says which
+            models hold the plan rather than only how much of it is held. */}
+        {segments.map((segment, index) => <span key={segment.id}
+          className={segment.pinned ? css.progressPinned : css.progressFill}
+          data-model={segment.id}
+          data-alternate={String(index % 2 === 1)}
+          style={{ width: `${segment.share * 100}%` }} />)}
       </div>
 
       {plan.rows.map(row => {
@@ -173,7 +203,6 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         const allocation = allocations[row.id] ?? 0
         const rowUsd = row.pinnedUsd + allocation
         const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
-        const ceiling = maxAllocation(plan.rows, allocations, plan.poolUsd, row.id)
         const sliderId = `plan-${row.id}`
         return <div key={row.id} className={row.pinned || excluded ? css.rowPinned : css.row}>
           <Switch checked={isChecked} disabled={!adjustable}
@@ -189,7 +218,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
               </label>
               <span className={css.rowAmount}>{usd(rowUsd, locale)}</span>
               <span className={css.rowRequests}>
-                {excluded || requests === undefined ? '' : t('planRequests', { count: count(requests, locale) })}
+                {excluded || requests === undefined ? '' : t('planRequests', { count: count(displayRequests(requests), locale) })}
               </span>
             </div>
             <p className={css.rowBudget}>
@@ -197,10 +226,13 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
                 ? t('planBudgetPool', { usd: usd(plan.poolUsd, locale) })
                 : t('planBudget', { usd: usd(row.capUsd, locale) })}
             </p>
+            {/* The slider's range is the model's own cap, so its length never
+                changes as other rows take from the plan; a drag that would
+                overrun the pool stops at what is left instead. */}
             <input id={sliderId} className={css.slider} type="range"
-              min={0} max={Math.max(ceiling, allocation)} step={STEP_USD}
+              min={0} max={row.capUsd ?? plan.poolUsd} step={STEP_USD}
               value={row.pinned ? row.pinnedUsd : allocation}
-              disabled={!adjustable || !isChecked || ceiling <= 0}
+              disabled={!adjustable || !isChecked}
               aria-label={t('planSliderLabel', { model: row.name })}
               onChange={event => { setAllocation(row, Number(event.target.value)) }} />
           </div>
@@ -210,7 +242,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       <div className={css.footer}>
         <div>
           <p className={css.footerLabel}>{t('planTotalLabel')}</p>
-          <p className={css.footerValue}>{t('planTotalValue', { count: count(totalRequests, locale) })}</p>
+          <p className={css.footerValue}>{t('planTotalValue', { count: count(displayRequests(totalRequests), locale) })}</p>
         </div>
         <p className={css.footerNote}>
           {t('planWindowNote', { five: count(plan.fiveHourPct ?? 0, locale), weekly: count(plan.weeklyPct ?? 0, locale) })}
