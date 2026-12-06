@@ -66,31 +66,36 @@ describe('release body', () => {
     expect(cjk).toBeLessThan(englishHalf.length / 100)
   })
 
-  it('ends with a compare link to the previous tag', () => {
-    // A shallow clone (`actions/checkout` without `fetch-depth: 0`) has no tags,
-    // and the generator then omits the link rather than inventing a previous
-    // version. Assert the shape when tags are present, and the absence of a
-    // dangling comparison when they are not.
-    const lines = body.trim().split('\n')
-    const last = lines.at(-1) ?? ''
-    if (last.startsWith('Full Changelog: ')) {
-      expect(last).toBe('Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v0.5.2...v0.6.0')
-    } else {
-      expect(last).toMatch(/^- /)
-    }
+  it('ends with a compare link to the previous version', () => {
+    // The previous version comes from the changelog headings, not from git
+    // tags, so the link is generated in any clone, including a shallow
+    // checkout with no tags fetched. Assert it unconditionally: a missing
+    // link here is a generator regression, not a clone artifact.
+    expect(body.trim().split('\n').at(-1))
+      .toBe('Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v0.5.2...v0.6.0')
   })
 
   it('folds an indented continuation into its own bullet', () => {
     // A bullet written across several indented lines used to be split into a
     // stray paragraph, which landed *after* the compare link. Every version's
     // body must end there, and no continuation may survive as its own block.
-    for (const version of versionsOf(cn)) {
+    const all = versionsOf(cn)
+    for (const [index, version] of all.entries()) {
       const rendered = releaseBody(version)
       const lines = rendered.trim().split('\n')
       const last = lines.at(-1)
-      // The last line is either the compare link or, for the first release, a
-      // bullet; it is never a dangling prose line.
-      expect(last === undefined ? '' : last).toMatch(/^(Full Changelog: |[-*] )/)
+      // Every release but the first ends with the compare link to the version
+      // below it in the changelog; the first release has nothing to compare
+      // against and ends with a bullet. Either way it is never a dangling
+      // prose line.
+      const previous = all[index + 1]
+      if (previous === undefined) {
+        expect(last === undefined ? '' : last).toMatch(/^[-*] /)
+      } else {
+        expect(last).toBe(
+          `Full Changelog: https://github.com/miluli-web/dsh-openkodo/compare/v${previous}...v${version}`,
+        )
+      }
     }
   })
 
