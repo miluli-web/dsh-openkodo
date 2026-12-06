@@ -1,6 +1,6 @@
 {
   "name": "dsh-openkodo",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "OpenKodo model provider, quota insight and multi-account console for DeepSeek Harness",
   "icon": "assets/icon.svg",
   "type": "module",

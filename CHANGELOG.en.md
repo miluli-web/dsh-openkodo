@@ -8,6 +8,23 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- **A five-card usage summary at the top of the Overview tab**: plan used, credits left, requests, tokens and the plan itself. The tab used to open straight onto the account card, so answering "how much is left this month" meant scrolling to the quota windows and subtracting three figures by hand; it now reads at a glance.
+  Every figure comes from `GET /api/plugin/usage` — the `usage` block and the credit fields. The plugin only converts what the gateway states in pieces: the plan percentage is recomputed from the two dollar amounts the card shows, so `$6.86 / $100.00` can never sit above a separately-rounded third number.
+- **`KodoPeriodTotals`**: the contract gained this period's cumulative requests, input tokens and output tokens, read by `src/usage.ts` from `usage.requests` / `usage.input_tokens` / `usage.output_tokens`. A missing or malformed `usage` block drops only the totals, never the window reading — the windows are what the page's alarms depend on.
+- **`src/client/usage-summary.ts`**: the card arithmetic as pure functions that need no rendering, plus `formatCompact` for `2.3K` / `812.8M` (exact below a thousand, one decimal from a thousand up, trailing `.0` dropped).
+
+### Changed
+
+- **A card with no data is omitted rather than shown as zero**: on a dashboard "genuinely zero" and "unknown" look identical. A wallet-only account has a balance but no plan pool, where `0%` would be a false statement; requests and tokens are absent the same way when the gateway sends no `usage` block.
+
+### Verification
+
+Rendered against a real gateway payload: `credits_included_micros: 100000000`, `credits_remaining_micros: 93446687`, `input_tokens: 811446030`, `output_tokens: 1317528`, `requests: 2250` produced `6.6%` / `$6.55 / $100.00` / `$93.45` / `2.3K` / `812.8M` / `811.4M in / 1.3M out`. `tests/overview-summary-live.client.spec.tsx` pins that payload as a regression case.
+
 ## [0.6.1] - 2026-12-06
 
 ### Changed

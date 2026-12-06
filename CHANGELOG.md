@@ -5,6 +5,23 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-06
+
+### Added
+
+- **概览页顶部五张用量卡片**：套餐已用、用量余额、请求数、TOKENS、套餐。此前概览页直接进账号卡片，读者要回答「这个月还剩多少」得先滚到额度窗口、再自己把三个窗口的数字相减；现在一眼就能读到。
+  每张卡的数字都直接来自网关 `GET /api/plugin/usage` 的 `usage` 子对象与额度字段，插件只做「网关分开给出的部分」的换算：套餐百分比由卡片上显示的两张金额反算，所以 `$6.86 / $100.00` 下面一定是 `6.9%`，不会出现独立计算导致的第三个数。
+- **`KodoPeriodTotals`**：契约新增本周期累计（请求数、输入 token、输出 token），由 `src/usage.ts` 从 `usage.requests` / `usage.input_tokens` / `usage.output_tokens` 读出。`usage` 块缺失或字段不是非负整数时只丢弃累计值，不影响窗口读数——窗口是页面上告警的依据，不能被一个统计块拖垮。
+- **`src/client/usage-summary.ts`**：把五张卡的换算抽成不依赖渲染的纯函数，`formatCompact` 负责 `2.3K` / `812.8M` 这类压缩显示（千以下精确、千与百万保留一位小数、去掉多余的 `.0`）。
+
+### Changed
+
+- **缺数据的卡片直接不显示，而不是显示 0**：仪表盘上「真的是 0」和「不知道」长得一模一样。钱包账户只有余额、没有套餐池，那里显示 `0%` 会是错的；请求数与 TOKENS 在网关不给 `usage` 时同样缺省。
+
+### Verification
+
+用真实网关返回的载荷实测渲染：`credits_included_micros: 100000000`、`credits_remaining_micros: 93446687`、`input_tokens: 811446030`、`output_tokens: 1317528`、`requests: 2250`，页面得到 `6.6%` / `$6.55 / $100.00` / `$93.45` / `2.3K` / `812.8M` / `811.4M in / 1.3M out`。`tests/overview-summary-live.client.spec.tsx` 把这份真实载荷钉成回归用例。
+
 ## [0.6.1] - 2026-12-06
 
 ### Changed
