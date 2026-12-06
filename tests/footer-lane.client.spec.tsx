@@ -70,37 +70,15 @@ describe('shared footer lane contract', () => {
     expect(card.get('z-index')).toBe('40')
     // It opens upward from the seat so the sidebar's own footer stays clear.
     expect(card.get('bottom')).toBe('calc(100% + 6px)')
-    // Centred on the seat, because a left-anchored 248px card would push past the
+    // Centred on the seat, because a left-anchored 216px card would push past the
     // sidebar's own clipped edge.
     expect(card.get('left')).toBe('50%')
   })
 
   it('gives the card a fixed reading width of its own', () => {
-    // Free of the lane, the card can use the width three window rows need. It is
-    // also sized for its head: the wordmark, the account badge and the two
-    // buttons need 240px plus padding, and at 216px the title read `OpenKo...`.
-    const card = declarations(CARD)
-    expect(card.get('width')).toBe('248px')
-    // Capped against the sidebar, not only the viewport, so a narrow sidebar
-    // shrinks the card instead of letting it overflow.
-    expect(card.get('max-width')).toBe('min(calc(100vw - 24px), calc(100% + 32px))')
-  })
-
-  it('is wide enough for its head to read in full', () => {
-    // The head holds the wordmark, the account badge and two buttons. A card
-    // narrower than their sum truncates the title, which is what 216px did.
-    // The selectors carry their `{`: `.sidebarRefresh` alone matches the
-    // `[data-close]` variant first, which declares no `flex`.
-    const title = declarations('.sidebarHead > strong {')
-    const badge = declarations('.sidebarBadge {')
-    const button = declarations('.sidebarRefresh {')
-    // The pieces all have to be able to shrink on a narrow sidebar...
-    expect(title.get('flex')).toBe('0 1 auto')
-    expect(title.get('text-overflow')).toBe('ellipsis')
-    expect(badge.get('min-width')).toBe('0')
-    expect(button.get('flex')).toBe('none')
-    // ...while the card's own width gives them room in the common case.
-    expect(declarations(CARD).get('width')).toBe('248px')
+    // Free of the lane, the card can use the width three window rows need.
+    expect(declarations(CARD).get('width')).toBe('216px')
+    expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
   })
 
   it('shows only while opened, so nothing can reopen what was just closed', () => {

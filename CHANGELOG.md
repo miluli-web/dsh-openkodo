@@ -7,7 +7,6 @@
 
 ### Fixed
 
-- **侧栏额度卡片标题被截断**：卡片宽度 216px 装不下「OpenKodo + 账号徽章 + 刷新 + 收起」四个元素（合计约 240px），标题显示成 `OpenKo...`。宽度改为 248px，并把上限从只受视口约束改为同时受侧栏宽度约束，窄侧栏下卡片收缩而不是溢出。
 - **`CHANGELOG.en.md` 未随包发布**：`package.json` 的 `files[]` 只列了 `CHANGELOG.md`，英文版一直没进安装包。已补入，`scripts/check-pack.mjs` 的必含路径同步加上一条。
 - **发布说明的对比链接不再依赖 git 标签**：`scripts/release-notes.mjs` 改为从 `CHANGELOG.md` 的版本标题推导上一版本，浅克隆（无标签）下也能生成 `Full Changelog` 链接；仓库地址在读不到 git remote 时回退到 `package.json` 的 `repository.url`。`tests/release-notes.spec.ts` 恢复对对比链接的无条件断言并逐版本钉死期望链接；compat 任务不再重复跑发布说明测试（它测的是发布工具而非宿主兼容性，core 已在四种 OS/Node 组合上覆盖）。
 

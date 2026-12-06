@@ -10,7 +10,6 @@ the same releases and are kept in step.
 
 ### Fixed
 
-- **The sidebar quota card's title was truncated**: 216px could not hold the wordmark, the account badge, the refresh button and the collapse button (about 240px together), so the title read `OpenKo...`. The card is 248px now, and its cap follows the sidebar's width as well as the viewport's, so a narrow sidebar shrinks the card instead of letting it overflow.
 - **`CHANGELOG.en.md` did not ship with the package**: `package.json`'s `files[]` listed only `CHANGELOG.md`, so the English edition never reached the install package. It is listed now, and `scripts/check-pack.mjs` requires it.
 - **The release-notes compare link no longer depends on git tags**: `scripts/release-notes.mjs` now derives the previous version from the `CHANGELOG.md` version headings, so the `Full Changelog` link renders in a shallow, tagless clone too; the repository falls back to `package.json`'s `repository.url` when no git remote answers. `tests/release-notes.spec.ts` asserts the compare link unconditionally again and pins the exact expected link for every version; compat runs no longer repeat the release-notes suite (it exercises release tooling, not Host compatibility, and core already runs it across four OS/Node combinations).
 
