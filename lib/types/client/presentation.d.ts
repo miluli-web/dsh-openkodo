@@ -112,6 +112,7 @@ export declare const en: {
     usageLastUpdated: string;
     usageRetry: string;
     usageRefresh: string;
+    sidebarQuotaCollapse: string;
     usageRefreshing: string;
     nav: string;
     titleLabel: string;

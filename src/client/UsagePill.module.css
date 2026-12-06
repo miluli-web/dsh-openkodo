@@ -206,14 +206,15 @@ button.accChip:disabled { opacity: .5; cursor: default; }
    the footer lane never changes shape because this plugin is installed. */
 .sidebarRoot[data-wide='true'] { flex: none; width: 36px; min-width: 36px; }
 .sidebarRoot[data-wide='false'] { flex: none; width: 36px; min-width: 36px; height: 36px; }
-/* The card leaves the flow and opens upward from its seat, the way the composer
-   popover does. Hidden by default and shown on hover, keyboard focus, or the
-   explicit `data-open` the seat button toggles — hover alone would leave it
-   unreachable by keyboard and by touch.
-   It is anchored at the seat's left edge, which sits near the sidebar's own
-   inline padding, so `left: 0` would push 216px of card past the sidebar and get
-   clipped. An inline-start offset of the seat's own width centres it under the
-   sidebar instead, and `max-width` keeps it inside on a narrow window. */
+/* The card leaves the flow and opens upward from its seat, because the footer
+   row is shared with every other plugin's action and a multi-row card there
+   takes its width from them.
+   It is open by default: the reader switched the sidebar quota on, so hiding the
+   reading behind a hover would undo that. The seat and the card's own close
+   button both collapse it.
+   The card itself must not clip: its account picker opens upward from inside the
+   card, so `overflow` here would cut the menu off. The height cap therefore lives
+   on the inner content wrapper (`.sidebarCardBody`), which scrolls instead. */
 .sidebarRoot[data-wide='true'] .sidebarCard {
   position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 50%;
   width: 216px; max-width: calc(100vw - 24px);
@@ -222,19 +223,33 @@ button.accChip:disabled { opacity: .5; cursor: default; }
   transform: translateX(-50%) translateY(4px);
   transition: opacity .14s ease, transform .14s ease, visibility 0s linear .14s;
 }
-.sidebarRoot[data-wide='true']:hover .sidebarCard,
-.sidebarRoot[data-wide='true']:focus-within .sidebarCard,
+/* A short window is the only thing that needs the cap: the card opens upward from
+   a footer at the bottom of the pane, so an uncapped tall card would run off the
+   top. Scrolling lives here, one level inside the picker's own layer. */
+.sidebarRoot[data-wide='true'] .sidebarCard > .sidebarCardBody {
+  display: flex; flex-direction: column; gap: 11px;
+  max-height: min(70vh, 320px); overflow: hidden auto;
+}
 .sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard,
 .sidebarRoot[data-wide='true'] .sidebarCard:focus-within {
   opacity: 1; visibility: visible; pointer-events: auto;
   transform: translateX(-50%) translateY(0);
   transition: opacity .14s ease, transform .14s ease, visibility 0s;
 }
+/* Hover reveals a collapsed card for a glance without committing to it; the seat
+   click or the close button is what changes the state. */
+.sidebarRoot[data-wide='true']:hover .sidebarCard {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+  transition: opacity .14s ease, transform .14s ease, visibility 0s;
+}
+/* The close button sits at the head's trailing edge, matching the refresh glyph. */
+.sidebarRefresh[data-close] { margin-left: -2px; }
 @media (prefers-reduced-motion: reduce) {
   .sidebarRoot[data-wide='true'] .sidebarCard { transition: none; transform: translateX(-50%); }
 }
 .sidebarCard, .sidebarIcon { box-sizing: border-box; border: 1px solid var(--kodo-border); background: var(--kodo-surface); color: var(--kodo-text); font: inherit; }
-.sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 11px; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
+.sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
 .sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
 /* The wordmark must yield before a neighbour in the lane loses its own seat:
    `flex: none` + `nowrap` made the card's min-content width larger than the

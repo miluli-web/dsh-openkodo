@@ -81,15 +81,27 @@ describe('shared footer lane contract', () => {
     expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
   })
 
-  it('stays hidden until opened, and reachable without hover', () => {
+  it('opens by default, and stays reachable without hover', () => {
     const card = declarations(CARD)
+    // The reader switched the sidebar quota on, so the reading starts visible;
+    // hover is only a glance-peek for a card the reader collapsed.
     expect(card.get('visibility')).toBe('hidden')
-    // Hover alone would strand keyboard and touch users, so an explicit
-    // `data-open` (set by the seat button) opens it too.
     const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(clean).toContain(":hover .sidebarCard")
-    expect(clean).toContain(":focus-within .sidebarCard")
     expect(clean).toContain("[data-open='true'] .sidebarCard")
+    expect(clean).toContain(":hover .sidebarCard")
+    // Focused content inside the card keeps it open while the reader tabs it.
+    expect(clean).toContain('.sidebarCard:focus-within')
+  })
+
+  it('caps its height on the inner body, so the account picker is not clipped', () => {
+    // It opens upward from a footer at the bottom of the pane, so an uncapped
+    // card would run off the top on a small window. The cap and the scroll live
+    // on the body rather than the card, because the card's own account picker
+    // opens upward from inside it and `overflow` on the card would cut it off.
+    expect(declarations(CARD).has('overflow')).toBe(false)
+    const body = declarations(".sidebarRoot[data-wide='true'] .sidebarCard > .sidebarCardBody")
+    expect(body.get('max-height')).toBe('min(70vh, 320px)')
+    expect(body.get('overflow')).toBe('hidden auto')
   })
 
   it('respects a reduced-motion preference', () => {

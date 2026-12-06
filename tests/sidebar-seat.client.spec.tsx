@@ -69,18 +69,21 @@ describe('sidebar seat', () => {
     const { container } = render(<SidebarQuota {...propsOf()} />)
     const seat = await seatOf(container)
     expect(seat.tagName).toBe('BUTTON')
-    expect(seat.getAttribute('aria-expanded')).toBe('false')
+    // Open by default: the reader already switched the sidebar quota on.
+    expect(seat.getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('opens the floating card without relying on hover', async () => {
+  it('collapses and reopens from the seat, without relying on hover', async () => {
     const { container } = render(<SidebarQuota {...propsOf()} />)
     const seat = await seatOf(container)
     const root = container.querySelector('[data-wide]') as HTMLElement
     // Touch and keyboard users get no hover, so the seat itself must open it.
-    expect(root.getAttribute('data-open')).toBe('false')
+    expect(root.getAttribute('data-open')).toBe('true')
+    fireEvent.click(seat)
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('false') })
+    expect(seat.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(seat)
     await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
-    expect(seat.getAttribute('aria-expanded')).toBe('true')
   })
 
   it('keeps the whole reading inside the card', async () => {
@@ -89,6 +92,19 @@ describe('sidebar seat', () => {
     // The card only moved out of the row; it did not lose content.
     expect(screen.getByText(en.usage_weekly)).toBeTruthy()
     expect(screen.getByText(en.usage_monthly)).toBeTruthy()
+  })
+
+  it('collapses from the close button inside the card', async () => {
+    const { container } = render(<SidebarQuota {...propsOf()} />)
+    const seat = await seatOf(container)
+    const root = container.querySelector('[data-wide]') as HTMLElement
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
+    const close = container.querySelector('[data-close]') as HTMLButtonElement
+    expect(close).toBeTruthy()
+    // A card that opens by default must offer its own way back to the seat.
+    fireEvent.click(close)
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('false') })
+    expect(seat.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('renders nothing when the reader has the sidebar card switched off', async () => {

@@ -618,7 +618,11 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const [switchFailed, setSwitchFailed] = useState(false)
   // The sidebar card floats above the footer lane rather than sitting in it, so
   // it needs an explicit opener for touch and keyboard, where hover cannot reach.
-  const [seatOpen, setSeatOpen] = useState(false)
+  // The sidebar card is opened by default: the reader switched the sidebar quota
+  // on, so hiding the reading behind a hover would undo that choice. The seat
+  // toggles it and the card carries its own close button, so there is a way back
+  // to the icon-only seat.
+  const [seatOpen, setSeatOpen] = useState(true)
   const [view, setView] = useState<'usage' | 'accounts'>('usage')
   const [rovingIndex, setRovingIndex] = useState(0)
   const [accountQuotas, setAccountQuotas] = useState<Readonly<Record<string, KodoUsage | 'failed'>>>({})
@@ -879,7 +883,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
       onClick={sidebar ? undefined : () => {
         if (open) { setOpen(false); focusTrigger() } else { setView('usage'); setOpen(true) }
       }}>
-      {variant === 'sidebar' ? <>
+      {variant === 'sidebar' ? <span className={css.sidebarCardBody}>
         <span className={css.sidebarHead}>
           <strong>OpenKodo</strong>
           <span className={css.sidebarHeadRight}>
@@ -891,6 +895,13 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
               title={t(refreshing ? 'usageRefreshing' : 'usageRefresh')}
               onClick={() => { retry.current() }}>
               <RefreshIcon />
+            </button>
+            {/* A card that is open by default needs a way back to the icon seat,
+                otherwise it covers the sidebar until the reader toggles it. */}
+            <button type="button" className={css.sidebarRefresh} data-close=""
+              aria-label={t('sidebarQuotaCollapse')} title={t('sidebarQuotaCollapse')}
+              onClick={() => { setSeatOpen(false) }}>
+              <ChevronDown />
             </button>
           </span>
         </span>
@@ -915,7 +926,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
         {usage?.lastSwitch ? <span className={css.sidebarNote} role="status">
           {failoverNoticeText(usage.lastSwitch, accounts, t)}
         </span> : null}
-      </> : variant === 'sidebar-icon' ? (usage
+      </span> : variant === 'sidebar-icon' ? (usage
         ? <QuotaMark usage={usage} size={17} />
         : <KodoMark size={17} />)
         : usage ? <UsageTriggerContent style={pillStyle} rolling={usage.rolling} weekly={usage.weekly} monthly={usage.monthly}
