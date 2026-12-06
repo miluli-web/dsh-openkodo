@@ -22,7 +22,7 @@ const DICTIONARIES = { zh, ja, de, fr, es } as const
  */
 const IDENTICAL = [
   'nav', 'titleLabel', 'navLabel', 'pageTitle',
-  'kodoPlan_go', 'kodoPlan_pro', 'kodoPlan_max',
+  'kodoPlan_lite', 'kodoPlan_go', 'kodoPlan_pro', 'kodoPlan_max',
   'usageCredits', 'usageRequestsCount', 'accountRankBackup',
   'modelBadgeTitle', 'usageFreeCompactUnknown',
 ] as const
@@ -66,6 +66,15 @@ describe('dictionaries', () => {
       for (const key of IDENTICAL) {
         expect([code, key, String(dictionary[key])]).toEqual([code, key, String(en[key])])
       }
+    }
+  })
+
+  it('states a price on every plan label, so none reads as a bare name', () => {
+    // The plan selector compares tiers side by side, so a label without its
+    // price is the odd one out — which is how `Lite` shipped next to `Go ($9.9)`
+    // and `Pro ($19.9)`.
+    for (const key of ['kodoPlan_lite', 'kodoPlan_go', 'kodoPlan_pro', 'kodoPlan_max'] as const) {
+      expect(String(en[key]), key).toMatch(/\(\$[\d.]+\)$/)
     }
   })
 
