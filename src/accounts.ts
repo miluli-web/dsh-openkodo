@@ -15,7 +15,10 @@ import {
   parseAccountCommand,
   type AccountCommand,
   type KodoPlan,
+  type KodoPlanCode,
   parseKodoUsage,
+  parseKodoAllowances,
+  type KodoAllowances,
   type KodoUsage,
   type KodoRequestCredits,
   type KodoLastFailure,
@@ -113,7 +116,7 @@ function accountIdentity(config: OpenKodoConfig): string {
 }
 
 /** The profile plan mirrors the first account's own tier, so the picker never contradicts it. */
-function syncedPlanPatch(accounts: readonly KodoAccount[], previousPlan: KodoPlan | undefined): { kodoPlan: KodoPlan } | Record<string, never> {
+function syncedPlanPatch(accounts: readonly KodoAccount[], previousPlan: KodoPlanCode | undefined): { kodoPlan: KodoPlanCode } | Record<string, never> {
   const nextPlan = accounts[0]?.plan ?? (previousPlan && previousPlan !== DEFAULT_KODO_PLAN ? DEFAULT_KODO_PLAN : undefined)
   return nextPlan ? { kodoPlan: nextPlan } : {}
 }
@@ -434,6 +437,12 @@ export class KodoAccountsService extends TypertRemoteService {
 
 const USAGE_MAX_BYTES = 1024 * 1024
 
+/** The plans document is larger than a usage reading but still small. */
+const ALLOWANCES_MAX_BYTES = 2 * 1024 * 1024
+
+/** Published plans change rarely, so one read serves every planner view. */
+const ALLOWANCES_TTL_MS = 30 * 60_000
+
 /** OpenKodo allows 60 usage reads a minute per account and caches for ~10 s. */
 export const USAGE_MIN_INTERVAL_MS = 10_000
 
@@ -484,6 +493,8 @@ function patchMonthlyWindow(window: UsageWindow, remaining: number): UsageWindow
 export class KodoUsageService extends TypertRemoteService {
   private readonly identities = new Map<string, UsageIdentity>()
   private readonly transport: ProxyTransport
+  private allowances: { value: KodoAllowances } | undefined
+  private allowancesUntil = 0
 
   constructor(ctx: Context, private readonly options: UsageOptions) {
     super(ctx, 'openkodoUsage')
@@ -514,6 +525,50 @@ export class KodoUsageService extends TypertRemoteService {
       throw new RemoteError('gateway/bad-request', 'Unknown OpenKodo account', {})
     }
     return this.readRef(ref)
+  }
+
+  /**
+   * The per-model spend allowances OpenKodo publishes for every tier.
+   *
+   * The endpoint is public, carries no account state and changes only when the
+   * gateway re-publishes its plans, so one answer is reused for a long while
+   * rather than fetched per page view. A failure keeps the last good answer: a
+   * planner showing slightly stale caps is better than one that cannot open.
+   * @returns the published allowances.
+   */
+  async readAllowances(): Promise<KodoAllowances> {
+    if (this.allowances && Date.now() < this.allowancesUntil) return this.allowances.value
+    const origin = this.options.baseURL().replace(/\/v1$/, '')
+    const endpoint = diagnosticURL(`${origin}/api/public/plans`)
+    const signal = AbortSignal.timeout(10_000)
+    let result: Awaited<ReturnType<typeof fetchJsonResponse>>
+    try {
+      result = await fetchJsonResponse(`${origin}/api/public/plans`, {
+        headers: { ...attributionHeaders(), Accept: 'application/json' },
+        signal,
+        redirect: 'error',
+      }, ALLOWANCES_MAX_BYTES, 'identity', this.transport.forProxy(this.options.proxyURL?.() ?? ''))
+    } catch (error: unknown) {
+      if (this.allowances) return this.allowances.value
+      const invalid = error instanceof SyntaxError || error instanceof RangeError
+      throw new RemoteError('openkodo/allowances-unavailable', `Could not read ${endpoint}: ${transportFailure(error)}`, {
+        retryable: true, retainPrevious: !invalid,
+      }, { cause: error })
+    }
+    const { response, body } = result
+    if (!response.ok) {
+      if (this.allowances) return this.allowances.value
+      throw new RemoteError('openkodo/allowances-unavailable',
+        `OpenKodo allowances unavailable (HTTP ${response.status})`, {
+          retryable: response.status === 408 || response.status === 429 || response.status >= 500,
+          retainPrevious: response.status === 408 || response.status === 429 || response.status >= 500,
+          status: response.status,
+        })
+    }
+    const value = parseKodoAllowances(body)
+    this.allowances = { value }
+    this.allowancesUntil = Date.now() + ALLOWANCES_TTL_MS
+    return value
   }
 
   /**

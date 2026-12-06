@@ -37,10 +37,24 @@ export declare const DEFAULT_USAGE_PILL_STYLE: UsagePillStyle;
 export declare const DEFAULT_USAGE_PILL_BORDER = true;
 /** Default visibility of per-model request estimates in the conversation model selector. */
 export declare const DEFAULT_SHOW_MODEL_BADGE = true;
-/** OpenKodo subscription tiers. */
-export declare const KODO_PLANS: readonly ["go", "pro", "max"];
+/** OpenKodo subscription tiers this plugin knows the published caps of. */
+export declare const KODO_PLANS: readonly ["lite", "go", "pro", "max"];
 export type KodoPlan = typeof KODO_PLANS[number];
 export declare const DEFAULT_KODO_PLAN: KodoPlan;
+/**
+ * A tier code as OpenKodo reports it.
+ *
+ * The known tiers are listed so an editor still completes them, and any other
+ * well-formed code is accepted. A plan the gateway adds later must never make
+ * this plugin reject a stored account or refuse to load the profile — which is
+ * exactly what a closed list did when `lite` appeared: `assertAccounts` threw
+ * and every account became unusable.
+ */
+export type KodoPlanCode = KodoPlan | (string & {});
+/** A tier code: lower-case, short, and free of anything that could reach a URL. */
+export declare const KODO_PLAN_CODE_PATTERN: RegExp;
+/** Whether a value is shaped like a tier code, known or not. */
+export declare function isKodoPlanCode(value: unknown): value is KodoPlanCode;
 /** Published list prices and credit caps of one tier, in US dollars. */
 export interface KodoPlanInfo {
     /** Monthly subscription price. */
@@ -53,19 +67,27 @@ export interface KodoPlanInfo {
     readonly weeklyUsd: number;
 }
 /**
- * The pricing page's published caps. The usage endpoint reports the caps that
- * actually apply, so these values only back estimates made without live usage
- * and the plan labels shown in the UI.
+ * The pricing page's published caps, read from `GET /api/public/plans`.
+ *
+ * The usage endpoint reports the caps that actually apply, so these values only
+ * back estimates made without live usage and the plan labels shown in the UI.
+ * `scripts/check-plans.mjs` diffs this table against that endpoint, because a
+ * silent drift here is invisible until a reader's estimate is wrong.
  */
 export declare const KODO_PLAN_INFO: Readonly<Record<KodoPlan, KodoPlanInfo>>;
+/** Whether a value names a tier whose published caps this plugin knows. */
 export declare function isKodoPlan(value: unknown): value is KodoPlan;
 /** Client-safe account metadata. Secrets stay in the host credential service. */
 export type KodoAccount = {
     id: string;
     name: string;
     apiKeyEnv: string;
-    /** Optional display-only subscription tier used for per-model request estimates. */
-    plan?: KodoPlan;
+    /**
+     * Optional display-only subscription tier used for per-model request estimates.
+     * Stored as a code rather than a known tier so a plan added upstream survives
+     * a round trip; an unknown code falls back for estimates via {@link accountPlanOf}.
+     */
+    plan?: KodoPlanCode;
 };
 /** Resolve one account's display-only tier, falling back to the profile default. */
 export declare function accountPlanOf(account: Pick<KodoAccount, 'plan'> | undefined, fallback?: KodoPlan): KodoPlan;
@@ -85,7 +107,7 @@ export interface AccountSettings {
     /** Omission/null preserves the legacy credential; an explicit empty list removes all accounts. */
     accounts?: readonly KodoAccount[] | null;
     autoSwitch?: boolean;
-    kodoPlan?: KodoPlan;
+    kodoPlan?: KodoPlanCode;
 }
 export declare function accountRefOf(settings: AccountSettings): string;
 /** Promote one account while preserving every other account's relative order. */
@@ -187,7 +209,7 @@ export interface OpenKodoConfig {
     /** Draw an outer border and background frame around the conversation input's quota trigger. */
     usagePillBorder: boolean;
     /** Active OpenKodo subscription tier for per-model request estimates. */
-    kodoPlan: KodoPlan;
+    kodoPlan: KodoPlanCode;
     /** Per-model picker switches; absent entries default to enabled unless deprecated. */
     modelVisibility?: Record<string, boolean>;
     /** Legacy credential reference, kept in sync with the first/current account. */
@@ -522,6 +544,40 @@ export interface KodoUnavailableModel {
  * @returns the validated totals.
  */
 export declare function parsePeriodTotals(value: unknown): KodoPeriodTotals;
+/** Request counts one tier buys when the whole plan is spent on one model. */
+export interface KodoAllowanceRequests {
+    /** Requests the rolling 5-hour window allows. */
+    fiveHour?: number;
+    /** Requests the billing period allows. */
+    monthly?: number;
+}
+/**
+ * What one tier may spend on each model, as OpenKodo publishes it.
+ *
+ * The caps are not independent budgets: every model draws on the one shared
+ * pool, and a cap is that model's share of it. Spending half of one model's cap
+ * therefore halves what every other model may still spend, which is what the
+ * gateway's own planner shows. `enforced` false means the gateway publishes no
+ * caps at all, and a model absent from a tier is not included in it.
+ */
+export interface KodoAllowances {
+    /** Whether the gateway enforces per-model allowances. */
+    enforced: boolean;
+    /** Tier code -> model id -> the most that tier may spend on it, in US dollars. */
+    caps: Record<string, Record<string, number>>;
+    /** Tier code -> model id -> the requests that cap buys. */
+    requests: Record<string, Record<string, KodoAllowanceRequests>>;
+}
+/**
+ * Read `GET {origin}/api/public/plans`.
+ *
+ * The endpoint is public and carries far more than the allowances, so this keeps
+ * only the two maps the planner needs and drops anything malformed rather than
+ * failing: a planner without caps is still useful, a planner that throws is not.
+ * @param value - the parsed response body.
+ * @returns the published allowances.
+ */
+export declare function parseKodoAllowances(value: unknown): KodoAllowances;
 export declare function parseKodoUsage(value: unknown): KodoUsage;
 declare module '@deepseek-ai/dsh-typert-protocol' {
     interface RemoteErrorDetailsMap {
@@ -534,11 +590,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
             readonly source?: string;
             readonly lastSwitch?: KodoAccountSwitch;
         };
+        'openkodo/allowances-unavailable': {
+            readonly retryable: boolean;
+            readonly retainPrevious: boolean;
+            /** Upstream HTTP status of a refused plans read, when the gateway answered. */
+            readonly status?: number;
+        };
     }
     interface TypertRemoteNamespaceMap {
         openkodoUsage: {
             read(): Promise<RemoteResult<KodoUsage>>;
             readAccount(ref: string): Promise<RemoteResult<KodoUsage>>;
+            readAllowances(): Promise<RemoteResult<KodoAllowances>>;
         };
     }
 }
@@ -548,7 +611,7 @@ export type AccountCommand = {
     id: string;
     name: string;
     key: string;
-    plan?: KodoPlan;
+    plan?: KodoPlanCode;
 } | {
     kind: 'remove';
     ref: string;
@@ -573,7 +636,7 @@ export type AccountCommand = {
 } | {
     kind: 'set-plan';
     ref: string;
-    plan: KodoPlan;
+    plan: KodoPlanCode;
 };
 export declare function parseAccountCommand(value: unknown): AccountCommand;
 declare module '@deepseek-ai/dsh-typert-protocol' {

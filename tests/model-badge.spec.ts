@@ -77,6 +77,10 @@ describe('resolveActiveKodoPlan', () => {
     expect(resolveActiveKodoPlan({ apiKeyEnv: 'K_A', accounts: [pro, max] })).toBe('pro')
     expect(resolveActiveKodoPlan({ apiKeyEnv: 'K_A', kodoPlan: 'pro', accounts: [{ id: 'a', name: 'A', apiKeyEnv: 'K_A' }] })).toBe('pro')
     expect(resolveActiveKodoPlan({ apiKeyEnv: 'K_A', kodoPlan: 'pro', accounts: [{ id: 'a', name: 'A', apiKeyEnv: 'K_A', plan: 'lite' as never }] }))
+      .toBe('lite')
+    // A tier with no published caps falls back to the profile default rather
+    // than pricing against an undefined pool.
+    expect(resolveActiveKodoPlan({ apiKeyEnv: 'K_A', kodoPlan: 'pro', accounts: [{ id: 'a', name: 'A', apiKeyEnv: 'K_A', plan: 'enterprise' as never }] }))
       .toBe('pro')
     expect(resolveActiveKodoPlan({ kodoPlan: 'gold' as never })).toBe('go')
     expect(resolveActiveKodoPlan({})).toBe('go')

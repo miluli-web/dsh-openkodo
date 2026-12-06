@@ -8,10 +8,25 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### Added
+
+- **A "Month plan" tab**: divide one month's pool across models, with each slider showing the requests it buys. Models already used are checked and **pinned** to what they actually cost, so the sliders only divide what is left — the gateway's own planner can only be dragged from zero. Pinned amounts split the period's spend by each model's share of requests in the last 5 hours (OpenKodo reports per-model request counts for that window, not per-model spend for the period), and the tab says so. A tier switch previews what an upgrade would leave. Every model counts against its own cap and the bar draws one segment per model.
+
 ### Fixed
 
+- **The Lite tier is new and the Max caps moved up**: `KODO_PLANS` gained `lite` ($4.99/mo, $40 pool, $10 per 5 hours, $20 per week), and Max's 5-hour cap went from $250 to $400 while its weekly cap went from $500 to $625, all read from the official `GET /api/public/plans`. The plugin did not know `lite` before, so a Lite account was rejected outright by `assertAccounts` and its multiplier was priced against the wrong $100 pool.
+- **An unknown tier no longer makes the plugin reject accounts**: tier validation moved from "must be in the known list" to "must be a well-formed tier code". A plan the gateway adds later no longer takes the whole account list down; estimates fall back to the default tier instead. The cost is that a well-formed typo is accepted too — it only affects the pool an estimate uses, whereas rejecting a real new tier made every account unusable.
+- **A model's budget is no longer the whole pool**: the planner used `plan.poolUsd` as every model's budget, so Haiku showed $100 on Go where OpenKodo caps it at $20. The caps now come from `model_allowances` in `GET /api/public/plans` (`openkodoUsage.readAllowances`, cached for 30 minutes) and follow the gateway's shared-pool rule: spending half of one model's cap halves what every other model may still spend. A model a tier does not list reads "Not included" and cannot be allocated to; when the caps cannot be read the planner falls back to "every model may draw on the whole pool" and says so.
+- **Switching tiers no longer clears the plan**: an allocation now follows its model across a tier switch, clamped to the new cap, and a model the new tier does not cover loses its row and its allocation together — keeping it would claim pool that tier cannot spend.
+- **A slider keeps its length**: each range is fixed to the model's own cap, so taking pool in one row no longer shortens another row's slider; a drag that would overrun the plan stops at what is left. The previous version narrowed `max`, so filling one model made the next slider visibly shorter.
+- **The bar shows one segment per model**: segments follow the model list rather than the order they were dragged, alternate in tone, and pinned spend reads apart from chosen spend, so the bar says which models hold the plan instead of only how much of it is held.
+- **Request figures are stated in whole hundreds**: the value is still computed exactly from the counts the gateway publishes for each cap, and only the display is rounded, matching the gateway planner's own reading (8,835 reads as 8,800).
+- **The sidebar quota card's title was truncated**: its head holds the wordmark, the account badge and two buttons inside 216px, and at 15px those need about 197px in a 192px row, so the title read `OpenKo...`. The size is 13px now (about 188px). The ellipsis and the shrinkable width stay, so a narrower sidebar still yields the title rather than pushing a neighbour plugin out of the shared footer lane.
+- **The Lite label carried no price**: every other plan label states one (`Go ($9.9)`, `Pro ($19.9)`, `Max ($99)`), and `Lite` shipped as a bare name. It reads `Lite ($4.99)` now, and an assertion requires a price on every plan label.
 - **`CHANGELOG.en.md` did not ship with the package**: `package.json`'s `files[]` listed only `CHANGELOG.md`, so the English edition never reached the install package. It is listed now, and `scripts/check-pack.mjs` requires it.
-- **The release-notes compare link no longer depends on git tags**: `scripts/release-notes.mjs` now derives the previous version from the `CHANGELOG.md` version headings, so the `Full Changelog` link renders in a shallow, tagless clone too; the repository falls back to `package.json`'s `repository.url` when no git remote answers. `tests/release-notes.spec.ts` asserts the compare link unconditionally again and pins the exact expected link for every version; compat runs no longer repeat the release-notes suite (it exercises release tooling, not Host compatibility, and core already runs it across four OS/Node combinations).
+- **The release-notes compare link no longer depends on git tags**: `scripts/release-notes.mjs` now derives the previous version from the `CHANGELOG.md` version headings, so the `Full Changelog` link renders in a shallow, tagless clone too; the repository falls back to `package.json`'s `repository.url` when no git remote answers. `tests/release-notes.spec.ts` asserts the compare link unconditionally again and pins the exact expected link for every version; compat runs no longer repeat the release-notes suite.
 
 ## [0.7.0] - 2026-12-06
 

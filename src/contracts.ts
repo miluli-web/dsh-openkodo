@@ -69,12 +69,31 @@ export const DEFAULT_USAGE_PILL_BORDER = true
 /** Default visibility of per-model request estimates in the conversation model selector. */
 export const DEFAULT_SHOW_MODEL_BADGE = true
 
-/** OpenKodo subscription tiers. */
-export const KODO_PLANS = ['go', 'pro', 'max'] as const
+/** OpenKodo subscription tiers this plugin knows the published caps of. */
+export const KODO_PLANS = ['lite', 'go', 'pro', 'max'] as const
 
 export type KodoPlan = typeof KODO_PLANS[number]
 
 export const DEFAULT_KODO_PLAN: KodoPlan = 'go'
+
+/**
+ * A tier code as OpenKodo reports it.
+ *
+ * The known tiers are listed so an editor still completes them, and any other
+ * well-formed code is accepted. A plan the gateway adds later must never make
+ * this plugin reject a stored account or refuse to load the profile — which is
+ * exactly what a closed list did when `lite` appeared: `assertAccounts` threw
+ * and every account became unusable.
+ */
+export type KodoPlanCode = KodoPlan | (string & {})
+
+/** A tier code: lower-case, short, and free of anything that could reach a URL. */
+export const KODO_PLAN_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/
+
+/** Whether a value is shaped like a tier code, known or not. */
+export function isKodoPlanCode(value: unknown): value is KodoPlanCode {
+  return typeof value === 'string' && KODO_PLAN_CODE_PATTERN.test(value)
+}
 
 /** Published list prices and credit caps of one tier, in US dollars. */
 export interface KodoPlanInfo {
@@ -89,16 +108,21 @@ export interface KodoPlanInfo {
 }
 
 /**
- * The pricing page's published caps. The usage endpoint reports the caps that
- * actually apply, so these values only back estimates made without live usage
- * and the plan labels shown in the UI.
+ * The pricing page's published caps, read from `GET /api/public/plans`.
+ *
+ * The usage endpoint reports the caps that actually apply, so these values only
+ * back estimates made without live usage and the plan labels shown in the UI.
+ * `scripts/check-plans.mjs` diffs this table against that endpoint, because a
+ * silent drift here is invisible until a reader's estimate is wrong.
  */
 export const KODO_PLAN_INFO: Readonly<Record<KodoPlan, KodoPlanInfo>> = {
+  lite: { priceUsd: 4.99, monthlyUsd: 40, fiveHourUsd: 10, weeklyUsd: 20 },
   go: { priceUsd: 9.9, monthlyUsd: 100, fiveHourUsd: 25, weeklyUsd: 50 },
   pro: { priceUsd: 19.9, monthlyUsd: 250, fiveHourUsd: 50, weeklyUsd: 100 },
-  max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 250, weeklyUsd: 500 },
+  max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 400, weeklyUsd: 625 },
 }
 
+/** Whether a value names a tier whose published caps this plugin knows. */
 export function isKodoPlan(value: unknown): value is KodoPlan {
   return typeof value === 'string' && (KODO_PLANS as readonly string[]).includes(value)
 }
@@ -108,8 +132,12 @@ export type KodoAccount = {
   id: string
   name: string
   apiKeyEnv: string
-  /** Optional display-only subscription tier used for per-model request estimates. */
-  plan?: KodoPlan
+  /**
+   * Optional display-only subscription tier used for per-model request estimates.
+   * Stored as a code rather than a known tier so a plan added upstream survives
+   * a round trip; an unknown code falls back for estimates via {@link accountPlanOf}.
+   */
+  plan?: KodoPlanCode
 }
 
 /** Resolve one account's display-only tier, falling back to the profile default. */
@@ -138,7 +166,7 @@ export interface AccountSettings {
   /** Omission/null preserves the legacy credential; an explicit empty list removes all accounts. */
   accounts?: readonly KodoAccount[] | null
   autoSwitch?: boolean
-  kodoPlan?: KodoPlan
+  kodoPlan?: KodoPlanCode
 }
 
 export function accountRefOf(settings: AccountSettings): string {
@@ -174,7 +202,7 @@ export function assertAccounts(accounts: readonly KodoAccount[] | null | undefin
       || account.id.startsWith('legacy:') && account.id !== `legacy:${account.apiKeyEnv}`
       || typeof account.name !== 'string' || (!account.name.trim() && account.id !== `legacy:${account.apiKeyEnv}`) || account.name.length > 80
       || typeof account.apiKeyEnv !== 'string' || !ACCOUNT_REF_PATTERN.test(account.apiKeyEnv)
-      || (account.plan !== undefined && !isKodoPlan(account.plan))
+      || (account.plan !== undefined && !isKodoPlanCode(account.plan))
       || ids.has(account.id) || refs.has(account.apiKeyEnv)) throw new Error('Invalid or duplicate OpenKodo account')
     ids.add(account.id)
     refs.add(account.apiKeyEnv)
@@ -339,7 +367,7 @@ export interface OpenKodoConfig {
   /** Draw an outer border and background frame around the conversation input's quota trigger. */
   usagePillBorder: boolean
   /** Active OpenKodo subscription tier for per-model request estimates. */
-  kodoPlan: KodoPlan
+  kodoPlan: KodoPlanCode
   /** Per-model picker switches; absent entries default to enabled unless deprecated. */
   modelVisibility?: Record<string, boolean>
   /** Legacy credential reference, kept in sync with the first/current account. */
@@ -1020,6 +1048,87 @@ export function parsePeriodTotals(value: unknown): KodoPeriodTotals {
   }
   return { requests: read('requests'), inputTokens: read('inputTokens'), outputTokens: read('outputTokens') }
 }
+/** Request counts one tier buys when the whole plan is spent on one model. */
+export interface KodoAllowanceRequests {
+  /** Requests the rolling 5-hour window allows. */
+  fiveHour?: number
+  /** Requests the billing period allows. */
+  monthly?: number
+}
+
+/**
+ * What one tier may spend on each model, as OpenKodo publishes it.
+ *
+ * The caps are not independent budgets: every model draws on the one shared
+ * pool, and a cap is that model's share of it. Spending half of one model's cap
+ * therefore halves what every other model may still spend, which is what the
+ * gateway's own planner shows. `enforced` false means the gateway publishes no
+ * caps at all, and a model absent from a tier is not included in it.
+ */
+export interface KodoAllowances {
+  /** Whether the gateway enforces per-model allowances. */
+  enforced: boolean
+  /** Tier code -> model id -> the most that tier may spend on it, in US dollars. */
+  caps: Record<string, Record<string, number>>
+  /** Tier code -> model id -> the requests that cap buys. */
+  requests: Record<string, Record<string, KodoAllowanceRequests>>
+}
+
+function allowanceNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
+/**
+ * Read `GET {origin}/api/public/plans`.
+ *
+ * The endpoint is public and carries far more than the allowances, so this keeps
+ * only the two maps the planner needs and drops anything malformed rather than
+ * failing: a planner without caps is still useful, a planner that throws is not.
+ * @param value - the parsed response body.
+ * @returns the published allowances.
+ */
+export function parseKodoAllowances(value: unknown): KodoAllowances {
+  const source = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
+  const caps: KodoAllowances['caps'] = {}
+  const requests: KodoAllowances['requests'] = {}
+
+  const capsSource = source.model_allowances
+  if (capsSource && typeof capsSource === 'object' && !Array.isArray(capsSource)) {
+    for (const [tier, models] of Object.entries(capsSource as Record<string, unknown>)) {
+      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      const row: Record<string, number> = {}
+      for (const [model, micros] of Object.entries(models as Record<string, unknown>)) {
+        const amount = allowanceNumber(micros)
+        // Micro-dollars are the wire unit; a tier that lists a model with no
+        // usable amount is treated as not including it.
+        if (amount !== undefined && amount > 0) row[model] = amount / 1_000_000
+      }
+      if (Object.keys(row).length > 0) caps[tier] = row
+    }
+  }
+
+  const requestsSource = source.model_requests
+  if (requestsSource && typeof requestsSource === 'object' && !Array.isArray(requestsSource)) {
+    for (const [tier, models] of Object.entries(requestsSource as Record<string, unknown>)) {
+      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      const row: Record<string, KodoAllowanceRequests> = {}
+      for (const [model, counts] of Object.entries(models as Record<string, unknown>)) {
+        if (!counts || typeof counts !== 'object' || Array.isArray(counts)) continue
+        const fiveHour = allowanceNumber((counts as Record<string, unknown>).five_hour)
+        const monthly = allowanceNumber((counts as Record<string, unknown>).monthly)
+        if (fiveHour === undefined && monthly === undefined) continue
+        row[model] = { ...fiveHour === undefined ? {} : { fiveHour }, ...monthly === undefined ? {} : { monthly } }
+      }
+      if (Object.keys(row).length > 0) requests[tier] = row
+    }
+  }
+
+  // An enforced allowance map is the only reason to trust the caps; without one
+  // the gateway is saying every model may draw on the whole pool.
+  const enforced = source.allowances_enforced === true && Object.keys(caps).length > 0
+  return { enforced, caps, requests }
+}
+
 export function parseKodoUsage(value: unknown): KodoUsage {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo usage response')
   const source = value as Record<string, unknown>
@@ -1086,11 +1195,18 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       readonly source?: string
       readonly lastSwitch?: KodoAccountSwitch
     }
+    'openkodo/allowances-unavailable': {
+      readonly retryable: boolean
+      readonly retainPrevious: boolean
+      /** Upstream HTTP status of a refused plans read, when the gateway answered. */
+      readonly status?: number
+    }
   }
   interface TypertRemoteNamespaceMap {
     openkodoUsage: {
       read(): Promise<RemoteResult<KodoUsage>>
       readAccount(ref: string): Promise<RemoteResult<KodoUsage>>
+      readAllowances(): Promise<RemoteResult<KodoAllowances>>
     }
   }
 }
@@ -1099,6 +1215,11 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 const usageCodec = {
   mode: 'strict' as const, typeSymbol: 'dsh-openkodo#KodoUsage',
   schema: { parse: parseKodoUsage }, create: () => ({ parse: parseKodoUsage }),
+}
+
+const allowancesCodec = {
+  mode: 'strict' as const, typeSymbol: 'dsh-openkodo#KodoAllowances',
+  schema: { parse: parseKodoAllowances }, create: () => ({ parse: parseKodoAllowances }),
 }
 
 const parseRef = (value: unknown): string => {
@@ -1121,18 +1242,23 @@ export const usageRemote: TypertRemoteContribution = {
     service: 'openkodoUsage', namespace: 'openkodoUsage', method: 'readAccount',
     invocation: { kind: 'direct' }, parameters: [{ name: 'ref', wire: 'ref', source: 'json', codec: refCodec }],
     result: usageCodec,
+  }, {
+    id: 'dsh-openkodo#openkodoUsage/readAllowances',
+    service: 'openkodoUsage', namespace: 'openkodoUsage', method: 'readAllowances',
+    invocation: { kind: 'direct' }, parameters: [],
+    result: allowancesCodec,
   }],
 }
 
 export type AccountCommand =
-  | { kind: 'add'; id: string; name: string; key: string; plan?: KodoPlan }
+  | { kind: 'add'; id: string; name: string; key: string; plan?: KodoPlanCode }
   | { kind: 'remove'; ref: string }
   | { kind: 'select'; ref: string }
   | { kind: 'rename'; ref: string; name: string }
   | { kind: 'replace-key'; ref: string; key: string }
   | { kind: 'move'; ref: string; toIndex: number }
   | { kind: 'auto-switch'; value: boolean }
-  | { kind: 'set-plan'; ref: string; plan: KodoPlan }
+  | { kind: 'set-plan'; ref: string; plan: KodoPlanCode }
 
 export function parseAccountCommand(value: unknown): AccountCommand {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid account command')
@@ -1153,10 +1279,10 @@ export function parseAccountCommand(value: unknown): AccountCommand {
   if ('name' in row && (typeof row.name !== 'string' || !row.name.trim() || row.name.trim().length > 80)) throw new Error('Invalid account name')
   if ('key' in row && (typeof row.key !== 'string' || !row.key.trim())) throw new Error('Missing account credential')
   if (row.kind === 'add' && (typeof row.id !== 'string' || !/^[a-f0-9]{32}$/.test(row.id))) throw new Error('Invalid account operation ID')
-  if (row.kind === 'add' && row.plan !== undefined && !isKodoPlan(row.plan)) throw new Error('Invalid account plan')
+  if (row.kind === 'add' && row.plan !== undefined && !isKodoPlanCode(row.plan)) throw new Error('Invalid account plan')
   if (row.kind === 'move' && (!Number.isInteger(row.toIndex) || (row.toIndex as number) < 0)) throw new Error('Invalid account position')
   if (row.kind === 'auto-switch' && typeof row.value !== 'boolean') throw new Error('Invalid account switch')
-  if (row.kind === 'set-plan' && !isKodoPlan(row.plan)) throw new Error('Invalid account plan')
+  if (row.kind === 'set-plan' && !isKodoPlanCode(row.plan)) throw new Error('Invalid account plan')
   return { ...row } as AccountCommand
 }
 

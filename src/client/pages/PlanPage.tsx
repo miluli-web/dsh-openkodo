@@ -1,0 +1,265 @@
+/**
+ * Plan tab: divide one month's pool across models.
+ *
+ * The gateway's own planner is a blank what-if. This one starts from what the
+ * period already spent: a model with usage is checked and locked at its
+ * attributed cost, so the sliders only divide what is left. That makes the
+ * default view an answer rather than a question.
+ *
+ * Each model's own cap comes from the gateway too, and it is a share of the one
+ * shared pool rather than a private budget: spending half of one model's cap
+ * halves what every other model may still spend.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Switch } from '../primitives.ts'
+import { KODO_PLANS, isKodoPlan, type KodoAllowances, type KodoPlan } from '../../contracts.ts'
+import {
+  buildMonthPlan,
+  clampAllocation,
+  displayRequests,
+  planRequests,
+  planSegments,
+  totalPlannedRequests,
+  totalShare,
+  type PlanRow,
+} from '../plan-month.ts'
+import type { PageViewProps } from './types.ts'
+import css from './PlanPage.module.css'
+
+/** Slider granularity: a cent is finer than a reader can drag or read. */
+const STEP_USD = 0.01
+
+/** Whole-dollar figures, and cents once the amount is small enough to matter. */
+function usd(value: number, locale: string | undefined): string {
+  const digits = Math.abs(value) < 10 ? 2 : 0
+  return `$${value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
+}
+
+/** A request count, rounded the way the gateway's planner rounds it. */
+function count(value: number, locale: string | undefined): string {
+  return value.toLocaleString(locale, { maximumFractionDigits: 0 })
+}
+
+/**
+ * Render the Plan tab.
+ * @param props - the snapshot, the business face and the locale.
+ * @returns the planner, or a notice when no model has a usable tariff.
+ */
+export function PlanPage({ state, actions, locale }: PageViewProps) {
+  const t = actions.t
+  const loadModels = useRef(actions.loadModels)
+  loadModels.current = actions.loadModels
+  const loadAccounts = useRef(actions.loadAccounts)
+  loadAccounts.current = actions.loadAccounts
+  useEffect(() => {
+    if (state.status === 'ready' && state.models.status === 'idle') loadModels.current()
+  }, [state.status, state.models.status])
+  useEffect(() => { loadAccounts.current() }, [])
+
+  // The caps are published per tier, so one read answers every tier switch. A
+  // failure leaves the planner uncapped rather than empty: without caps every
+  // model may draw on the whole pool, which is what the gateway used to allow.
+  const readAllowances = actions.readers?.readAllowances
+  const [allowances, setAllowances] = useState<KodoAllowances | undefined>(undefined)
+  const allowanceReader = useRef(readAllowances)
+  allowanceReader.current = readAllowances
+  useEffect(() => {
+    const read = allowanceReader.current
+    if (read === undefined) return
+    let stopped = false
+    void read().then(next => { if (!stopped) setAllowances(next) }, () => { /* stay uncapped */ })
+    return () => { stopped = true }
+  }, [])
+
+  const accountRef = state.accounts.activeRef
+  const active = state.accounts.entries.find(entry => entry.apiKeyEnv === accountRef)
+  const usage = active?.usage
+  const accountPlan: KodoPlan | undefined = isKodoPlan(usage?.planCode) ? usage.planCode : undefined
+
+  // Previewing another tier keeps the real spend pinned and re-divides the rest,
+  // which is how the reader answers "would upgrading be enough".
+  const [preview, setPreview] = useState<KodoPlan | undefined>(undefined)
+  const tier: KodoPlan = preview ?? accountPlan ?? 'go'
+  const onOwnTier = tier === accountPlan
+
+  const plan = useMemo(() => buildMonthPlan({
+    models: state.models.status === 'ready'
+      ? state.models.entries.map(entry => ({ id: entry.id, name: entry.name, price: entry.price }))
+      : [],
+    usage: usage === undefined ? undefined : {
+      spentUsd: usage.monthly.used,
+      // Only the account's own tier may use its live pool; a previewed tier has
+      // no live reading, so it divides the published one.
+      poolUsd: onOwnTier ? usage.monthly.limit : undefined,
+      modelWindows: usage.modelWindows,
+    },
+    plan: tier,
+    ...(allowances === undefined ? {} : { allowances }),
+    windowCaps: onOwnTier
+      ? { fiveHourUsd: usage?.rolling.limit, weeklyUsd: usage?.weekly.limit }
+      : undefined,
+  }), [state.models, usage, tier, onOwnTier, allowances])
+
+  const [allocations, setAllocations] = useState<Record<string, number>>({})
+  const [checked, setChecked] = useState<Record<string, boolean>>({})
+
+  // A tier switch changes every cap, but the reader's choices stay: a model the
+  // new tier also covers keeps its dollar amount, clamped to the new total. A
+  // model the new tier drops disappears from the rows, and its allocation goes
+  // with it — keeping it would silently claim pool the tier cannot spend.
+  useEffect(() => {
+    setAllocations(current => {
+      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
+      const kept: Record<string, number> = {}
+      for (const [id, value] of Object.entries(current)) {
+        if (covered.has(id)) kept[id] = value
+      }
+      return kept
+    })
+    // A tier that stops covering a model must not leave it checked either.
+    setChecked(current => {
+      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
+      const kept: Record<string, boolean> = {}
+      for (const [id, value] of Object.entries(current)) {
+        if (covered.has(id)) kept[id] = value
+      }
+      return kept
+    })
+    // `plan.rows` is derived from the tier, so the tier is the real trigger.
+  }, [tier]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The gateway publishes the requests a tier's full cap buys, which is the
+  // figure its own planner shows; the tariff is only the fallback.
+  const publishedRequests = useMemo(() => {
+    const row = allowances?.requests[tier]
+    if (row === undefined) return undefined
+    const counts: Record<string, number> = {}
+    for (const [id, value] of Object.entries(row)) {
+      if (value.monthly !== undefined && value.monthly > 0) counts[id] = value.monthly
+    }
+    return counts
+  }, [allowances, tier])
+  const share = totalShare(plan.rows, allocations, plan.poolUsd)
+  const plannedPct = Math.min(100, share * 100)
+  const leftPct = Math.max(0, 100 - plannedPct)
+  const segments = planSegments(plan.rows, allocations, plan.poolUsd)
+  const totalRequests = totalPlannedRequests(plan.rows, allocations, publishedRequests)
+
+  const setAllocation = (row: PlanRow, next: number) => {
+    if (row.pinned || row.excluded === true) return
+    const snapped = Math.round(next / STEP_USD) * STEP_USD
+    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, snapped)
+    setAllocations(current => ({ ...current, [row.id]: clamped }))
+  }
+
+  const toggle = (row: PlanRow, next: boolean) => {
+    if (row.pinned || row.excluded === true) return
+    setChecked(current => ({ ...current, [row.id]: next }))
+    if (!next) setAllocations(current => ({ ...current, [row.id]: 0 }))
+  }
+
+  if (state.models.status === 'ready' && plan.rows.length === 0) {
+    return <div className={css.page}><p className={css.note}>{t('planEmpty')}</p></div>
+  }
+
+  return <div className={css.page}>
+    <section className={css.card}>
+      <div className={css.head}>
+        <div>
+          <h2 className={css.title}>{t('planTitle')}</h2>
+          <p className={css.subtitle}>{t('planSubtitle')}</p>
+        </div>
+        <div className={css.tiers} role="group" aria-label={t('planTierGroup')}>
+          {KODO_PLANS.map(option => <button key={option} type="button"
+            className={option === tier ? css.tierOn : css.tier}
+            aria-pressed={option === tier} onClick={() => { setPreview(option) }}>
+            {t(`kodoPlan_${option}` as Parameters<typeof t>[0])}
+          </button>)}
+          <Button variant="outline" size="sm" onClick={() => { setAllocations({}); setChecked({}) }}>
+            {t('planReset')}
+          </Button>
+        </div>
+      </div>
+
+      <div className={css.progressHead}>
+        <span>{t('planAllocated', { pct: count(plannedPct, locale) })}</span>
+        <span className={css.muted}>{t('planLeft', { pct: count(leftPct, locale) })}</span>
+      </div>
+      <div className={css.progress} role="progressbar" aria-valuenow={Math.round(plannedPct)}
+        aria-valuemin={0} aria-valuemax={100} aria-label={t('planAllocated', { pct: count(plannedPct, locale) })}>
+        {/* One segment per allocated model, in row order, so the bar says which
+            models hold the plan rather than only how much of it is held. */}
+        {segments.map((segment, index) => <span key={segment.id}
+          className={segment.pinned ? css.progressPinned : css.progressFill}
+          data-model={segment.id}
+          data-alternate={String(index % 2 === 1)}
+          style={{ width: `${segment.share * 100}%` }} />)}
+      </div>
+
+      {plan.rows.map(row => {
+        const excluded = row.excluded === true
+        const adjustable = !row.pinned && !excluded
+        const isChecked = row.pinned || checked[row.id] === true
+        const allocation = allocations[row.id] ?? 0
+        const rowUsd = row.pinnedUsd + allocation
+        const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
+        const sliderId = `plan-${row.id}`
+        return <div key={row.id} className={row.pinned || excluded ? css.rowPinned : css.row}>
+          <Switch checked={isChecked} disabled={!adjustable}
+            label={row.name}
+            onChange={next => { toggle(row, next) }} />
+          <div className={css.rowMain}>
+            <div className={css.rowHead}>
+              <label className={css.rowName} htmlFor={sliderId}>
+                {row.name}
+                {row.pinned ? <span className={css.pinnedTag}>{t('planPinnedTag')}</span> : null}
+                {row.unlisted ? <span className={css.pinnedTag}>{t('planUnlistedTag')}</span> : null}
+                {excluded ? <span className={css.excludedTag}>{t('planNotIncluded')}</span> : null}
+              </label>
+              <span className={css.rowAmount}>{usd(rowUsd, locale)}</span>
+              <span className={css.rowRequests}>
+                {excluded || requests === undefined ? '' : t('planRequests', { count: count(displayRequests(requests), locale) })}
+              </span>
+            </div>
+            <p className={css.rowBudget}>
+              {row.capUsd === undefined
+                ? t('planBudgetPool', { usd: usd(plan.poolUsd, locale) })
+                : t('planBudget', { usd: usd(row.capUsd, locale) })}
+            </p>
+            {/* The slider's range is the model's own cap, so its length never
+                changes as other rows take from the plan; a drag that would
+                overrun the pool stops at what is left instead. */}
+            <input id={sliderId} className={css.slider} type="range"
+              min={0} max={row.capUsd ?? plan.poolUsd} step={STEP_USD}
+              value={row.pinned ? row.pinnedUsd : allocation}
+              disabled={!adjustable || !isChecked}
+              aria-label={t('planSliderLabel', { model: row.name })}
+              onChange={event => { setAllocation(row, Number(event.target.value)) }} />
+          </div>
+        </div>
+      })}
+
+      <div className={css.footer}>
+        <div>
+          <p className={css.footerLabel}>{t('planTotalLabel')}</p>
+          <p className={css.footerValue}>{t('planTotalValue', { count: count(displayRequests(totalRequests), locale) })}</p>
+        </div>
+        <p className={css.footerNote}>
+          {t('planWindowNote', { five: count(plan.fiveHourPct ?? 0, locale), weekly: count(plan.weeklyPct ?? 0, locale) })}
+        </p>
+      </div>
+    </section>
+
+    <p className={css.note}>{t('planBasisNote')}</p>
+    {plan.capped
+      ? <p className={css.note}>{t('planCapNote')}</p>
+      : <p className={css.note}>{t('planUncappedNote')}</p>}
+    {plan.hasSpend
+      ? <p className={css.note}>{t('planAttributionNote')}</p>
+      : <p className={css.note}>{t('planNoSpendNote')}</p>}
+    {plan.unattributedUsd > 0
+      ? <p className={css.note}>{t('planUnattributed', { usd: usd(plan.unattributedUsd, locale) })}</p>
+      : null}
+    {onOwnTier ? null : <p className={css.note}>{t('planPreviewNote')}</p>}
+  </div>
+}

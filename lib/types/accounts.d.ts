@@ -1,5 +1,5 @@
 /** Serialized account commands, primary selection and plugin usage reads. */
-import { type SettingsWriteResult, type KodoAccountSwitch, type KodoSessionAccount, type AccountCommand, type KodoUsage, type KodoLastFailure } from './contracts.ts';
+import { type SettingsWriteResult, type KodoAccountSwitch, type KodoSessionAccount, type AccountCommand, type KodoAllowances, type KodoUsage, type KodoLastFailure } from './contracts.ts';
 import { type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import type { KodoAccountSettlement } from './adapter.ts';
 import { type OpenKodoConfig } from './config.ts';
@@ -139,9 +139,21 @@ export declare class KodoUsageService extends TypertRemoteService {
     private readonly options;
     private readonly identities;
     private readonly transport;
+    private allowances;
+    private allowancesUntil;
     constructor(ctx: Context, options: UsageOptions);
     read(): Promise<KodoUsage>;
     readAccount(ref: string): Promise<KodoUsage>;
+    /**
+     * The per-model spend allowances OpenKodo publishes for every tier.
+     *
+     * The endpoint is public, carries no account state and changes only when the
+     * gateway re-publishes its plans, so one answer is reused for a long while
+     * rather than fetched per page view. A failure keeps the last good answer: a
+     * planner showing slightly stale caps is better than one that cannot open.
+     * @returns the published allowances.
+     */
+    readAllowances(): Promise<KodoAllowances>;
     /**
      * Record what the gateway said one finished request cost.
      *

@@ -180,7 +180,7 @@ describe('badge resolution', () => {
     const max = resolveModelRequestBadge({ model: priced, plan: 'max', t })!
     expect(max.ariaLabel).not.toBe(go.ariaLabel)
     expect(max.title).toContain('Max ($99)')
-    expect(max.title).toContain('$250.00')
+    expect(max.title).toContain('$400.00')
   })
 
   it('says nothing without a usable tariff', () => {

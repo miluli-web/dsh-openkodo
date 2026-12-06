@@ -4,12 +4,12 @@
  * every page agree on a single injected shape.
  */
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots';
-import type { ConnectionProbeInput, ConnectionProbeResult, KodoUsage } from '../../contracts.ts';
+import type { ConnectionProbeInput, ConnectionProbeResult, KodoAllowances, KodoUsage } from '../../contracts.ts';
 import type { OpenKodoSectionFace, OpenKodoSectionState } from '../controller.ts';
 import type { en } from '../presentation.ts';
 import type { OpenKodoSectionInjected } from '../Section.tsx';
 /** Tabs of the OpenKodo console page, in reading order. */
-export declare const PAGE_TABS: readonly ["overview", "accounts", "models", "appearance", "advanced", "about"];
+export declare const PAGE_TABS: readonly ["overview", "accounts", "models", "plan", "appearance", "advanced", "about"];
 export type PageTab = typeof PAGE_TABS[number];
 /** Copy key of each tab's label. */
 export declare const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>>;
@@ -21,6 +21,8 @@ export declare const TAB_COPY: Readonly<Record<PageTab, keyof typeof en>>;
 export interface PageReaders {
     readUsage?: (force?: boolean) => Promise<KodoUsage>;
     readAccountUsage?: (ref: string, force?: boolean) => Promise<KodoUsage>;
+    /** Per-model spend allowances for every tier; absent without the remote. */
+    readAllowances?: () => Promise<KodoAllowances>;
 }
 /** Static injected face of the page slot: the settings face plus the readers. */
 export interface PageInjected extends OpenKodoSectionInjected {
