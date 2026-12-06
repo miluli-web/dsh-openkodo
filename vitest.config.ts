@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { configDefaults, defineConfig } from 'vitest/config'
 
 /**
  * The `0.2.3` Host line ships its browser packages as `__ModuleLoader__` chunks
@@ -7,7 +7,8 @@ import { defineConfig } from 'vitest/config'
  * Host-side suites still run and the client suites are excluded, which
  * `tests/compat.spec.ts` records as a known difference.
  */
-const clientSuitesUnavailable = process.env.DSH_COMPAT_LINE === '0.2.3'
+const compatLine = process.env.DSH_COMPAT_LINE
+const clientSuitesUnavailable = compatLine === '0.2.3'
 
 export default defineConfig({
   test: {
@@ -15,6 +16,13 @@ export default defineConfig({
     include: clientSuitesUnavailable
       ? ['tests/*.spec.ts']
       : ['tests/*.spec.ts', 'tests/*.client.spec.tsx'],
+    // The release-notes suite exercises release tooling (changelog parity and
+    // the generated compare link), not Host compatibility. `core` already
+    // runs it on every OS and Node combination; repeating it on each compat
+    // line only multiplies the same signal, so compat skips it.
+    exclude: compatLine
+      ? [...configDefaults.exclude, 'tests/release-notes.spec.ts']
+      : configDefaults.exclude,
     testTimeout: 15000,
     sequence: { hooks: 'stack' },
     server: { deps: { inline: ['@deepseek-ai/dsh-client-ui-primitives', 'openkodo-pi-ai'] } },
