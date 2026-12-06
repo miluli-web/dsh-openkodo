@@ -2,7 +2,10 @@ name: Verify
 
 on:
   push:
-    branches: [main]
+    # `main` is the release branch and `develop` carries the work in progress, so
+    # both are verified: a development push that never reached main would
+    # otherwise be the first thing main ever ran.
+    branches: [main, develop]
   pull_request:
   workflow_dispatch:
 
