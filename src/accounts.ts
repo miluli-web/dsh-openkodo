@@ -15,6 +15,7 @@ import {
   parseAccountCommand,
   type AccountCommand,
   type KodoPlan,
+  type KodoPlanCode,
   parseKodoUsage,
   type KodoUsage,
   type KodoRequestCredits,
@@ -113,7 +114,7 @@ function accountIdentity(config: OpenKodoConfig): string {
 }
 
 /** The profile plan mirrors the first account's own tier, so the picker never contradicts it. */
-function syncedPlanPatch(accounts: readonly KodoAccount[], previousPlan: KodoPlan | undefined): { kodoPlan: KodoPlan } | Record<string, never> {
+function syncedPlanPatch(accounts: readonly KodoAccount[], previousPlan: KodoPlanCode | undefined): { kodoPlan: KodoPlanCode } | Record<string, never> {
   const nextPlan = accounts[0]?.plan ?? (previousPlan && previousPlan !== DEFAULT_KODO_PLAN ? DEFAULT_KODO_PLAN : undefined)
   return nextPlan ? { kodoPlan: nextPlan } : {}
 }

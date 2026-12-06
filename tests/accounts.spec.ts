@@ -548,9 +548,16 @@ describe('serialized account commands and primary selection', () => {
     { kind: 'move', ref: 'A', toIndex: -1 },
     { kind: 'auto-switch', value: 'yes' },
     { kind: 'remove', ref: 'A', key: 'unexpected' },
-    { kind: 'set-plan', ref: 'A', plan: 'enterprise' },
+    { kind: 'set-plan', ref: 'A', plan: 'NOT A PLAN' },
   ])('rejects malformed commands before any side effect: %j', command => {
     expect(() => parseAccountCommand(command)).toThrow()
+  })
+
+  it('accepts a tier the plugin does not know, so a new plan never blocks an account', () => {
+    // `lite` appeared upstream after this plugin shipped a closed list, and that
+    // list made a stored `plan: 'lite'` throw — taking every account with it.
+    expect(parseAccountCommand({ kind: 'set-plan', ref: 'A', plan: 'enterprise' }))
+      .toMatchObject({ kind: 'set-plan', plan: 'enterprise' })
   })
 
   it('stores per-account display plans and falls back to kodoPlan for legacy profiles', async () => {

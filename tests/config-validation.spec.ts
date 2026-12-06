@@ -89,12 +89,20 @@ describe('credential reference validation', () => {
 })
 
 describe('OpenKodo appearance and plan configuration', () => {
-  it('defaults to the published tier and accepts exactly the three plans', () => {
-    expect(KODO_PLANS).toEqual(['go', 'pro', 'max'])
+  it('defaults to the published tier and accepts any tier code', () => {
+    expect(KODO_PLANS).toEqual(['lite', 'go', 'pro', 'max'])
     expect(DEFAULT_CONFIG.kodoPlan).toBe('go')
     expect(PlainConfig({}).kodoPlan).toBe('go')
     for (const plan of KODO_PLANS) expect(PlainConfig({ kodoPlan: plan }).kodoPlan).toBe(plan)
-    for (const kodoPlan of ['system', 'Go', '', true, 1]) {
+    // A tier the gateway adds later must survive validation; a closed list here
+    // would fail the whole profile. The cost is that a well-formed typo is also
+    // accepted — it only means estimates use the default pool, whereas rejecting
+    // a real new tier made every account unusable.
+    for (const code of ['enterprise', 'system', 'team-2027']) {
+      expect(PlainConfig({ kodoPlan: code as never }).kodoPlan).toBe(code)
+    }
+    // Anything that is not a tier code is still refused.
+    for (const kodoPlan of ['Go', '', 'a b', 'a'.repeat(33), '../etc', true, 1]) {
       expect(() => PlainConfig({ kodoPlan: kodoPlan as never }), JSON.stringify(kodoPlan)).toThrow()
     }
   })

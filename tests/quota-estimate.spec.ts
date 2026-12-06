@@ -108,7 +108,7 @@ describe('estimateModelQuota', () => {
       monthly: Math.floor(100 / requestUsd),
     })
     const max = estimateModelQuota({ model: flash, plan: 'max' })!
-    expect(max.fullRequests.rolling).toBe(Math.floor(250 / requestUsd))
+    expect(max.fullRequests.rolling).toBe(Math.floor(400 / requestUsd))
     // A bigger request shape allows fewer requests.
     const chat = estimateModelQuota({ model: flash, plan: 'go', profile: 'chat' })!
     const coding = estimateModelQuota({ model: flash, plan: 'go', profile: 'coding' })!

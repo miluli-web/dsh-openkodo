@@ -7,6 +7,9 @@
 
 ### Fixed
 
+- **新增 Lite 套餐，Max 上限已上调**：`KODO_PLANS` 补入 `lite`（$4.99/月、$40 池、5 小时 $10、每周 $20），Max 的 5 小时上限从 $250 改为 $400、每周从 $500 改为 $625，数值取自官方 `GET /api/public/plans`。此前插件不知道 `lite`，Lite 用户的账号会被 `assertAccounts` 整个拒绝，倍率也按错误的 $100 池计算。
+- **未知套餐不再让插件拒绝账号**：套餐校验从「必须命中已知列表」改为「必须是合法套餐码」。官方新增套餐时，账号列表不再整体失效，估算则回落到默认套餐。代价是一个形状合法的拼写错误也会被接受——它只影响估算用的池子，而拒绝真实新套餐会让所有账号不可用。
+- **`scripts/check-plans.mjs`**：把 `KODO_PLAN_INFO` 与官方 `/api/public/plans` 逐字段对比并报告差异（需联网，列为手动检查而非 `npm run verify` 的一部分）。Max 上限此前正是这样静默过期的。
 - **`CHANGELOG.en.md` 未随包发布**：`package.json` 的 `files[]` 只列了 `CHANGELOG.md`，英文版一直没进安装包。已补入，`scripts/check-pack.mjs` 的必含路径同步加上一条。
 - **发布说明的对比链接不再依赖 git 标签**：`scripts/release-notes.mjs` 改为从 `CHANGELOG.md` 的版本标题推导上一版本，浅克隆（无标签）下也能生成 `Full Changelog` 链接；仓库地址在读不到 git remote 时回退到 `package.json` 的 `repository.url`。`tests/release-notes.spec.ts` 恢复对对比链接的无条件断言并逐版本钉死期望链接；compat 任务不再重复跑发布说明测试（它测的是发布工具而非宿主兼容性，core 已在四种 OS/Node 组合上覆盖）。
 

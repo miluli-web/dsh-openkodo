@@ -69,12 +69,31 @@ export const DEFAULT_USAGE_PILL_BORDER = true
 /** Default visibility of per-model request estimates in the conversation model selector. */
 export const DEFAULT_SHOW_MODEL_BADGE = true
 
-/** OpenKodo subscription tiers. */
-export const KODO_PLANS = ['go', 'pro', 'max'] as const
+/** OpenKodo subscription tiers this plugin knows the published caps of. */
+export const KODO_PLANS = ['lite', 'go', 'pro', 'max'] as const
 
 export type KodoPlan = typeof KODO_PLANS[number]
 
 export const DEFAULT_KODO_PLAN: KodoPlan = 'go'
+
+/**
+ * A tier code as OpenKodo reports it.
+ *
+ * The known tiers are listed so an editor still completes them, and any other
+ * well-formed code is accepted. A plan the gateway adds later must never make
+ * this plugin reject a stored account or refuse to load the profile — which is
+ * exactly what a closed list did when `lite` appeared: `assertAccounts` threw
+ * and every account became unusable.
+ */
+export type KodoPlanCode = KodoPlan | (string & {})
+
+/** A tier code: lower-case, short, and free of anything that could reach a URL. */
+export const KODO_PLAN_CODE_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/
+
+/** Whether a value is shaped like a tier code, known or not. */
+export function isKodoPlanCode(value: unknown): value is KodoPlanCode {
+  return typeof value === 'string' && KODO_PLAN_CODE_PATTERN.test(value)
+}
 
 /** Published list prices and credit caps of one tier, in US dollars. */
 export interface KodoPlanInfo {
@@ -89,16 +108,21 @@ export interface KodoPlanInfo {
 }
 
 /**
- * The pricing page's published caps. The usage endpoint reports the caps that
- * actually apply, so these values only back estimates made without live usage
- * and the plan labels shown in the UI.
+ * The pricing page's published caps, read from `GET /api/public/plans`.
+ *
+ * The usage endpoint reports the caps that actually apply, so these values only
+ * back estimates made without live usage and the plan labels shown in the UI.
+ * `scripts/check-plans.mjs` diffs this table against that endpoint, because a
+ * silent drift here is invisible until a reader's estimate is wrong.
  */
 export const KODO_PLAN_INFO: Readonly<Record<KodoPlan, KodoPlanInfo>> = {
+  lite: { priceUsd: 4.99, monthlyUsd: 40, fiveHourUsd: 10, weeklyUsd: 20 },
   go: { priceUsd: 9.9, monthlyUsd: 100, fiveHourUsd: 25, weeklyUsd: 50 },
   pro: { priceUsd: 19.9, monthlyUsd: 250, fiveHourUsd: 50, weeklyUsd: 100 },
-  max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 250, weeklyUsd: 500 },
+  max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 400, weeklyUsd: 625 },
 }
 
+/** Whether a value names a tier whose published caps this plugin knows. */
 export function isKodoPlan(value: unknown): value is KodoPlan {
   return typeof value === 'string' && (KODO_PLANS as readonly string[]).includes(value)
 }
@@ -108,8 +132,12 @@ export type KodoAccount = {
   id: string
   name: string
   apiKeyEnv: string
-  /** Optional display-only subscription tier used for per-model request estimates. */
-  plan?: KodoPlan
+  /**
+   * Optional display-only subscription tier used for per-model request estimates.
+   * Stored as a code rather than a known tier so a plan added upstream survives
+   * a round trip; an unknown code falls back for estimates via {@link accountPlanOf}.
+   */
+  plan?: KodoPlanCode
 }
 
 /** Resolve one account's display-only tier, falling back to the profile default. */
@@ -138,7 +166,7 @@ export interface AccountSettings {
   /** Omission/null preserves the legacy credential; an explicit empty list removes all accounts. */
   accounts?: readonly KodoAccount[] | null
   autoSwitch?: boolean
-  kodoPlan?: KodoPlan
+  kodoPlan?: KodoPlanCode
 }
 
 export function accountRefOf(settings: AccountSettings): string {
@@ -174,7 +202,7 @@ export function assertAccounts(accounts: readonly KodoAccount[] | null | undefin
       || account.id.startsWith('legacy:') && account.id !== `legacy:${account.apiKeyEnv}`
       || typeof account.name !== 'string' || (!account.name.trim() && account.id !== `legacy:${account.apiKeyEnv}`) || account.name.length > 80
       || typeof account.apiKeyEnv !== 'string' || !ACCOUNT_REF_PATTERN.test(account.apiKeyEnv)
-      || (account.plan !== undefined && !isKodoPlan(account.plan))
+      || (account.plan !== undefined && !isKodoPlanCode(account.plan))
       || ids.has(account.id) || refs.has(account.apiKeyEnv)) throw new Error('Invalid or duplicate OpenKodo account')
     ids.add(account.id)
     refs.add(account.apiKeyEnv)
@@ -339,7 +367,7 @@ export interface OpenKodoConfig {
   /** Draw an outer border and background frame around the conversation input's quota trigger. */
   usagePillBorder: boolean
   /** Active OpenKodo subscription tier for per-model request estimates. */
-  kodoPlan: KodoPlan
+  kodoPlan: KodoPlanCode
   /** Per-model picker switches; absent entries default to enabled unless deprecated. */
   modelVisibility?: Record<string, boolean>
   /** Legacy credential reference, kept in sync with the first/current account. */
@@ -1125,14 +1153,14 @@ export const usageRemote: TypertRemoteContribution = {
 }
 
 export type AccountCommand =
-  | { kind: 'add'; id: string; name: string; key: string; plan?: KodoPlan }
+  | { kind: 'add'; id: string; name: string; key: string; plan?: KodoPlanCode }
   | { kind: 'remove'; ref: string }
   | { kind: 'select'; ref: string }
   | { kind: 'rename'; ref: string; name: string }
   | { kind: 'replace-key'; ref: string; key: string }
   | { kind: 'move'; ref: string; toIndex: number }
   | { kind: 'auto-switch'; value: boolean }
-  | { kind: 'set-plan'; ref: string; plan: KodoPlan }
+  | { kind: 'set-plan'; ref: string; plan: KodoPlanCode }
 
 export function parseAccountCommand(value: unknown): AccountCommand {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid account command')
@@ -1153,10 +1181,10 @@ export function parseAccountCommand(value: unknown): AccountCommand {
   if ('name' in row && (typeof row.name !== 'string' || !row.name.trim() || row.name.trim().length > 80)) throw new Error('Invalid account name')
   if ('key' in row && (typeof row.key !== 'string' || !row.key.trim())) throw new Error('Missing account credential')
   if (row.kind === 'add' && (typeof row.id !== 'string' || !/^[a-f0-9]{32}$/.test(row.id))) throw new Error('Invalid account operation ID')
-  if (row.kind === 'add' && row.plan !== undefined && !isKodoPlan(row.plan)) throw new Error('Invalid account plan')
+  if (row.kind === 'add' && row.plan !== undefined && !isKodoPlanCode(row.plan)) throw new Error('Invalid account plan')
   if (row.kind === 'move' && (!Number.isInteger(row.toIndex) || (row.toIndex as number) < 0)) throw new Error('Invalid account position')
   if (row.kind === 'auto-switch' && typeof row.value !== 'boolean') throw new Error('Invalid account switch')
-  if (row.kind === 'set-plan' && !isKodoPlan(row.plan)) throw new Error('Invalid account plan')
+  if (row.kind === 'set-plan' && !isKodoPlanCode(row.plan)) throw new Error('Invalid account plan')
   return { ...row } as AccountCommand
 }
 

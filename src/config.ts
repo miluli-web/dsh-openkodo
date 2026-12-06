@@ -15,7 +15,7 @@ import {
   DEFAULT_USAGE_PILL_BORDER,
   DEFAULT_SHOW_MODEL_BADGE,
   DEFAULT_KODO_PLAN,
-  KODO_PLANS,
+  KODO_PLAN_CODE_PATTERN,
   KODO_PROTOCOLS,
   ACCOUNT_REF_PATTERN,
   DEFAULT_ACCOUNT_REF,
@@ -53,7 +53,9 @@ const fields = {
   showModelBadge: z.boolean().default(DEFAULT_SHOW_MODEL_BADGE),
   usagePillStyle: z.union(USAGE_PILL_STYLES.map(style => z.const(style))).default(DEFAULT_USAGE_PILL_STYLE),
   usagePillBorder: z.boolean().default(DEFAULT_USAGE_PILL_BORDER),
-  kodoPlan: z.union(KODO_PLANS.map(plan => z.const(plan))).default(DEFAULT_KODO_PLAN),
+  // A tier code, not a closed list: a plan the gateway adds later has to survive
+  // a settings round trip instead of failing the whole profile's validation.
+  kodoPlan: z.string().pattern(KODO_PLAN_CODE_PATTERN).default(DEFAULT_KODO_PLAN),
   modelVisibility: z.dict(z.boolean().required()).default({}),
   // A bare environment variable name: an empty string would otherwise pass the
   // schema, then never match any account (accountRefOf normalizes it away) and
@@ -62,7 +64,7 @@ const fields = {
   accounts: z.union([z.const(null), z.array(z.object({
     id: z.string().required(), name: z.string().required(),
     apiKeyEnv: z.string().role('credential-ref').pattern(ACCOUNT_REF_PATTERN).required(),
-    plan: z.union(KODO_PLANS.map(plan => z.const(plan))),
+    plan: z.string().pattern(KODO_PLAN_CODE_PATTERN),
   })).max(MAX_ACCOUNTS)]).default(null),
   autoSwitch: z.boolean().default(false),
   // Settings rebuild and serialize this schema before sending it to clients.

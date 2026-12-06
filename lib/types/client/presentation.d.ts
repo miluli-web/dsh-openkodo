@@ -184,6 +184,7 @@ export declare const en: {
     kodoPlanLabel: string;
     kodoPlanHint: string;
     kodoPlan_go: string;
+    kodoPlan_lite: string;
     kodoPlan_pro: string;
     kodoPlan_max: string;
     quotaEstimateLabel: string;
