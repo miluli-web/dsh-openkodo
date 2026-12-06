@@ -107,19 +107,21 @@ describe('sidebar seat', () => {
     expect(seat.getAttribute('aria-expanded')).toBe('false')
   })
 
-  it('marks the collapse so hover cannot hold the card open', async () => {
-    // The bug: pressing collapse left the pointer inside the card and the focus
-    // on the button just pressed, so `:hover` and `:focus-within` both stayed
-    // true and the card never went away — the button looked dead.
+  it('stays collapsed after the click, instead of being reopened by the pointer', async () => {
+    // The bug: the collapse worked for a moment and then the card came back,
+    // because hover was a second way to show it and the pointer was still there.
     const { container } = render(<SidebarQuota {...propsOf()} />)
     const seat = await seatOf(container)
     const root = container.querySelector('[data-wide]') as HTMLElement
     await waitFor(() => { expect(root.getAttribute('data-open')).toBe('true') })
     fireEvent.click(container.querySelector('[data-close]') as HTMLButtonElement)
-    await waitFor(() => { expect(root.getAttribute('data-collapsed')).toBe('true') })
-    // Focus moved to the seat, which is outside the card, so the card is not held
-    // open by the focus that triggered the collapse.
+    await waitFor(() => { expect(root.getAttribute('data-open')).toBe('false') })
+    // Focus moved to the seat, which is outside the card, so the click that
+    // closed it cannot hold it focused open either.
     expect(document.activeElement).toBe(seat)
+    // Settle past the collapse transition and confirm it did not bounce back.
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(root.getAttribute('data-open')).toBe('false')
   })
 
   it('reopens from the seat after collapsing', async () => {

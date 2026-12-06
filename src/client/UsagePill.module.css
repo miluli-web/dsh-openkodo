@@ -235,17 +235,13 @@ button.accChip:disabled { opacity: .5; cursor: default; }
   transform: translateX(-50%) translateY(0);
   transition: opacity .14s ease, transform .14s ease, visibility 0s;
 }
-/* Hover and focus reveal a collapsed card for a glance. They must not be able to
-   hold it open against the reader: pressing collapse leaves the pointer inside
-   the card and the focus on the button that was just pressed, so both `:hover`
-   and `:focus-within` stayed true and the card never went away. Once the reader
-   has explicitly collapsed it, `data-collapsed` suspends both until they leave. */
-.sidebarRoot[data-wide='true']:not([data-collapsed='true']):hover .sidebarCard,
-.sidebarRoot[data-wide='true']:not([data-collapsed='true']) .sidebarCard:focus-within {
-  opacity: 1; visibility: visible; pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
-  transition: opacity .14s ease, transform .14s ease, visibility 0s;
-}
+/* Only `data-open` shows the card.
+   Hover and focus were the cause of two bugs in a row: the collapse button left
+   the pointer inside the card and the focus on the button just pressed, so the
+   card was re-shown before it could close; and once a timer released the guard,
+   a pointer still resting near the seat brought it straight back. A glance is not
+   worth an interaction that can reopen what the reader just closed — the seat is
+   one click away and the console carries the same reading. */
 /* The close button sits at the head's trailing edge, matching the refresh glyph. */
 .sidebarRefresh[data-close] { margin-left: -2px; }
 @media (prefers-reduced-motion: reduce) {

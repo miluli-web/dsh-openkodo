@@ -81,16 +81,16 @@ describe('shared footer lane contract', () => {
     expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
   })
 
-  it('opens by default, and stays reachable without hover', () => {
+  it('shows only while opened, so nothing can reopen what was just closed', () => {
     const card = declarations(CARD)
-    // The reader switched the sidebar quota on, so the reading starts visible;
-    // hover is only a glance-peek for a card the reader collapsed.
     expect(card.get('visibility')).toBe('hidden')
     const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
+    // `data-open` is the only trigger. Hover and focus were tried first and each
+    // reopened the card the reader had just collapsed: the pointer rests inside
+    // it and the focus lands on the button that was pressed.
     expect(clean).toContain("[data-open='true'] .sidebarCard")
-    expect(clean).toContain(":hover .sidebarCard")
-    // Focused content inside the card keeps it open while the reader tabs it.
-    expect(clean).toContain('.sidebarCard:focus-within')
+    expect(clean).not.toContain(':hover .sidebarCard')
+    expect(clean).not.toContain('.sidebarCard:focus-within')
   })
 
   it('caps its height on the inner body, so the account picker is not clipped', () => {

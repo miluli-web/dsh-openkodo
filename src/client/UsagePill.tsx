@@ -623,25 +623,12 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   // toggles it and the card carries its own close button, so there is a way back
   // to the icon-only seat.
   const [seatOpen, setSeatOpen] = useState(true)
-  // Pressing collapse leaves the pointer inside the card and the focus on the
-  // button that was pressed, so `:hover` and `:focus-within` would hold it open
-  // and the button would look dead. This marks an explicit collapse; the CSS
-  // ignores hover while it is set, and leaving clears it so a peek still works.
-  const [seatCollapsed, setSeatCollapsed] = useState(false)
+  // Collapsing moves focus to the seat, which sits outside the card, so the click
+  // that closed it does not keep it focused open.
   const collapseSeat = (): void => {
     setSeatOpen(false)
-    setSeatCollapsed(true)
-    // Focus the seat so the keyboard path can reopen it immediately.
     seatRef.current?.focus()
   }
-  // A hidden card receives no pointer events, so `pointerleave` may never fire to
-  // clear the marker. Release it on a timer instead: long enough for the collapse
-  // transition to finish, short enough that a later hover still peeks.
-  useEffect(() => {
-    if (!seatCollapsed) return
-    const timer = setTimeout(() => { setSeatCollapsed(false) }, 400)
-    return () => { clearTimeout(timer) }
-  }, [seatCollapsed])
   const [view, setView] = useState<'usage' | 'accounts'>('usage')
   const [rovingIndex, setRovingIndex] = useState(0)
   const [accountQuotas, setAccountQuotas] = useState<Readonly<Record<string, KodoUsage | 'failed'>>>({})
@@ -881,7 +868,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   // plugin, and a multi-row card there takes its width from its neighbours. The
   // seat keeps the lane's icon size; the card opens above it on hover or focus.
   const sidebarSeat = variant === 'sidebar' ? <button type="button" className={css.sidebarIcon} data-seat="" ref={seatRef}
-    aria-expanded={seatOpen} onClick={() => { seatOpen ? collapseSeat() : (setSeatOpen(true), setSeatCollapsed(false)) }}
+    aria-expanded={seatOpen} onClick={() => { seatOpen ? collapseSeat() : setSeatOpen(true) }}
     aria-label={`${t('usageTitle')}: ${label}`} title={label}
     data-stale={failure || stale ? '' : undefined}>
     {usage ? <QuotaMark usage={usage} size={17} /> : <KodoMark size={17} />}
@@ -889,8 +876,6 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   return <span className={[css.root, sidebar ? css.sidebarRoot : undefined].filter(Boolean).join(' ')}
     data-wide={sidebar ? String(variant === 'sidebar') : undefined}
     data-open={variant === 'sidebar' ? String(seatOpen) : undefined}
-    data-collapsed={variant === 'sidebar' && seatCollapsed ? 'true' : undefined}
-    onPointerLeave={variant === 'sidebar' ? () => { setSeatCollapsed(false) } : undefined}
     ref={root} style={themeStyle(tokens)}>
     {sidebarSeat}
     <Trigger type={sidebar ? undefined : 'button'} role={sidebar ? 'group' : undefined}
