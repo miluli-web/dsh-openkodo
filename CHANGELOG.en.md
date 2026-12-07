@@ -8,6 +8,13 @@ the same releases and are kept in step.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A used model's slider can still add above its spend**: in the month plan, a model with usage was locked as a whole (switch and slider disabled), so nothing more could be allocated to it. The requirement is a floor, not a lock: the spent amount stays fixed and the remaining room up to the cap stays draggable (cap 100, spent 10, the other 90 adjustable). The slider's minimum is now the pinned spend and its value is spend plus top-up; the switch stays locked on, and the bar draws spent and chosen segments separately.
+- **Kept allocations no longer overrun the new tier's caps**: a tier switch kept amounts by coverage only, without clamping them — $20 allocated to Haiku on Go still read $20 on a tier capping it at $5, with request figures at four times the published count. Kept amounts are now re-clamped in row order whenever the plan changes (tier switch, caps arriving, the period spending more); a stale allocation on a model the tier drops or the catalog retires no longer counts toward the totals, the bar, or the request figures, while its pinned spend still does. Switching accounts starts a fresh plan instead of inheriting the previous account's allocations and tier preview.
+- **Plan edge cases no longer produce wrong figures**: a published zero cap now reads as "not included" instead of falling through to the whole-pool denominator; unusable usage figures (NaN) fall back to known values instead of stating NaN%; a duplicated catalog id is planned once; a zero tariff no longer divides into Infinity requests; and a topped-up row's spent and chosen bar segments no longer share a React key.
+- **Compact counts no longer read 1000K**: 999,999 rounded to `1000K` at one decimal without promoting the unit; it reads `1M` now, and 999,999,999 reads `1B`.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

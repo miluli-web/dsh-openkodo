@@ -96,6 +96,13 @@ describe('formatCompact', () => {
     expect(formatCompact(-1)).toBe('—')
     expect(formatCompact(Number.NaN)).toBe('—')
   })
+
+  it('promotes a count that rounds up to the next unit', () => {
+    // 999,999 rounds to 1000.0K at one decimal; the card must say 1M, not 1000K.
+    expect(formatCompact(999_999)).toBe('1M')
+    expect(formatCompact(999_999_999)).toBe('1B')
+    expect(formatCompact(999_949)).toBe('999.9K')
+  })
 })
 
 describe('summariseUsage', () => {

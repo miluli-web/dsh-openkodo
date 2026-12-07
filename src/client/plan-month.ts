@@ -157,8 +157,14 @@ export function buildMonthPlan(input: {
   windowCaps?: { fiveHourUsd?: number; weeklyUsd?: number }
 }): MonthPlan {
   const tier = KODO_PLAN_INFO[input.plan ?? 'go']
-  const spentUsd = round2(Math.max(0, input.usage?.spentUsd ?? 0))
-  const poolUsd = round2(Math.max(0, input.usage?.poolUsd ?? tier.monthlyUsd))
+  // An unusable figure is no figure: planning with NaN would state NaN% and
+  // NaN dollars rather than fall back to what is known.
+  const spentRaw = input.usage?.spentUsd
+  const spentUsd = round2(Number.isFinite(spentRaw) ? Math.max(0, spentRaw as number) : 0)
+  const poolRaw = input.usage?.poolUsd
+  const poolUsd = Number.isFinite(poolRaw) && (poolRaw as number) > 0
+    ? round2(poolRaw as number)
+    : tier.monthlyUsd
   const { attributed, unattributedUsd } = attributePeriodSpend(input.usage?.modelWindows, spentUsd)
 
   const tierCaps = input.allowances?.enforced === true ? input.allowances.caps[input.plan ?? 'go'] : undefined
@@ -167,13 +173,18 @@ export function buildMonthPlan(input: {
   const rows: PlanRow[] = []
   const seen = new Set<string>()
   for (const model of input.models) {
+    // A catalog that lists one id twice would otherwise plan it twice: two
+    // rows sharing an allocation, its spend counted in every total twice.
+    if (seen.has(model.id)) continue
     seen.add(model.id)
     const requestUsd = estimateRequestCostUsd(model.price, STANDARD_REQUEST_TOKENS)
     const pinnedUsd = attributed.get(model.id) ?? 0
     const capUsd = tierCaps?.[model.id]
     // A tier that lists caps excludes the models it does not name; without caps
-    // every model may draw on the whole pool.
-    const excluded = capped && capUsd === undefined
+    // every model may draw on the whole pool. A published zero is a name with
+    // no room in it, so it excludes just the same — left in, its share would
+    // fall through to the pool denominator and claim the whole plan.
+    const excluded = capped && (capUsd === undefined || capUsd <= 0)
     // A model with neither a tariff nor attributed spend has nothing to plan
     // with, so it would be a dead row. An excluded model that does have a tariff
     // stays: "this tier does not include it" is what a tier preview needs to say.
@@ -182,7 +193,7 @@ export function buildMonthPlan(input: {
       id: model.id,
       name: model.name ?? model.id,
       ...(requestUsd === undefined ? {} : { requestUsd }),
-      ...(capUsd === undefined ? {} : { capUsd }),
+      ...(capUsd === undefined || capUsd <= 0 ? {} : { capUsd }),
       ...(excluded ? { excluded: true } : {}),
       pinned: pinnedUsd > 0,
       pinnedUsd,
@@ -195,8 +206,8 @@ export function buildMonthPlan(input: {
     const capUsd = tierCaps?.[id]
     rows.push({
       id, name: id, pinned: true, pinnedUsd, unlisted: true,
-      ...(capUsd === undefined ? {} : { capUsd }),
-      ...(capped && capUsd === undefined ? { excluded: true } : {}),
+      ...(capUsd === undefined || capUsd <= 0 ? {} : { capUsd }),
+      ...(capped && (capUsd === undefined || capUsd <= 0) ? { excluded: true } : {}),
     })
   }
 
@@ -231,9 +242,30 @@ export function buildMonthPlan(input: {
  * @returns the consumed share, where 1 is the whole plan.
  */
 export function planShare(row: Pick<PlanRow, 'capUsd' | 'excluded'>, usd: number, poolUsd: number): number {
-  if (!Number.isFinite(usd) || usd <= 0 || poolUsd <= 0) return 0
+  if (!Number.isFinite(usd) || usd <= 0 || !Number.isFinite(poolUsd) || poolUsd <= 0) return 0
   const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
   return usd / denominator
+}
+
+/**
+ * What one row's slider currently adds above its pinned spend.
+ *
+ * An allocation can outlive the row's eligibility — the caps arrive after the
+ * reader has dragged, a tier switch drops the model, the catalog retires it.
+ * Such a stale figure must not claim pool the tier cannot spend, so every
+ * total reads allocations through here. Pinned spend is different: it already
+ * happened, and stays spoken for whatever the tier now says.
+ * @param row - the model's row.
+ * @param allocations - what every adjustable row currently holds, by model id.
+ * @returns the allocation that counts, in US dollars.
+ */
+function countedAllocation(
+  row: Pick<PlanRow, 'id' | 'excluded' | 'unlisted'>,
+  allocations: Readonly<Record<string, number>>,
+): number {
+  if (row.excluded === true || row.unlisted === true) return 0
+  const value = allocations[row.id] ?? 0
+  return Number.isFinite(value) && value > 0 ? value : 0
 }
 
 /** The share of the pool every row's spend adds up to. */
@@ -244,7 +276,7 @@ export function totalShare(
 ): number {
   let total = 0
   for (const row of rows) {
-    total += planShare(row, row.pinnedUsd + (allocations[row.id] ?? 0), poolUsd)
+    total += planShare(row, row.pinnedUsd + countedAllocation(row, allocations), poolUsd)
   }
   return total
 }
@@ -296,7 +328,7 @@ export function planSegments(
   for (const row of rows) {
     const pinnedShare = planShare(row, row.pinnedUsd, poolUsd)
     if (pinnedShare > 0) segments.push({ id: row.id, share: pinnedShare, pinned: true })
-    const chosenShare = planShare(row, allocations[row.id] ?? 0, poolUsd)
+    const chosenShare = planShare(row, countedAllocation(row, allocations), poolUsd)
     if (chosenShare > 0) segments.push({ id: row.id, share: chosenShare, pinned: false })
   }
   return segments
@@ -320,10 +352,10 @@ export function maxAllocation(
   id: string,
 ): number {
   const row = rows.find(entry => entry.id === id)
-  if (row === undefined || row.excluded === true) return 0
+  if (row === undefined || row.excluded === true || row.unlisted === true) return 0
   // Everything already spoken for, this row's own spend included; its ceiling is
   // whatever share of the pool is still free, converted back to its own dollars.
-  const others = totalShare(rows, allocations, poolUsd) - planShare(row, allocations[id] ?? 0, poolUsd)
+  const others = totalShare(rows, allocations, poolUsd) - planShare(row, countedAllocation(row, allocations), poolUsd)
   const free = Math.max(0, 1 - others)
   const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
   return round2(Math.max(0, free * denominator))
@@ -375,7 +407,7 @@ export function planRequests(
   if (published !== undefined && published > 0 && row.capUsd !== undefined && row.capUsd > 0) {
     return Math.floor((usd / row.capUsd) * published)
   }
-  if (row.requestUsd === undefined) return undefined
+  if (row.requestUsd === undefined || !Number.isFinite(row.requestUsd) || row.requestUsd <= 0) return undefined
   return Math.floor(usd / row.requestUsd)
 }
 
@@ -387,7 +419,7 @@ export function totalPlannedRequests(
 ): number {
   let total = 0
   for (const row of rows) {
-    const usd = row.pinnedUsd + (allocations[row.id] ?? 0)
+    const usd = row.pinnedUsd + countedAllocation(row, allocations)
     const requests = planRequests(row, usd, publishedRequests?.[row.id])
     if (requests !== undefined) total += requests
   }

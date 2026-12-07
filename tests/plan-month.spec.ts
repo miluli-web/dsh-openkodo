@@ -378,4 +378,77 @@ describe('requests an allocation buys', () => {
     // 2/0.002 = 1000 pinned plus 3/0.001 = 3000 allocated.
     expect(totalPlannedRequests(rows, { b: 3 })).toBe(4000)
   })
+
+  it('reports nothing for a zero tariff instead of dividing by it', () => {
+    expect(planRequests({ requestUsd: 0 }, 10)).toBeUndefined()
+    expect(planRequests({ requestUsd: Number.NaN }, 10)).toBeUndefined()
+  })
+})
+
+describe('rows the tier cannot spend on', () => {
+  const base = { id: 'flash', name: 'Flash', requestUsd: 0.00207, pinned: false, pinnedUsd: 0 }
+
+  it('treats a published zero cap as not included', () => {
+    // The row type promises zero-cap rows are excluded; a cap of 0 must not
+    // fall through to the pool denominator and claim the whole plan.
+    const plan = buildMonthPlan({
+      models: [{ id: 'flash', name: 'Flash', price: flash }],
+      plan: 'go',
+      allowances: { enforced: true, caps: { go: { flash: 0 } }, requests: {} },
+    })
+    const row = plan.rows.find(entry => entry.id === 'flash')!
+    expect(row.excluded).toBe(true)
+    expect(row.capUsd).toBeUndefined()
+    expect(maxAllocation(plan.rows, {}, plan.poolUsd, 'flash')).toBe(0)
+  })
+
+  it('ignores a stale allocation on an excluded row but keeps its pinned spend', () => {
+    // An allocation can outlive the row's eligibility (caps arriving late, a
+    // tier switch); the totals must not let it claim pool the tier cannot
+    // spend, while spend already made stays spoken for.
+    const rows = [
+      { ...base, capUsd: undefined, excluded: true, pinned: true, pinnedUsd: 10 },
+      { id: 'haiku', name: 'Haiku', requestUsd: 0.00215, capUsd: 20, pinned: false, pinnedUsd: 0 },
+    ]
+    const allocations = { flash: 50, haiku: 10 }
+    // Only the $10 pinned (pool rate) and Haiku's $10 of $20 count: 0.1 + 0.5.
+    expect(totalShare(rows, allocations, 100)).toBeCloseTo(0.6, 6)
+    expect(maxAllocation(rows, allocations, 100, 'haiku')).toBe(18)
+    const segments = planSegments(rows, allocations, 100)
+    expect(segments.filter(segment => segment.id === 'flash')).toHaveLength(1)
+    expect(segments.find(segment => segment.id === 'flash')!.pinned).toBe(true)
+    // Pinned requests count; the stale $50 allocation's do not.
+    expect(totalPlannedRequests(rows, allocations)).toBe(Math.floor(10 / 0.00207) + Math.floor(10 / 0.00215))
+  })
+
+  it('never lets an unlisted row be allocated', () => {
+    const rows = [{ ...base, capUsd: 100, pinned: true, pinnedUsd: 5, unlisted: true }]
+    expect(maxAllocation(rows, {}, 100, 'flash')).toBe(0)
+    expect(clampAllocation(rows, {}, 100, 'flash', 10)).toBe(0)
+  })
+
+  it('survives unusable usage figures instead of planning with NaN', () => {
+    const plan = buildMonthPlan({
+      models: [{ id: 'flash', name: 'Flash', price: flash }],
+      usage: { spentUsd: Number.NaN, poolUsd: Number.NaN },
+      plan: 'go',
+    })
+    expect(plan.spentUsd).toBe(0)
+    expect(plan.poolUsd).toBe(100)
+    expect(totalShare(plan.rows, { flash: 10 }, plan.poolUsd)).toBeCloseTo(0.1, 6)
+  })
+
+  it('plans a duplicated catalog id once, not twice', () => {
+    // Two rows with one id would share an allocation and a React key, and
+    // count the model's spend twice in every total.
+    const plan = buildMonthPlan({
+      models: [
+        { id: 'flash', name: 'Flash', price: flash },
+        { id: 'flash', name: 'Flash again', price: flash },
+      ],
+      usage: { spentUsd: 10, poolUsd: 100, modelWindows: [{ model: 'flash', used: 3 }] },
+    })
+    expect(plan.rows.filter(row => row.id === 'flash')).toHaveLength(1)
+    expect(totalShare(plan.rows, {}, plan.poolUsd)).toBeCloseTo(0.1, 6)
+  })
 })

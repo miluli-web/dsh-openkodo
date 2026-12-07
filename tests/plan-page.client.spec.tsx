@@ -365,4 +365,105 @@ describe('the plan tab', () => {
     renderPlan({ models: [{ id: 'bare', name: 'Bare' }], used: 0, spentUsd: 0 })
     expect(await screen.findByText('No model has a usable tariff to plan with.')).toBeTruthy()
   })
+
+  it('clamps a kept allocation to a smaller cap on the new tier', async () => {
+    // Keeping $20 on a tier that caps the model at $5 would state four times
+    // the requests the tier publishes and claim pool it cannot spend.
+    const allowances: KodoAllowances = {
+      enforced: true,
+      caps: { go: { flash: 100, haiku: 20 }, lite: { flash: 40, haiku: 5 } },
+      requests: { go: { haiku: { monthly: 9300 } }, lite: { haiku: { monthly: 2000 } } },
+    }
+    renderPlan({ allowances, spentUsd: 0, used: 0, planCode: 'go' })
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '20' } })
+    expect(within(rowOf('Haiku')).getByText('$20')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
+    await screen.findByText('Budget $5.00')
+    expect(within(rowOf('Haiku')).getByText('$5.00')).toBeTruthy()
+    expect(within(rowOf('Haiku')).queryByText('$20')).toBeNull()
+    expect(within(rowOf('Haiku')).getByText('≈ 2,000 requests')).toBeTruthy()
+  })
+
+  it('drops an allocation when the caps arrive and exclude its model', async () => {
+    // The planner opens uncapped while the caps are in flight; a model the
+    // caps then exclude must not keep claiming pool behind a disabled slider.
+    let resolveAllowances: (value: KodoAllowances) => void = () => {}
+    const pending = new Promise<KodoAllowances>(resolve => { resolveAllowances = resolve })
+    const usage = usageOf({
+      planCode: 'go',
+      monthly: { status: 'ok', percent: 0, used: 0, limit: 100 },
+      modelWindows: [],
+    })
+    render(<PlanPage {...pagePropsOf({
+      state: {
+        models: modelsOf([flash, haiku, excluded]),
+        accounts: accountsStateOf([{ id: 'a1', name: 'Account', apiKeyEnv: 'OPENKODO_API_KEY', usage }]),
+      },
+      readers: { readAllowances: () => pending },
+    })} />)
+    await screen.findByText(/publishes no per-model caps/)
+    fireEvent.click(within(rowOf('FlashX')).getByRole('switch'))
+    fireEvent.change(sliderOf('FlashX'), { target: { value: '50' } })
+    expect(sliderOf('FlashX').value).toBe('50')
+
+    resolveAllowances(goAllowances)
+    await screen.findByText('Not included')
+    expect(sliderOf('FlashX').value).toBe('0')
+    expect(screen.getByRole('progressbar').querySelectorAll('[data-model="flashx"]').length).toBe(0)
+    expect(screen.getByText('0% of the plan allocated')).toBeTruthy()
+  })
+
+  it('draws the two segments of a topped-up row without a key clash', async () => {
+    const errors: unknown[][] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => { errors.push(args) }
+    try {
+      renderPlan({ used: 8, spentUsd: 20 })
+      await screen.findByText('Used')
+      fireEvent.change(sliderOf('Flash'), { target: { value: '50' } })
+      expect(screen.getByRole('progressbar').querySelectorAll('[data-model="flash"]').length).toBe(2)
+    } finally {
+      console.error = original
+    }
+    expect(errors.flat().join(' ')).not.toMatch(/same key/)
+  })
+
+  it('starts a fresh plan when the account changes', async () => {
+    // Allocations divide one account's pool against its spend; carrying them
+    // to another account would plan against the wrong figures.
+    const usageA = usageOf({
+      planCode: 'go',
+      monthly: { status: 'ok', percent: 0, used: 0, limit: 100 },
+      modelWindows: [],
+    })
+    const usageB = usageOf({
+      planCode: 'go',
+      monthly: { status: 'ok', percent: 0, used: 0, limit: 100 },
+      modelWindows: [],
+    })
+    const accounts = [
+      { id: 'a1', name: 'One', apiKeyEnv: 'KEY_ONE', usage: usageA },
+      { id: 'a2', name: 'Two', apiKeyEnv: 'KEY_TWO', usage: usageB },
+    ]
+    const view = (activeRef: string) => <PlanPage {...pagePropsOf({
+      state: {
+        models: modelsOf([flash, haiku]),
+        accounts: accountsStateOf(accounts, { activeRef }),
+      },
+      readers: { readAllowances: async () => goAllowances },
+    })} />
+    const { rerender } = render(view('KEY_ONE'))
+    await screen.findByText('Budget $20')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    expect(sliderOf('Haiku').value).toBe('10')
+
+    rerender(view('KEY_TWO'))
+    await screen.findByText('Budget $20')
+    expect(sliderOf('Haiku').value).toBe('0')
+    expect(sliderOf('Haiku').disabled).toBe(true)
+  })
 })

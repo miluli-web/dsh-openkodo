@@ -40,9 +40,16 @@ export interface UsageSummary {
 export function formatCompact(value: number): string {
   if (!Number.isFinite(value) || value < 0) return '—'
   if (value < 1000) return String(Math.round(value))
-  if (value < 1_000_000) return `${trimZero(value / 1000)}K`
-  if (value < 1_000_000_000) return `${trimZero(value / 1_000_000)}M`
-  return `${trimZero(value / 1_000_000_000)}B`
+  const units = ['K', 'M', 'B'] as const
+  let scaled = value
+  for (const unit of units) {
+    scaled /= 1000
+    // A count just under the next unit rounds up to it at one decimal
+    // (999,999 -> 1000.0K); promote rather than state a four-digit mantissa.
+    if (Number(scaled.toFixed(1)) >= 1000 && unit !== 'B') continue
+    return `${trimZero(scaled)}${unit}`
+  }
+  return `${trimZero(scaled)}B`
 }
 
 function trimZero(value: number): string {

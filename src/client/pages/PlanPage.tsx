@@ -62,15 +62,12 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   // model may draw on the whole pool, which is what the gateway used to allow.
   const readAllowances = actions.readers?.readAllowances
   const [allowances, setAllowances] = useState<KodoAllowances | undefined>(undefined)
-  const allowanceReader = useRef(readAllowances)
-  allowanceReader.current = readAllowances
   useEffect(() => {
-    const read = allowanceReader.current
-    if (read === undefined) return
+    if (readAllowances === undefined) return
     let stopped = false
-    void read().then(next => { if (!stopped) setAllowances(next) }, () => { /* stay uncapped */ })
+    void readAllowances().then(next => { if (!stopped) setAllowances(next) }, () => { /* stay uncapped */ })
     return () => { stopped = true }
-  }, [])
+  }, [readAllowances])
 
   const accountRef = state.accounts.activeRef
   const active = state.accounts.entries.find(entry => entry.apiKeyEnv === accountRef)
@@ -104,30 +101,49 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const [allocations, setAllocations] = useState<Record<string, number>>({})
   const [checked, setChecked] = useState<Record<string, boolean>>({})
 
-  // A tier switch changes every cap, but the reader's choices stay: a model the
-  // new tier also covers keeps its dollar amount, clamped to the new total. A
-  // model the new tier drops disappears from the rows, and its allocation goes
-  // with it — keeping it would silently claim pool the tier cannot spend.
+  // The plan divides one account's pool against its spend, so another
+  // account starts from a blank sheet rather than inheriting this one's
+  // choices and tier preview.
+  useEffect(() => {
+    setAllocations({})
+    setChecked({})
+    setPreview(undefined)
+  }, [accountRef])
+
+  // Keep the reader's choices honest against the plan as it now stands. A
+  // tier switch, the caps arriving, or the period spending more can each
+  // shrink what a kept amount may claim: a model the plan no longer covers
+  // loses its allocation and its check, and a covered model keeps its amount
+  // clamped to the new caps and pool — in row order, so the outcome does not
+  // depend on the order rows were dragged in some earlier state.
   useEffect(() => {
     setAllocations(current => {
-      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
       const kept: Record<string, number> = {}
-      for (const [id, value] of Object.entries(current)) {
-        if (covered.has(id)) kept[id] = value
+      for (const row of plan.rows) {
+        if (row.excluded === true || row.unlisted === true) continue
+        if (!row.pinned && checked[row.id] !== true) continue
+        const value = current[row.id] ?? 0
+        if (value <= 0) continue
+        const clamped = clampAllocation(plan.rows, kept, plan.poolUsd, row.id, value)
+        if (clamped > 0) kept[row.id] = clamped
       }
-      return kept
+      const unchanged = Object.keys(kept).length === Object.keys(current).length
+        && Object.entries(kept).every(([id, value]) => current[id] === value)
+      return unchanged ? current : kept
     })
-    // A tier that stops covering a model must not leave it checked either.
     setChecked(current => {
-      const covered = new Set(plan.rows.filter(row => row.excluded !== true).map(row => row.id))
+      const covered = new Set(
+        plan.rows.filter(row => row.excluded !== true && row.unlisted !== true).map(row => row.id),
+      )
       const kept: Record<string, boolean> = {}
       for (const [id, value] of Object.entries(current)) {
         if (covered.has(id)) kept[id] = value
       }
-      return kept
+      const unchanged = Object.keys(kept).length === Object.keys(current).length
+        && Object.entries(kept).every(([id, value]) => current[id] === value)
+      return unchanged ? current : kept
     })
-    // `plan.rows` is derived from the tier, so the tier is the real trigger.
-  }, [tier]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [plan, checked])
 
   // The gateway publishes the requests a tier's full cap buys, which is the
   // figure its own planner shows; the tariff is only the fallback.
@@ -193,7 +209,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         aria-valuemin={0} aria-valuemax={100} aria-label={t('planAllocated', { pct: count(plannedPct, locale) })}>
         {/* One segment per allocated model, in row order, so the bar says which
             models hold the plan rather than only how much of it is held. */}
-        {segments.map((segment, index) => <span key={segment.id}
+        {segments.map((segment, index) => <span key={`${segment.id}:${segment.pinned ? 'spent' : 'chosen'}`}
           className={segment.pinned ? css.progressPinned : css.progressFill}
           data-model={segment.id}
           data-alternate={String(index % 2 === 1)}
