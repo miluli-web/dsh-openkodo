@@ -4,7 +4,7 @@
  * The gateway's own planner is a pure what-if: every slider starts empty and the
  * reader drags the whole pool into place by hand. This module adds what that
  * cannot do — the models already spending are pinned to what they actually
- * cost, so the sliders only divide what is left.
+ * cost as a floor, and their sliders may still add above it.
  *
  * OpenKodo reports no per-model spend for the period, only per-model request
  * counts in the current 5-hour window (`model_windows`) plus the period's total.
@@ -56,7 +56,11 @@ export interface PlanRow {
   capUsd?: number
   /** The tier does not include this model, so it cannot be allocated here. */
   excluded?: boolean
-  /** Whether the period's spend is attributed here, which locks the row. */
+  /**
+   * Whether the period's spend is attributed here. It floors the row at
+   * {@link PlanRow.pinnedUsd} and locks its switch; the slider may still add
+   * above the floor.
+   */
   pinned: boolean
   /** Attributed period spend in US dollars; zero unless {@link PlanRow.pinned}. */
   pinnedUsd: number
@@ -273,8 +277,10 @@ export interface PlanSegment {
  * The bar's segments, in row order.
  *
  * The gateway's planner draws one segment per allocated model rather than a
- * single fill, so a reader can see which models hold the plan. Segments follow
- * the row order rather than the order they were dragged, which keeps the bar
+ * single fill, so a reader can see which models hold the plan. A pinned row
+ * the reader tops up draws two: the spend already made, then the chosen
+ * addition, so the two never read as one another. Segments follow the row
+ * order rather than the order they were dragged, which keeps the bar
  * stable while the reader moves between sliders.
  * @param rows - every row of the plan.
  * @param allocations - what every adjustable row currently holds, by model id.
@@ -288,16 +294,19 @@ export function planSegments(
 ): PlanSegment[] {
   const segments: PlanSegment[] = []
   for (const row of rows) {
-    const usd = row.pinnedUsd + (allocations[row.id] ?? 0)
-    const share = planShare(row, usd, poolUsd)
-    if (share <= 0) continue
-    segments.push({ id: row.id, share, pinned: row.pinned })
+    const pinnedShare = planShare(row, row.pinnedUsd, poolUsd)
+    if (pinnedShare > 0) segments.push({ id: row.id, share: pinnedShare, pinned: true })
+    const chosenShare = planShare(row, allocations[row.id] ?? 0, poolUsd)
+    if (chosenShare > 0) segments.push({ id: row.id, share: chosenShare, pinned: false })
   }
   return segments
 }
 
 /**
  * The most one row's slider may take without pushing the plan past the pool.
+ *
+ * The ceiling is stated in allocation dollars — what the reader adds above
+ * the row's pinned spend, which already counts as spoken for.
  * @param rows - every row of the plan.
  * @param allocations - what every adjustable row currently holds, by model id.
  * @param poolUsd - the shared pool.

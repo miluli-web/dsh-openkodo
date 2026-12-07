@@ -2,9 +2,10 @@
  * Plan tab: divide one month's pool across models.
  *
  * The gateway's own planner is a blank what-if. This one starts from what the
- * period already spent: a model with usage is checked and locked at its
- * attributed cost, so the sliders only divide what is left. That makes the
- * default view an answer rather than a question.
+ * period already spent: a model with usage is checked, its attributed cost
+ * is the floor its slider cannot go below, and the slider may still add
+ * above that floor. That makes the default view an answer rather than a
+ * question.
  *
  * Each model's own cap comes from the gateway too, and it is a share of the one
  * shared pool rather than a private budget: spending half of one model's cap
@@ -146,9 +147,12 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const totalRequests = totalPlannedRequests(plan.rows, allocations, publishedRequests)
 
   const setAllocation = (row: PlanRow, next: number) => {
-    if (row.pinned || row.excluded === true) return
+    if (row.excluded === true || row.unlisted === true) return
+    // The slider states the row's whole amount, pinned spend included, while
+    // an allocation is only what the reader adds above that floor.
     const snapped = Math.round(next / STEP_USD) * STEP_USD
-    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, snapped)
+    const additional = Math.max(0, snapped - row.pinnedUsd)
+    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, additional)
     setAllocations(current => ({ ...current, [row.id]: clamped }))
   }
 
@@ -198,14 +202,18 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
 
       {plan.rows.map(row => {
         const excluded = row.excluded === true
-        const adjustable = !row.pinned && !excluded
+        // Spend already made cannot be unchecked, but its slider may still
+        // add above the floor. Only a row the tier drops, or one the catalog
+        // no longer lists, has no slider at all.
+        const switchAdjustable = !row.pinned && !excluded
+        const sliderAdjustable = !excluded && row.unlisted !== true
         const isChecked = row.pinned || checked[row.id] === true
         const allocation = allocations[row.id] ?? 0
         const rowUsd = row.pinnedUsd + allocation
         const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
         const sliderId = `plan-${row.id}`
         return <div key={row.id} className={row.pinned || excluded ? css.rowPinned : css.row}>
-          <Switch checked={isChecked} disabled={!adjustable}
+          <Switch checked={isChecked} disabled={!switchAdjustable}
             label={row.name}
             onChange={next => { toggle(row, next) }} />
           <div className={css.rowMain}>
@@ -228,11 +236,13 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
             </p>
             {/* The slider's range is the model's own cap, so its length never
                 changes as other rows take from the plan; a drag that would
-                overrun the pool stops at what is left instead. */}
+                overrun the pool stops at what is left instead. Its minimum
+                is the spend already attributed here, so a used model can be
+                topped up but never dragged below what it cost. */}
             <input id={sliderId} className={css.slider} type="range"
-              min={0} max={row.capUsd ?? plan.poolUsd} step={STEP_USD}
-              value={row.pinned ? row.pinnedUsd : allocation}
-              disabled={!adjustable || !isChecked}
+              min={row.pinnedUsd} max={Math.max(row.capUsd ?? plan.poolUsd, row.pinnedUsd)} step={STEP_USD}
+              value={rowUsd}
+              disabled={!sliderAdjustable || !isChecked}
               aria-label={t('planSliderLabel', { model: row.name })}
               onChange={event => { setAllocation(row, Number(event.target.value)) }} />
           </div>

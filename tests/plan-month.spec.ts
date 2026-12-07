@@ -283,6 +283,16 @@ describe('the plan bar', () => {
     expect(segments[1]).toMatchObject({ id: 'haiku', pinned: false })
   })
 
+  it('splits a pinned row topped up by the reader into spent and chosen segments', () => {
+    const pinned = [{ ...rows[0]!, pinned: true, pinnedUsd: 30 }, rows[1]!]
+    const segments = planSegments(pinned, { flash: 20 }, 100)
+    expect(segments).toHaveLength(2)
+    expect(segments[0]).toMatchObject({ id: 'flash', pinned: true })
+    expect(segments[0]!.share).toBeCloseTo(0.3, 6)
+    expect(segments[1]).toMatchObject({ id: 'flash', pinned: false })
+    expect(segments[1]!.share).toBeCloseTo(0.2, 6)
+  })
+
   it('adds up to the same total the percentage states', () => {
     const allocations = { flash: 60, haiku: 10 }
     const segments = planSegments(rows, allocations, 100)

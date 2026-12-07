@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Plan tab: the models already used are pinned, and only the rest is draggable.
+ * Plan tab: the models already used are pinned as a floor, and every slider
+ * may still divide what is left above that floor.
  *
- * The behaviour that matters is the lock: a used model must not be draggable,
- * an unused one must not be draggable until it is checked, and no slider may
+ * The behaviour that matters is the floor: a used model must not be dragged
+ * below its attributed spend or unchecked, an unused one must not be
+ * draggable until it is checked, and no slider may
  * push the plan past the pool. Each row states its own cap, because a cap is
  * that model's share of the one shared pool rather than the pool itself.
  */
@@ -87,14 +89,50 @@ describe('the plan tab', () => {
     expect((within(rowOf('FlashX')).getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('pins the used model at its attributed spend and locks its slider', async () => {
+  it('pins the used model at its attributed spend and lets its slider add above it', async () => {
     renderPlan({ used: 8, spentUsd: 20 })
     await screen.findByText('Used')
     const row = rowOf('Flash')
     expect(within(row).getByText('Used')).toBeTruthy()
     expect(within(row).getByText('$20')).toBeTruthy()
-    expect(sliderOf('Flash').disabled).toBe(true)
+    const slider = sliderOf('Flash')
+    expect(slider.disabled).toBe(false)
+    expect(Number(slider.min)).toBe(20)
+    expect(slider.value).toBe('20')
+    // Spend already made cannot be unchecked away.
+    expect((within(row).getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(slider, { target: { value: '50' } })
+    expect(slider.value).toBe('50')
+    expect(within(row).getByText('$50')).toBeTruthy()
+    expect(within(row).getByText('≈ 24,000 requests')).toBeTruthy()
+  })
+
+  it('never drags a used model below what it already spent', async () => {
+    renderPlan({ used: 8, spentUsd: 20 })
+    await screen.findByText('Used')
+    fireEvent.change(sliderOf('Flash'), { target: { value: '5' } })
     expect(sliderOf('Flash').value).toBe('20')
+  })
+
+  it('stops a pinned slider at what the rest of the plan leaves', async () => {
+    // Flash spent $20 of its $100 cap; Haiku holding $10 of $20 speaks for
+    // half the plan, so Flash may reach $50 in total, no further.
+    renderPlan({ used: 8, spentUsd: 20 })
+    await screen.findByText('Used')
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
+    expect(Number(sliderOf('Flash').value)).toBe(50)
+  })
+
+  it('draws pinned spend and a chosen top-up as separate bar segments', async () => {
+    renderPlan({ used: 8, spentUsd: 20 })
+    await screen.findByText('Used')
+    fireEvent.change(sliderOf('Flash'), { target: { value: '50' } })
+    const segments = screen.getByRole('progressbar').querySelectorAll('[data-model="flash"]')
+    expect(segments.length).toBe(2)
+    expect((segments[0] as HTMLElement).style.width).toBe('20%')
+    expect((segments[1] as HTMLElement).style.width).toBe('30%')
   })
 
   it('leaves an unused model unchecked and un-draggable until it is checked', async () => {
