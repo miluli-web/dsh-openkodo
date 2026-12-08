@@ -214,13 +214,19 @@ button.accChip:disabled { opacity: .5; cursor: default; }
    button both collapse it.
    The card itself must not clip: its account picker opens upward from inside the
    card, so `overflow` here would cut the menu off. The height cap therefore lives
-   on the inner content wrapper (`.sidebarCardBody`), which scrolls instead. */
+   on the inner content wrapper (`.sidebarCardBody`), which scrolls instead.
+   The card is docked to the lane's leading edge instead of centred on the seat:
+   the lane starts at the sidebar's own left inset, so centring a 216px card on a
+   36px seat pushed roughly 83px of it — every window label — past the clipped
+   left edge of the pane. `sidebar-card-box.ts` measures the lane and passes the
+   width inline, so the reading matches the pane as it is resized; the 216px here
+   is only the fallback for a lane that cannot be measured yet. */
 .sidebarRoot[data-wide='true'] .sidebarCard {
-  position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 50%;
+  position: absolute; z-index: 40; bottom: calc(100% + 6px); left: 0;
   width: 216px; max-width: calc(100vw - 24px);
   box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
   opacity: 0; visibility: hidden; pointer-events: none;
-  transform: translateX(-50%) translateY(4px);
+  transform: translateY(4px);
   transition: opacity .14s ease, transform .14s ease, visibility 0s linear .14s;
 }
 /* A short window is the only thing that needs the cap: the card opens upward from
@@ -232,7 +238,7 @@ button.accChip:disabled { opacity: .5; cursor: default; }
 }
 .sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard {
   opacity: 1; visibility: visible; pointer-events: auto;
-  transform: translateX(-50%) translateY(0);
+  transform: translateY(0);
   transition: opacity .14s ease, transform .14s ease, visibility 0s;
 }
 /* Only `data-open` shows the card.
@@ -245,20 +251,33 @@ button.accChip:disabled { opacity: .5; cursor: default; }
 /* The close button sits at the head's trailing edge, matching the refresh glyph. */
 .sidebarRefresh[data-close] { margin-left: -2px; }
 @media (prefers-reduced-motion: reduce) {
-  .sidebarRoot[data-wide='true'] .sidebarCard { transition: none; transform: translateX(-50%); }
+  .sidebarRoot[data-wide='true'] .sidebarCard { transition: none; transform: none; }
 }
 .sidebarCard, .sidebarIcon { box-sizing: border-box; border: 1px solid var(--kodo-border); background: var(--kodo-surface); color: var(--kodo-text); font: inherit; }
 .sidebarCard { position: relative; display: flex; flex-direction: column; align-items: stretch; width: 100%; min-width: 0; padding: 14px 12px 6px; border-radius: var(--kodo-radius-card); text-align: left; }
-.sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; margin-bottom: 1px; }
+/* The header stacks two rows: the wordmark with its two buttons, then the account
+   control on a row of its own. The card is only as wide as the footer lane it is
+   docked to (~190px in a 220px pane), which is not enough for the wordmark, the
+   account name, its session-main tag and two hit targets side by side. */
+.sidebarCardHead { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sidebarHead { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* The wordmark must yield before a neighbour in the lane loses its own seat:
    `flex: none` + `nowrap` made the card's min-content width larger than the
-   share it may take, so the overflow came out of the other entries.
-   13px rather than 15px: at 15px the wordmark, the account badge and the two
-   buttons need about 197px inside a 192px row, which is what cut the title to
-   `OpenKo...`. The ellipsis stays for a genuinely narrow sidebar. */
+   share it may take, so the overflow came out of the other entries. With the
+   account control on its own row the title no longer competes with it; the
+   ellipsis stays for a genuinely narrow sidebar. */
 .sidebarHead > strong { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-family: var(--kodo-display-font); font-size: 13px; font-weight: var(--kodo-display-weight); letter-spacing: var(--kodo-display-tracking); }
 .sidebarHeadRight { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-width: 0; }
+/* The account control fills its row, so the name reads in full while the
+   session-main tag and the chevron stay pinned to the trailing edge. */
+.sidebarAccountRow { display: flex; align-items: center; min-width: 0; }
+.sidebarAccountRow .sidebarPicker,
+.sidebarAccountRow .sidebarAccountGroup,
+.sidebarAccountRow .sidebarAccountButton,
+.sidebarAccountRow > .sidebarBadge { flex: 1 1 auto; min-width: 0; }
+.sidebarAccountRow .sidebarBadge { justify-content: flex-start; padding: 2px 6px; text-align: left; }
+.sidebarAccountRow .sidebarBadgeText { flex: 1 1 auto; }
 .sidebarBadge { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 1px 5px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-small);
   background: transparent; color: var(--kodo-muted); font-size: 11px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebarBadgeText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

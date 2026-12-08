@@ -44,6 +44,7 @@ import {
   useKodoThemeTokens,
 } from './presentation.ts'
 import { KODO_ROW_GEOMETRY, KodoMark } from './KodoMark.tsx'
+import { sidebarCardBox, type CardBox } from './sidebar-card-box.ts'
 
 export interface UsagePillProps {
   directory: SnapshotStore<ModelDirectoryState>
@@ -635,6 +636,8 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
   const [panelShiftX, setPanelShiftX] = useState(0)
   /** Viewport coordinates of the popover, measured from the trigger. */
   const [panelAnchor, setPanelAnchor] = useState<{ left: number; bottom: number } | undefined>(undefined)
+  /** Measured width of the wide sidebar card, so it spans the pane it opens in. */
+  const [cardBox, setCardBox] = useState<CardBox | undefined>(undefined)
 
   const tokens = useKodoThemeTokens()
   const root = useRef<HTMLSpanElement>(null)
@@ -781,6 +784,30 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
       window.removeEventListener('scroll', place, true)
     }
   }, [sidebar, open])
+  // The wide sidebar card matches the pane it opens in. Its containing block is
+  // the 36px seat the footer lane hands it, so the lane is measured instead and
+  // the card is docked to the lane's left edge at the lane's width.
+  useEffect(() => {
+    if (variant !== 'sidebar') { setCardBox(undefined); return }
+    if (typeof window === 'undefined') return
+    const place = (): void => {
+      const seat = root.current
+      const lane = seat?.parentElement
+      if (!seat || !lane) return
+      const next = sidebarCardBox(seat.getBoundingClientRect(), lane.getBoundingClientRect(), window.innerWidth)
+      setCardBox(previous => previous?.left === next?.left && previous?.width === next?.width ? previous : next)
+    }
+    place()
+    window.addEventListener('resize', place)
+    // The sidebar is resizable and its lane follows it: observe instead of poll.
+    const laneElement = root.current?.parentElement
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place)
+    if (observer && laneElement) observer.observe(laneElement)
+    return () => {
+      window.removeEventListener('resize', place)
+      observer?.disconnect()
+    }
+  }, [variant])
   // Keep the non-modal popover inside viewport bounds on narrow windows so it
   // never clips past the left/right viewport edges.
   useEffect(() => {
@@ -880,6 +907,7 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
     {sidebarSeat}
     <Trigger type={sidebar ? undefined : 'button'} role={sidebar ? 'group' : undefined}
       ref={!sidebar ? triggerRef : undefined} className={triggerClass}
+      style={sidebar && cardBox ? { left: `${cardBox.left}px`, width: `${cardBox.width}px` } : undefined}
       data-pill-style={!sidebar ? pillStyle : undefined}
       data-pill-border={!sidebar ? String(pillBorder) : undefined}
       aria-expanded={sidebar ? undefined : open}
@@ -892,25 +920,33 @@ function ActiveUsage({ readUsage, readAccountUsage, readModels, catalog, t, getL
         if (open) { setOpen(false); focusTrigger() } else { setView('usage'); setOpen(true) }
       }}>
       {variant === 'sidebar' ? <span className={css.sidebarCardBody}>
-        <span className={css.sidebarHead}>
-          <strong>OpenKodo</strong>
-          <span className={css.sidebarHeadRight}>
+        {/* Two header rows: the wordmark shares the first with the two buttons,
+            the account control owns the second. In one row the card's real width
+            (the footer lane, measured at ~190px in a 220px pane) cut both the
+            wordmark and the account name to an ellipsis. */}
+        <span className={css.sidebarCardHead}>
+          <span className={css.sidebarHead}>
+            <strong>OpenKodo</strong>
+            <span className={css.sidebarHeadRight}>
+              <button type="button" className={css.sidebarRefresh} disabled={refreshing}
+                aria-label={t(refreshing ? 'usageRefreshing' : 'usageRefresh')}
+                title={t(refreshing ? 'usageRefreshing' : 'usageRefresh')}
+                onClick={() => { retry.current() }}>
+                <RefreshIcon />
+              </button>
+              {/* A card that is open by default needs a way back to the icon seat,
+                  otherwise it covers the sidebar until the reader toggles it. */}
+              <button type="button" className={css.sidebarRefresh} data-close=""
+                aria-label={t('sidebarQuotaCollapse')} title={t('sidebarQuotaCollapse')}
+                onClick={collapseSeat}>
+                <ChevronDown />
+              </button>
+            </span>
+          </span>
+          <span className={css.sidebarAccountRow}>
             {onViewAccount ? <SidebarAccountPicker accounts={accounts} activeRef={activeRef} callingRef={callingRef}
               accountName={accountName} onSelect={onViewAccount} onReturnToMain={() => onViewAccount()} t={t} />
               : <span className={css.sidebarBadge} title={accountName}>{accounts.length ? accountName : 'OpenKodo'}</span>}
-            <button type="button" className={css.sidebarRefresh} disabled={refreshing}
-              aria-label={t(refreshing ? 'usageRefreshing' : 'usageRefresh')}
-              title={t(refreshing ? 'usageRefreshing' : 'usageRefresh')}
-              onClick={() => { retry.current() }}>
-              <RefreshIcon />
-            </button>
-            {/* A card that is open by default needs a way back to the icon seat,
-                otherwise it covers the sidebar until the reader toggles it. */}
-            <button type="button" className={css.sidebarRefresh} data-close=""
-              aria-label={t('sidebarQuotaCollapse')} title={t('sidebarQuotaCollapse')}
-              onClick={collapseSeat}>
-              <ChevronDown />
-            </button>
           </span>
         </span>
         {(['rolling', 'weekly', 'monthly'] as const).map(key => <span className={css.sidebarWindow} key={key}>

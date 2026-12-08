@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { MIN_CARD_WIDTH, sidebarCardBox } from '../src/client/sidebar-card-box.ts'
 
 const css = readFileSync(resolve(process.cwd(), 'src/client/UsagePill.module.css'), 'utf8')
 
@@ -70,22 +71,30 @@ describe('shared footer lane contract', () => {
     expect(card.get('z-index')).toBe('40')
     // It opens upward from the seat so the sidebar's own footer stays clear.
     expect(card.get('bottom')).toBe('calc(100% + 6px)')
-    // Centred on the seat, because a left-anchored 216px card would push past the
-    // sidebar's own clipped edge.
-    expect(card.get('left')).toBe('50%')
+    // Docked to the lane's leading edge, not centred on the seat: the lane starts
+    // at the pane's own left inset (a 36px seat near x=8 in a 250px sidebar), so a
+    // centred 216px card left its first ~83px — every window label — past the
+    // clipped left edge.
+    expect(card.get('left')).toBe('0')
+    expect(card.get('transform')).toBe('translateY(4px)')
   })
 
-  it('gives the card a fixed reading width of its own', () => {
-    // Free of the lane, the card can use the width three window rows need.
+  it('keeps a reading width for the first paint, before the lane is measured', () => {
+    // `sidebar-card-box.ts` passes the measured pane width inline; these
+    // declarations are the fallback a frame before that measurement lands.
     expect(declarations(CARD).get('width')).toBe('216px')
     expect(declarations(CARD).get('max-width')).toBe('calc(100vw - 24px)')
   })
 
   it('keeps the wordmark inside the head at the card width it has', () => {
-    // The head is the wordmark, the account badge and two buttons inside 216px
-    // minus its own padding. At 15px the three needed about 197px in a 192px
-    // row, which cut the title to `OpenKo...`; the ellipsis stays for a
-    // genuinely narrower sidebar.
+    // The card is only as wide as the footer lane it docks to, not the 216px it
+    // used to assume, so the head stacks: the wordmark shares row one with the two
+    // buttons and the account control owns row two.
+    expect(declarations('.sidebarCardHead {').get('flex-direction')).toBe('column')
+    expect(declarations('.sidebarAccountRow {').get('display')).toBe('flex')
+    // The control spans its row, which is what stops the account name, its
+    // session-main tag and the chevron from being squeezed into an ellipsis.
+    expect(declarations('.sidebarAccountRow .sidebarPicker,').get('flex')).toBe('1 1 auto')
     const title = declarations('.sidebarHead > strong {')
     expect(title.get('font-size')).toBe('13px')
     expect(title.get('text-overflow')).toBe('ellipsis')
@@ -96,6 +105,11 @@ describe('shared footer lane contract', () => {
   it('shows only while opened, so nothing can reopen what was just closed', () => {
     const card = declarations(CARD)
     expect(card.get('visibility')).toBe('hidden')
+    // Opening reveals the card without moving it sideways: it stays docked to the
+    // seat's leading edge, which is what keeps it inside the pane.
+    const open = declarations(".sidebarRoot[data-wide='true'][data-open='true'] .sidebarCard")
+    expect(open.get('transform')).toBe('translateY(0)')
+    expect(open.get('visibility')).toBe('visible')
     const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
     // `data-open` is the only trigger. Hover and focus were tried first and each
     // reopened the card the reader had just collapsed: the pointer rests inside
@@ -119,5 +133,40 @@ describe('shared footer lane contract', () => {
   it('respects a reduced-motion preference', () => {
     const clean = css.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(clean).toContain('prefers-reduced-motion')
+  })
+})
+
+/**
+ * The card's measured geometry.
+ *
+ * The lane is the host's, so its width is only known at runtime; these cases pin
+ * the arithmetic that turns two rectangles into the card's offset and width.
+ */
+describe('wide sidebar card geometry', () => {
+  // A 36px seat at the pane's 8px inset, in a 250px sidebar.
+  const seat = { left: 8, width: 36 }
+  const lane = { left: 8, width: 234 }
+
+  it('spans the lane from its leading edge', () => {
+    expect(sidebarCardBox(seat, lane, 1600)).toEqual({ left: 0, width: 234 })
+  })
+
+  it('starts at the lane, not at its own seat, when another seat comes first', () => {
+    // Second seat in the lane: the card must still cover the pane's width, which
+    // means reaching back to the left of its own seat.
+    expect(sidebarCardBox({ left: 108, width: 36 }, lane, 1600)).toEqual({ left: -100, width: 234 })
+  })
+
+  it('stops short of the viewport edge on a narrow window', () => {
+    expect(sidebarCardBox(seat, lane, 220)).toEqual({ left: 0, width: 188 })
+  })
+
+  it('leaves the stylesheet fallback in charge until the lane can be measured', () => {
+    // First paint and jsdom both report a lane that is not laid out yet.
+    expect(sidebarCardBox(seat, undefined, 1600)).toBeUndefined()
+    expect(sidebarCardBox(seat, { left: 0, width: 0 }, 1600)).toBeUndefined()
+    expect(sidebarCardBox(seat, { left: 0, width: MIN_CARD_WIDTH - 1 }, 1600)).toBeUndefined()
+    // Anything as wide as the application shell is not the sidebar lane.
+    expect(sidebarCardBox(seat, { left: 0, width: 900 }, 1600)).toBeUndefined()
   })
 })
