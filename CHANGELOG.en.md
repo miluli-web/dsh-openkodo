@@ -6,7 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 The Chinese original lives in [CHANGELOG.md](CHANGELOG.md); both files describe
 the same releases and are kept in step.
 
-## [Unreleased]
+## [0.8.1] - 2026-12-08
+
+### Changed
+
+- **The sidebar quota card is no longer clipped**: it sizes itself to the pane it opens in and splits its header into a wordmark row and an account row, so neither the title nor the account name collapses into an ellipsis.
+- **Month plan interaction and loading**: every included row starts switched on, the list holds only the models the selected tier includes and re-filters as tiers change, and a pending usage read shows a loading state instead of a misleading .00.
 
 ### Fixed
 
