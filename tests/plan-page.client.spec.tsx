@@ -10,7 +10,7 @@
  * that model's share of the one shared pool rather than the pool itself.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { PlanPage } from '../src/client/pages/PlanPage.tsx'
 import { accountsStateOf, modelsOf, pagePropsOf, usageOf } from './support/pages.tsx'
 import type { KodoAllowances, KodoModel } from '../src/contracts.ts'
@@ -81,12 +81,14 @@ describe('the plan tab', () => {
     expect(within(rowOf('Haiku')).getByText('Budget $20')).toBeTruthy()
   })
 
-  it('marks a model the tier does not include and refuses to allocate to it', async () => {
+  it('lists only the models the tier includes', async () => {
+    // The plan is that tier's own catalog: a model it names no cap for is not
+    // part of what the reader can divide, so it does not take a row either.
     renderPlan()
-    await screen.findByText('Not included')
-    expect(within(rowOf('FlashX')).getByText('Not included')).toBeTruthy()
-    expect(sliderOf('FlashX').disabled).toBe(true)
-    expect((within(rowOf('FlashX')).getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
+    await screen.findByText('Budget $100')
+    expect(screen.queryByLabelText('Budget for FlashX')).toBeNull()
+    expect(screen.queryByText('FlashX')).toBeNull()
+    expect(screen.getByLabelText('Budget for Flash')).toBeTruthy()
   })
 
   it('pins the used model at its attributed spend and lets its slider add above it', async () => {
@@ -119,7 +121,6 @@ describe('the plan tab', () => {
     // half the plan, so Flash may reach $50 in total, no further.
     renderPlan({ used: 8, spentUsd: 20 })
     await screen.findByText('Used')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
     expect(Number(sliderOf('Flash').value)).toBe(50)
@@ -135,22 +136,22 @@ describe('the plan tab', () => {
     expect((segments[1] as HTMLElement).style.width).toBe('30%')
   })
 
-  it('leaves an unused model unchecked and un-draggable until it is checked', async () => {
+  it('starts every included row switched on and ready to drag', async () => {
+    // The reader came here to divide the pool: an off switch on every row made
+    // the first allocation a two-step.
     renderPlan()
     await screen.findByText('Budget $20')
     const slider = sliderOf('Haiku')
-    expect(slider.disabled).toBe(true)
+    expect(slider.disabled).toBe(false)
     expect(slider.value).toBe('0')
-    expect(within(rowOf('Haiku')).getByRole('switch').getAttribute('aria-checked')).toBe('false')
+    expect(within(rowOf('Haiku')).getByRole('switch').getAttribute('aria-checked')).toBe('true')
   })
 
   it('stops a drag at what is left instead of shrinking the slider', async () => {
     // The gateway's own example: $10 of Haiku's $20 leaves Flash at most $50.
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
-    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
     expect(Number(sliderOf('Flash').value)).toBe(50)
   })
@@ -161,11 +162,9 @@ describe('the plan tab', () => {
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
     expect(Number(sliderOf('Flash').max)).toBe(100)
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     expect(Number(sliderOf('Flash').max)).toBe(100)
     // The stored value stops at what is left of the plan.
-    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
     expect(Number(sliderOf('Flash').value)).toBe(50)
   })
@@ -174,9 +173,7 @@ describe('the plan tab', () => {
     // Disabling the row would hide the fact that it is simply out of room.
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     fireEvent.change(sliderOf('Flash'), { target: { value: '100' } })
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     expect(sliderOf('Haiku').disabled).toBe(false)
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     expect(Number(sliderOf('Haiku').value)).toBe(0)
@@ -189,12 +186,10 @@ describe('the plan tab', () => {
     expect(within(bar).queryByText(/./)).toBeNull()
     expect(bar.querySelectorAll('[data-model]').length).toBe(0)
 
-    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     fireEvent.change(sliderOf('Flash'), { target: { value: '60' } })
     expect(bar.querySelectorAll('[data-model]').length).toBe(1)
     expect(bar.querySelector('[data-model="flash"]')).toBeTruthy()
 
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     const segments = bar.querySelectorAll('[data-model]')
     expect(segments.length).toBe(2)
@@ -212,7 +207,6 @@ describe('the plan tab', () => {
     // the whole document.
     await screen.findByText(/publishes no per-model caps/)
     expect(within(rowOf('Haiku')).getByText('Whole pool $100')).toBeTruthy()
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     expect(Number(sliderOf('Haiku').max)).toBe(100)
   })
 
@@ -221,7 +215,6 @@ describe('the plan tab', () => {
     // 8,800 and its own planner shows the same way.
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '19' } })
     expect(within(rowOf('Haiku')).getByText('≈ 8,800 requests')).toBeTruthy()
   })
@@ -229,7 +222,6 @@ describe('the plan tab', () => {
   it('refuses a value beyond what the plan still allows', async () => {
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '999' } })
     expect(Number(sliderOf('Haiku').value)).toBe(20)
   })
@@ -237,21 +229,26 @@ describe('the plan tab', () => {
   it('gives a row its allocation back when it is unchecked', async () => {
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
+    expect(Number(sliderOf('Haiku').value)).toBe(10)
+    // Rows start switched on, so one click is the reader opting this one out.
     fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     expect(sliderOf('Haiku').value).toBe('0')
     expect(sliderOf('Haiku').disabled).toBe(true)
+    // Switching it back on gives an empty slider, not the amount it held.
+    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
+    expect(sliderOf('Haiku').disabled).toBe(false)
+    expect(sliderOf('Haiku').value).toBe('0')
   })
 
   it('resets every allocation', async () => {
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
     expect(sliderOf('Haiku').value).toBe('0')
-    expect(sliderOf('Haiku').disabled).toBe(true)
+    // Reset clears amounts; it does not switch the rows off.
+    expect(sliderOf('Haiku').disabled).toBe(false)
   })
 
   it('states the requests the gateway publishes for the cap', async () => {
@@ -322,7 +319,6 @@ describe('the plan tab', () => {
     // new tier also covers keeps its amount instead of resetting to zero.
     renderPlan({ spentUsd: 0, used: 0, planCode: 'go' })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     expect(sliderOf('Haiku').value).toBe('10')
 
@@ -332,8 +328,10 @@ describe('the plan tab', () => {
     expect(sliderOf('Haiku').value).toBe('10')
   })
 
-  it('drops the allocation for a model the new tier does not cover', async () => {
-    // Keeping it would claim pool the new tier cannot spend.
+  it('hides a model the new tier does not cover, and drops its allocation', async () => {
+    // The tab lists the selected tier's own models, so an uncovered one leaves
+    // the list on the switch. Keeping its amount would claim pool the new tier
+    // cannot spend, so that goes too.
     const liteOnly: KodoAllowances = {
       enforced: true,
       caps: { lite: { flash: 40 }, go: { flash: 100, haiku: 20 } },
@@ -341,21 +339,18 @@ describe('the plan tab', () => {
     }
     renderPlan({ allowances: liteOnly, spentUsd: 0, used: 0, planCode: 'go' })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
-    // Haiku is not in Lite, so its row reads as excluded and carries no
-    // allocation; the row itself stays so the reader can see what it loses.
-    await screen.findByText(/Previewing another tier/)
-    expect(within(rowOf('Haiku')).getByText('Not included')).toBeTruthy()
+    await waitFor(() => { expect(screen.queryByLabelText('Budget for Haiku')).toBeNull() })
+    // Back on Go the row returns, holding nothing: the allocation did not survive.
+    fireEvent.click(screen.getByRole('button', { name: 'Go ($9.9)' }))
+    await screen.findByLabelText('Budget for Haiku')
     expect(sliderOf('Haiku').value).toBe('0')
-    expect(sliderOf('Haiku').disabled).toBe(true)
   })
 
   it('clears allocations only on Reset, not on a tier switch', async () => {
     renderPlan({ spentUsd: 0, used: 0 })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Flash')).getByRole('switch'))
     fireEvent.change(sliderOf('Flash'), { target: { value: '60' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
     expect(sliderOf('Flash').value).toBe('0')
@@ -376,7 +371,6 @@ describe('the plan tab', () => {
     }
     renderPlan({ allowances, spentUsd: 0, used: 0, planCode: 'go' })
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '20' } })
     expect(within(rowOf('Haiku')).getByText('$20')).toBeTruthy()
 
@@ -405,13 +399,13 @@ describe('the plan tab', () => {
       readers: { readAllowances: () => pending },
     })} />)
     await screen.findByText(/publishes no per-model caps/)
-    fireEvent.click(within(rowOf('FlashX')).getByRole('switch'))
     fireEvent.change(sliderOf('FlashX'), { target: { value: '50' } })
     expect(sliderOf('FlashX').value).toBe('50')
 
     resolveAllowances(goAllowances)
-    await screen.findByText('Not included')
-    expect(sliderOf('FlashX').value).toBe('0')
+    // FlashX is not in Go, so its row leaves the list along with the pool it
+    // had already been given.
+    await waitFor(() => { expect(screen.queryByLabelText('Budget for FlashX')).toBeNull() })
     expect(screen.getByRole('progressbar').querySelectorAll('[data-model="flashx"]').length).toBe(0)
     expect(screen.getByText('0% of the plan allocated')).toBeTruthy()
   })
@@ -457,13 +451,13 @@ describe('the plan tab', () => {
     })} />
     const { rerender } = render(view('KEY_ONE'))
     await screen.findByText('Budget $20')
-    fireEvent.click(within(rowOf('Haiku')).getByRole('switch'))
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
     expect(sliderOf('Haiku').value).toBe('10')
 
     rerender(view('KEY_TWO'))
     await screen.findByText('Budget $20')
     expect(sliderOf('Haiku').value).toBe('0')
-    expect(sliderOf('Haiku').disabled).toBe(true)
+    // A fresh plan is back to its default: rows switched on, no amounts held.
+    expect(sliderOf('Haiku').disabled).toBe(false)
   })
 })

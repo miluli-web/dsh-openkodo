@@ -13,7 +13,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Switch } from '../primitives.ts'
-import { KODO_PLANS, isKodoPlan, type KodoAllowances, type KodoPlan } from '../../contracts.ts'
+import { KODO_PLANS, isKodoPlan, type KodoAllowances, type KodoPlan, type KodoUsage } from '../../contracts.ts'
 import {
   buildMonthPlan,
   clampAllocation,
@@ -55,7 +55,6 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   useEffect(() => {
     if (state.status === 'ready' && state.models.status === 'idle') loadModels.current()
   }, [state.status, state.models.status])
-  useEffect(() => { loadAccounts.current() }, [])
 
   // The caps are published per tier, so one read answers every tier switch. A
   // failure leaves the planner uncapped rather than empty: without caps every
@@ -72,7 +71,29 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const accountRef = state.accounts.activeRef
   const active = state.accounts.entries.find(entry => entry.apiKeyEnv === accountRef)
   const usage = active?.usage
-  const accountPlan: KodoPlan | undefined = isKodoPlan(usage?.planCode) ? usage.planCode : undefined
+  const readUsage = actions.readers?.readUsage
+  // The snapshot's usage is the shell's periodic read; until it lands the tab
+  // used to paint $0.00 over every row, which reads as an answer rather than as
+  // a pending figure. One direct read starts on mount so the numbers arrive on
+  // their own — the snapshot simply wins whenever it is already there.
+  const [liveUsage, setLiveUsage] = useState<KodoUsage | undefined>(undefined)
+  useEffect(() => {
+    if (usage !== undefined || readUsage === undefined) return
+    let stopped = false
+    void readUsage(true).then(next => { if (!stopped) setLiveUsage(next) }, () => {
+      // A failed read leaves the card pending; the note below the card states
+      // that the figures could not be read rather than showing zero.
+    })
+    return () => { stopped = true }
+  }, [usage, readUsage])
+  const current = usage ?? liveUsage
+  const pending = current === undefined
+  // Only the account rows are worth a refresh when they are missing altogether;
+  // the usage now comes from the read above.
+  const activeAtMount = useRef(active)
+  useEffect(() => { if (activeAtMount.current === undefined) loadAccounts.current() }, [])
+
+  const accountPlan: KodoPlan | undefined = isKodoPlan(current?.planCode) ? current.planCode : undefined
 
   // Previewing another tier keeps the real spend pinned and re-divides the rest,
   // which is how the reader answers "would upgrading be enough".
@@ -84,19 +105,24 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     models: state.models.status === 'ready'
       ? state.models.entries.map(entry => ({ id: entry.id, name: entry.name, price: entry.price }))
       : [],
-    usage: usage === undefined ? undefined : {
-      spentUsd: usage.monthly.used,
+    usage: current === undefined ? undefined : {
+      spentUsd: current.monthly.used,
       // Only the account's own tier may use its live pool; a previewed tier has
       // no live reading, so it divides the published one.
-      poolUsd: onOwnTier ? usage.monthly.limit : undefined,
-      modelWindows: usage.modelWindows,
+      poolUsd: onOwnTier ? current.monthly.limit : undefined,
+      // The gateway reports one window per model, but a single-window account
+      // still names the model that spent: the overview reads it the same way, and
+      // dropping it here left every slider pinned at nothing.
+      modelWindows: current.modelWindows?.length
+        ? current.modelWindows
+        : current.requests === undefined ? [] : [current.requests],
     },
     plan: tier,
     ...(allowances === undefined ? {} : { allowances }),
     windowCaps: onOwnTier
-      ? { fiveHourUsd: usage?.rolling.limit, weeklyUsd: usage?.weekly.limit }
+      ? { fiveHourUsd: current?.rolling.limit, weeklyUsd: current?.weekly.limit }
       : undefined,
-  }), [state.models, usage, tier, onOwnTier, allowances])
+  }), [state.models, current, tier, onOwnTier, allowances])
 
   const [allocations, setAllocations] = useState<Record<string, number>>({})
   const [checked, setChecked] = useState<Record<string, boolean>>({})
@@ -121,7 +147,8 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       const kept: Record<string, number> = {}
       for (const row of plan.rows) {
         if (row.excluded === true || row.unlisted === true) continue
-        if (!row.pinned && checked[row.id] !== true) continue
+        // Every included row starts switched on, so only an explicit off opts out.
+        if (!row.pinned && checked[row.id] === false) continue
         const value = current[row.id] ?? 0
         if (value <= 0) continue
         const clamped = clampAllocation(plan.rows, kept, plan.poolUsd, row.id, value)
@@ -162,6 +189,13 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const segments = planSegments(plan.rows, allocations, plan.poolUsd)
   const totalRequests = totalPlannedRequests(plan.rows, allocations, publishedRequests)
 
+  // The tab lists only the models the selected tier includes: a tier preview
+  // should read as that tier's own catalog, and the list re-filters itself as
+  // the reader switches tiers. Attributed spend is the one exception — that money
+  // is already in the period's total, so hiding its row would leave a bar segment
+  // and a percentage the reader cannot trace back to anything.
+  const visibleRows = plan.rows.filter(row => row.excluded !== true || row.pinnedUsd > 0)
+
   const setAllocation = (row: PlanRow, next: number) => {
     if (row.excluded === true || row.unlisted === true) return
     // The slider states the row's whole amount, pinned spend included, while
@@ -178,7 +212,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     if (!next) setAllocations(current => ({ ...current, [row.id]: 0 }))
   }
 
-  if (state.models.status === 'ready' && plan.rows.length === 0) {
+  if (state.models.status === 'ready' && visibleRows.length === 0) {
     return <div className={css.page}><p className={css.note}>{t('planEmpty')}</p></div>
   }
 
@@ -202,8 +236,10 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       </div>
 
       <div className={css.progressHead}>
-        <span>{t('planAllocated', { pct: count(plannedPct, locale) })}</span>
-        <span className={css.muted}>{t('planLeft', { pct: count(leftPct, locale) })}</span>
+        {pending
+          ? <span>{t('usageLoading')}</span>
+          : <span>{t('planAllocated', { pct: count(plannedPct, locale) })}</span>}
+        {pending ? null : <span className={css.muted}>{t('planLeft', { pct: count(leftPct, locale) })}</span>}
       </div>
       <div className={css.progress} role="progressbar" aria-valuenow={Math.round(plannedPct)}
         aria-valuemin={0} aria-valuemax={100} aria-label={t('planAllocated', { pct: count(plannedPct, locale) })}>
@@ -216,14 +252,16 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
           style={{ width: `${segment.share * 100}%` }} />)}
       </div>
 
-      {plan.rows.map(row => {
+      {visibleRows.map(row => {
         const excluded = row.excluded === true
         // Spend already made cannot be unchecked, but its slider may still
         // add above the floor. Only a row the tier drops, or one the catalog
         // no longer lists, has no slider at all.
         const switchAdjustable = !row.pinned && !excluded
         const sliderAdjustable = !excluded && row.unlisted !== true
-        const isChecked = row.pinned || checked[row.id] === true
+        // Included rows start switched on: the reader came here to divide the
+        // pool, and an off switch on every row made the first drag a two-step.
+        const isChecked = row.pinned || checked[row.id] !== false
         const allocation = allocations[row.id] ?? 0
         const rowUsd = row.pinnedUsd + allocation
         const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
@@ -240,7 +278,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
                 {row.unlisted ? <span className={css.pinnedTag}>{t('planUnlistedTag')}</span> : null}
                 {excluded ? <span className={css.excludedTag}>{t('planNotIncluded')}</span> : null}
               </label>
-              <span className={css.rowAmount}>{usd(rowUsd, locale)}</span>
+              <span className={css.rowAmount}>{pending ? '…' : usd(rowUsd, locale)}</span>
               <span className={css.rowRequests}>
                 {excluded || requests === undefined ? '' : t('planRequests', { count: count(displayRequests(requests), locale) })}
               </span>
