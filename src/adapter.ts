@@ -11,7 +11,7 @@ import {
   type KodoFailureFacts,
   type KodoModelPrice,
 } from './contracts.ts'
-import { resolveActiveKodoPlan, resolveModelCatalogBadge, type CatalogBadge } from './model-badge.ts'
+import { resolveActiveKodoPlan, resolveModelCatalogBadge, type HostBadgeTone, type HostCatalogBadge } from './model-badge.ts'
 import { normalizeContext } from 'openkodo-pi-ai'
 import { estimateContextTokens } from 'openkodo-pi-ai/utils/estimate'
 import {
@@ -681,7 +681,7 @@ export class OpenKodoAdapter extends LlmAdapter {
    * once this plugin vacates the slot.
    */
   private badgePublisherOf(config: OpenKodoConfig, snapshot: CatalogSnapshot):
-    ((model: Model<Api>) => { badge: CatalogBadge } | undefined) | undefined {
+    ((model: Model<Api>) => { badge: HostCatalogBadge } | undefined) | undefined {
     if (config.showModelBadge === false) return undefined
     const plan = resolveActiveKodoPlan(config)
     return model => {
@@ -690,10 +690,11 @@ export class OpenKodoAdapter extends LlmAdapter {
       // field on `LlmModelInfo`. `undefined` is "no badge"; a `null` would throw inside
       // the registry and take the whole provider out of the catalog.
       if (badge === undefined) return undefined
-      // The Host's own label fallback draws this badge with its `Tag`, whose tone
-      // vocabulary predates "free": publish the success tone there and keep the
-      // plugin's own `free` tone for the surface that has the stylesheet.
-      return { badge: { ...badge, tone: badge.tone === 'free' ? 'success' : badge.tone } }
+      // The Host's label fallback draws this with its `Tag`, whose tone vocabulary
+      // predates "free": publish the success tone there and keep the plugin's own
+      // `free` tone for the surface that has the stylesheet.
+      const tone: HostBadgeTone = badge.tone === 'free' ? 'success' : badge.tone
+      return { badge: { text: badge.text, tone } }
     }
   }
 

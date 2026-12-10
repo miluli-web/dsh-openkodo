@@ -1,6 +1,19 @@
 /** The catalog badge shown beside OpenKodo models in the picker. */
 import { type AccountSettings, type KodoModel, type KodoPlan } from './contracts.ts';
 export type CatalogBadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'free';
+/** The tones the Host's own catalog understands; it predates "free". */
+export type HostBadgeTone = Exclude<CatalogBadgeTone, 'free'>;
+/**
+ * The badge as the Host's catalog declares it.
+ *
+ * `LlmModelInfo.badge` on DSH 0.2.2+ is `{ text, tone }` with a four-value tone
+ * union, so the plugin's own `free` tone cannot travel through it: a published
+ * badge is restated in the Host's vocabulary before it leaves the adapter.
+ */
+export interface HostCatalogBadge {
+    text: CatalogBadge['text'];
+    tone: HostBadgeTone;
+}
 export interface CatalogBadge {
     text: string | {
         readonly en: string;
