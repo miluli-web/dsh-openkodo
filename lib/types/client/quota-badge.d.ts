@@ -6,7 +6,7 @@ export interface ModelRequestBadge {
     readonly text: string;
     readonly title: string;
     readonly ariaLabel: string;
-    readonly tone: 'neutral' | 'warning';
+    readonly tone: 'neutral' | 'warning' | 'free';
 }
 /**
  * Build the compact list badge and its descriptive tooltip for one model.

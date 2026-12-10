@@ -136,6 +136,26 @@ describe('the plan tab', () => {
     expect((segments[1] as HTMLElement).style.width).toBe('30%')
   })
 
+  it('lists a free model the catalog names for every tier, with no budget slider', async () => {
+    // subq-savant-1.4: included everywhere, priced at zero, no published cap.
+    const subq: KodoModel = {
+      id: 'subq-savant-1.4', name: 'SubQ Savant',
+      price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      planCodes: ['lite', 'go', 'pro', 'max'],
+    }
+    renderPlan({ models: [flash, subq], spentUsd: 0, used: 0 })
+    await screen.findByText('Budget $100')
+    // The row is present and says what it costs, in words.
+    expect(screen.getByText('SubQ Savant')).toBeTruthy()
+    expect(screen.getAllByText('Free').length).toBeGreaterThan(0)
+    expect(screen.getByText('Free — this model uses none of the plan')).toBeTruthy()
+    // With no credits to divide there is no slider, and the switch is locked.
+    expect(screen.queryByLabelText('Budget for SubQ Savant')).toBeNull()
+    expect((screen.getByRole('switch', { name: 'SubQ Savant' }) as HTMLButtonElement).disabled).toBe(true)
+    // It claims no share of the plan.
+    expect(screen.getByRole('progressbar').querySelectorAll('[data-model="subq-savant-1.4"]').length).toBe(0)
+  })
+
   it('starts every included row switched on and ready to drag', async () => {
     // The reader came here to divide the pool: an off switch on every row made
     // the first allocation a two-step.

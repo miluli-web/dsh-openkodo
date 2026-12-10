@@ -28,6 +28,7 @@ import {
   MAX_THINKING_BUDGET_TOKENS,
   assertProxyURL,
   isKodoProtocol,
+  isKodoPlanCode,
   type KodoProtocol,
   type ConnectionProbeInput,
   type ConnectionProbeResult,
@@ -233,7 +234,7 @@ export function reasoningRequest(intent: ReasoningIntent): {
 }
 
 /** Non-capacity metadata one directory entry publishes to the settings listing. */
-export type ModelDetails = Pick<KodoModel, 'releaseDate' | 'inputModalities' | 'reasoningEfforts' | 'family' | 'capabilities' | 'price' | 'protocol'>
+export type ModelDetails = Pick<KodoModel, 'releaseDate' | 'inputModalities' | 'reasoningEfforts' | 'family' | 'capabilities' | 'price' | 'protocol' | 'planCodes'>
 
 export interface ModelDirectory {
   readonly models: ReadonlyMap<string, Model<Api>>
@@ -429,6 +430,12 @@ export function readKodoDirectory(
     if (publicRow !== undefined && !isServablePublicRow(publicRow)) continue
     try {
       const capabilities = capabilityList(publicRow)
+      // A tier list that names no known tier is treated as "the catalog did not
+      // say", not as "no tier includes it": most rows publish an empty array even
+      // though the pricing page lists them on every plan.
+      const planCodes = Array.isArray(publicRow?.plan_codes)
+        ? (publicRow!.plan_codes as unknown[]).filter(isKodoPlanCode)
+        : []
       const family = [publicRow?.family, publicRow?.upstream_model].filter((value): value is string => typeof value === 'string').join(' ').toLowerCase()
       const protocol = protocolOf(id, publicRow, modelProtocols)
       const api: Api = protocol
@@ -465,6 +472,7 @@ export function readKodoDirectory(
         ...efforts.length > 0 ? { reasoningEfforts: efforts } : {},
         ...price === undefined ? {} : { price },
         ...typeof publicRow?.family === 'string' && publicRow.family.length > 0 && publicRow.family.length <= 64 ? { family: publicRow.family } : {},
+        ...planCodes.length > 0 ? { planCodes } : {},
         ...capabilities.length > 0 ? { capabilities } : {},
         protocol,
       })

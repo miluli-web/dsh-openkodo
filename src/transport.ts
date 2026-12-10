@@ -307,6 +307,59 @@ function readErrorEnvelope(body: string): { error?: KodoErrorEnvelope; modelOnly
 }
 
 /**
+ * A retry delay the response body states, when the header does not.
+ *
+ * Cloudflare's own 5xx bodies carry `retry_after` in seconds ("back off for at
+ * least 60 seconds") but usually no `Retry-After` header, so a gateway behind it
+ * can ask for a pause this client would otherwise never see — and then exhaust
+ * its five attempts inside a window that was still down.
+ * @param body - the raw response body.
+ * @returns the delay in whole seconds, or undefined when the body names none.
+ */
+function retryAfterSecondsFromBody(body: string): number | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    const raw = (parsed as Record<string, unknown>).retry_after
+    const seconds = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : undefined
+    // An hour is the longest pause this client would ever honour; anything beyond
+    // that is an outage to report, not a wait to sit through.
+    return seconds !== undefined && Number.isFinite(seconds) && seconds > 0 && seconds <= 3600 ? seconds : undefined
+  } catch { /* Plain text and HTML bodies state no delay. */ }
+  return undefined
+}
+
+/**
+ * One readable line for a gateway refusal whose body is an ops report.
+ *
+ * Cloudflare answers an origin failure with a whole JSON document — type URL,
+ * detail paragraph, owner_action_required and a footer — and printing that
+ * verbatim buries the two facts a reader can act on: what failed, and the ray id
+ * to quote when reporting it.
+ * @param body - the raw response body.
+ * @returns the summarized failure, or undefined when the body is not one.
+ */
+function upstreamGatewaySummary(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined
+    const row = parsed as Record<string, unknown>
+    // `zone` and `ray_id` are Cloudflare's own diagnostics, absent from every
+    // gateway error this client already knows how to explain.
+    const zone = typeof row.zone === 'string' ? row.zone : undefined
+    const name = typeof row.error_name === 'string' ? row.error_name : undefined
+    if (zone === undefined && name === undefined) return undefined
+    const ray = typeof row.ray_id === 'string' ? row.ray_id : undefined
+    const seconds = retryAfterSecondsFromBody(body)
+    const parts = [`Cloudflare ${name ?? 'gateway error'}${zone === undefined ? '' : ` at ${zone}`}`]
+    if (seconds !== undefined) parts.push(`retry after ${seconds}s`)
+    if (ray !== undefined) parts.push(`ray ${ray}`)
+    return parts.join(' · ')
+  } catch { /* Not JSON: the status stays the only authoritative signal. */ }
+  return undefined
+}
+
+/**
  * Classify one failed OpenKodo response into the harness failure vocabulary.
  *
  * OpenKodo documents its own status contract: 401 is a rejected credential, 402
@@ -506,7 +559,15 @@ export class GatewayDiagnostics {
       this.retryAt = retryAfterDeadline(response.headers.get('retry-after'), Date.now(), response.headers.get('date'))
       const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
       const preview = previewBody(response, signal)
-      this.code = preview.then(body => classifyKodoError(response.status, body.text, 'PI_AI_ERROR', this.options))
+      this.code = preview.then(body => {
+        // The header wins when the gateway sent one; otherwise the body's own
+        // `retry_after` is the only delay the upstream named.
+        if (this.retryAt === undefined) {
+          const seconds = retryAfterSecondsFromBody(body.text)
+          if (seconds !== undefined) this.retryAt = Date.now() + seconds * 1000
+        }
+        return classifyKodoError(response.status, body.text, 'PI_AI_ERROR', this.options)
+      })
       this.evidence = preview.then(body => ({ status: response.status,
         // The gateway's opaque request id: the one key a reader can quote when
         // asking support, so a failed response keeps it beside its body.
@@ -595,6 +656,14 @@ export class GatewayDiagnostics {
     const { status, body } = evidence
     if (body.bytes > 0 && message.includes('status code (no body)')) message = `${status} ${body.text.slice(0, 1024)}`
     const presence = body.bytes > 0 ? 'nonempty' : body.readFailed ? 'unavailable' : 'empty'
+    // A 5xx body that is an ops report is replaced by its summary: the SDK has
+    // already pasted the whole document into `message`, and the short form keeps
+    // the actionable parts (cause, retry delay, ray id) in front of the reader.
+    const summary = status >= 500 ? upstreamGatewaySummary(body.text) : undefined
+    if (summary !== undefined) {
+      const head = message.indexOf('): ')
+      message = `${head >= 0 ? message.slice(0, head + 3) : ''}${summary}`
+    }
     message += ` [HTTP ${status}; response body: ${presence}${body.truncated ? ', truncated' : ''}${body.readFailed ? ', incomplete read' : ''}]`
     if ([400, 413, 422].includes(status)) {
       const { maxTokens, contextWindow } = this.options

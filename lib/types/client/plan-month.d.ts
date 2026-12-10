@@ -24,6 +24,8 @@ export interface PlanModel {
     id: string;
     name?: string;
     price?: KodoModelPrice;
+    /** Tiers the public catalog says include this model; empty when it named none. */
+    planCodes?: readonly string[];
 }
 /** The period facts a plan is built from; every member may be absent. */
 export interface PlanUsage {
@@ -60,6 +62,12 @@ export interface PlanRow {
     pinnedUsd: number;
     /** The model was used but the catalog no longer lists it, so it has no tariff. */
     unlisted?: boolean;
+    /**
+     * The gateway serves this model at no charge. Its row stays in the plan — the
+     * tier does include it — but it consumes no credits, so nothing is allocated
+     * to it and its slider is not a budget.
+     */
+    free?: boolean;
 }
 export interface MonthPlan {
     rows: readonly PlanRow[];

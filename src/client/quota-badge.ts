@@ -13,7 +13,28 @@ export interface ModelRequestBadge {
   readonly text: string
   readonly title: string
   readonly ariaLabel: string
-  readonly tone: 'neutral' | 'warning'
+  readonly tone: 'neutral' | 'warning' | 'free'
+}
+
+/**
+ * The badge text for the active locale.
+ *
+ * The Host hands this plugin's badge back to every reader of the picker, so a
+ * translated table is resolved here the way the Host resolves its own: the
+ * exact tag, its base language, then the required `en`.
+ * @param text - a literal, or the locale table a badge may carry.
+ * @param locale - the active UI locale, when known.
+ * @returns the text to draw.
+ */
+function badgeText(text: string | Readonly<Record<string, string>>, locale: string | undefined): string {
+  if (typeof text === 'string') return text
+  const language = locale?.toLowerCase()
+  for (const key of [language, language?.split('-')[0], 'en']) {
+    if (key === undefined || key === '') continue
+    const candidate = text[key]
+    if (typeof candidate === 'string' && candidate !== '') return candidate
+  }
+  return text.en ?? ''
 }
 
 /**
@@ -35,7 +56,7 @@ export function resolveModelRequestBadge(input: {
   const { model, plan, t, locale } = input
   const badge = resolveModelCatalogBadge({ model, plan })
   if (badge === undefined) return undefined
-  const text = typeof badge.text === 'string' ? badge.text : badge.text.en
+  const text = badgeText(badge.text, locale)
   // Full 5-hour requests at this price, for the tooltip's "≈N calls" line.
   const rolling = estimateModelQuota({ model, plan, tokens: STANDARD_REQUEST_TOKENS })?.fullRequests.rolling
   return {
@@ -49,9 +70,10 @@ export function resolveModelRequestBadge(input: {
     }),
     // The visible badge is the multiplier, so the accessible name says the same
     // thing; the absolute request count stays in the tooltip for the reader who
-    // wants it. Two different scales in one control would read as a bug.
-    ariaLabel: t('modelMultiplierAria', { multiplier: text }),
-    tone: badge.tone === 'warning' ? 'warning' : 'neutral',
+    // wants it. Two different scales in one control would read as a bug. A free
+    // model has no multiplier, so it names the fact instead.
+    ariaLabel: badge.tone === 'free' ? t('modelFreeAria') : t('modelMultiplierAria', { multiplier: text }),
+    tone: badge.tone === 'warning' ? 'warning' : badge.tone === 'free' ? 'free' : 'neutral',
   }
 }
 

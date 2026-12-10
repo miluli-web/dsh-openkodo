@@ -57,7 +57,7 @@ export declare function reasoningRequest(intent: ReasoningIntent): {
     onPayload: (payload: unknown) => unknown;
 };
 /** Non-capacity metadata one directory entry publishes to the settings listing. */
-export type ModelDetails = Pick<KodoModel, 'releaseDate' | 'inputModalities' | 'reasoningEfforts' | 'family' | 'capabilities' | 'price' | 'protocol'>;
+export type ModelDetails = Pick<KodoModel, 'releaseDate' | 'inputModalities' | 'reasoningEfforts' | 'family' | 'capabilities' | 'price' | 'protocol' | 'planCodes'>;
 export interface ModelDirectory {
     readonly models: ReadonlyMap<string, Model<Api>>;
     readonly details: ReadonlyMap<string, ModelDetails>;

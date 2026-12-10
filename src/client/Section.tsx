@@ -78,6 +78,7 @@ import {
   type QuotaWorkloadProfile,
 } from '../quota-estimate.ts'
 import { resolveModelRequestBadge, useUtcDayClock } from './quota-badge.ts'
+import { isFreeTariff } from '../pricing.ts'
 import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
 
 export function HintMark(props: { hint: string }) {
@@ -1129,6 +1130,9 @@ function QuotaEstimateDetails({ model, plan, t, locale }: {
 /** The parameter card's tariff block: base rates, context tiers and the peak-window note. */
 function PriceDetails({ price, t, locale }: { price: KodoModelPrice | undefined; t: ModelTranslate; locale?: string }) {
   if (price === undefined) return <span className={css.priceNote}>{t('priceUnpublished')}</span>
+  // A free model publishes 0 for both rates: "$0 · $0" reads like a missing
+  // figure, so the block states the fact in words instead.
+  if (isFreeTariff(price)) return <span className={css.priceLine}>{t('priceFree')}</span>
   return <>
     <span className={css.priceLine}>{priceRates(price, t, locale)}</span>
     {(price.tiers ?? []).map(tier => <span key={tier.inputTokensAbove} className={css.priceTier}>

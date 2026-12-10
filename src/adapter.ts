@@ -689,7 +689,11 @@ export class OpenKodoAdapter extends LlmAdapter {
       // Spread, never a literal `badge` key: the pinned 0.2.1 Host types have no such
       // field on `LlmModelInfo`. `undefined` is "no badge"; a `null` would throw inside
       // the registry and take the whole provider out of the catalog.
-      return badge === undefined ? undefined : { badge }
+      if (badge === undefined) return undefined
+      // The Host's own label fallback draws this badge with its `Tag`, whose tone
+      // vocabulary predates "free": publish the success tone there and keep the
+      // plugin's own `free` tone for the surface that has the stylesheet.
+      return { badge: { ...badge, tone: badge.tone === 'free' ? 'success' : badge.tone } }
     }
   }
 

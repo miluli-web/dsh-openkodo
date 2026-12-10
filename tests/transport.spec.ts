@@ -506,6 +506,43 @@ describe('OpenKodo HTTP classification', () => {
     expect(await diagnostics.failureCode('INVALID_REQUEST')).toBe(expected)
   })
 
+  it('takes the retry delay a Cloudflare body states, since that body sends no header', async () => {
+    // The 502 a reader saw on 2026-12-10 carried `retry_after: 60` in the body
+    // and no Retry-After header, so the client retried for about 15 seconds and
+    // gave up while the origin was still down.
+    const cloudflare = {
+      type: 'https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-502/',
+      title: 'Error 502: Bad gateway', status: 502, detail: 'The origin web server returned an invalid or incomplete response to Cloudflare.',
+      instance: 'a6784c23394f0f65', error_name: 'origin_bad_gateway', error_category: 'origin',
+      ray_id: 'a6784c23394f0f65', zone: 'api.openkodo.dev', cloudflare_error: true,
+      retryable: true, retry_after: 60, owner_action_required: true,
+    }
+    const diagnostics = new GatewayDiagnostics({ provider: 'dsh-openkodo', model: 'muse-ember-1.1', apiKey: 'ok_live_secret',
+      fetch: async () => Response.json(cloudflare, { status: 502 }) })
+    await diagnostics.fetch('https://api.openkodo.dev/v1/responses')
+    expect(await diagnostics.failureCode('PI_AI_ERROR')).toBe('SERVER')
+    const now = Date.now()
+    const deadline = diagnostics.retryDeadline()
+    expect(deadline).toBeGreaterThanOrEqual(now + 59_000)
+    expect(deadline).toBeLessThanOrEqual(now + 61_000)
+    const message = await diagnostics.failureMessage('openkodo API error (502): 502 {the whole document}')
+    expect(message).toContain('origin_bad_gateway')
+    expect(message).toContain('retry after 60s')
+    expect(message).toContain('ray a6784c23394f0f65')
+    // The operational advice and the type URL are not the reader's problem.
+    expect(message).not.toContain('owner_action_required')
+    expect(message).not.toContain('developers.cloudflare.com')
+  })
+
+  it('keeps the Retry-After header authoritative over a body that names another delay', async () => {
+    const diagnostics = new GatewayDiagnostics({ provider: 'dsh-openkodo', model: 'muse-ember-1.1', apiKey: 'ok_live_secret',
+      fetch: async () => Response.json({ error_name: 'origin_bad_gateway', zone: 'api.openkodo.dev', retry_after: 60 },
+        { status: 502, headers: { 'retry-after': '5' } }) })
+    await diagnostics.fetch('https://api.openkodo.dev/v1/responses')
+    await diagnostics.failureCode('PI_AI_ERROR')
+    expect(diagnostics.retryDeadline()! - Date.now()).toBeLessThan(10_000)
+  })
+
   it('redacts the credential from a failure message and keeps the HTTP evidence', async () => {
     const diagnostics = new GatewayDiagnostics({ provider: 'dsh-openkodo', model: 'deepseek-v4.1-flash', apiKey: 'ok_live_secret',
       proxyURL: 'http://proxy-user:proxy-secret@proxy.invalid:8080',

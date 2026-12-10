@@ -9,6 +9,18 @@ function micros(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
 }
 
+/**
+ * A published list rate, where zero is a real price.
+ *
+ * OpenKodo serves a model at no charge and publishes both list rates as 0
+ * (`subq-savant-1.4`), so a list rate has to accept 0 or the model reads as
+ * "price unpublished". Off-peak fields keep the stricter rule above, because
+ * most models leave them at 0 to mean "this model has no off-peak window".
+ */
+function listMicros(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+
 function usd(value: number | undefined): number {
   return value === undefined ? 0 : value / MICROS_PER_DOLLAR
 }
@@ -16,10 +28,22 @@ function usd(value: number | undefined): number {
 /**
  * The standard rate of one field: the off-peak price when the catalog publishes
  * one (DeepSeek's off-peak window is what the pricing page quotes), else the
- * list price.
+ * list price. A list price of 0 stays 0: that model is free, not unpriced.
  */
 function standardRate(row: Record<string, unknown>, offpeakField: string, field: string): number | undefined {
-  return micros(row[offpeakField]) ?? micros(row[field])
+  return micros(row[offpeakField]) ?? listMicros(row[field])
+}
+
+/**
+ * Whether a tariff charges nothing at all.
+ *
+ * A free model still draws on the plan's request budget, so the console and the
+ * picker say "free" instead of a multiplier of `0.00×`.
+ * @param price - the normalized tariff, when the model published one.
+ * @returns whether both input and output are published as zero.
+ */
+export function isFreeTariff(price: KodoModelPrice | undefined): boolean {
+  return price !== undefined && price.input === 0 && price.output === 0
 }
 
 /**
@@ -44,9 +68,9 @@ export function readModelCost(row: Record<string, unknown>): KodoModelPrice | un
     cacheWrite: usd(cacheWrite),
   }
   // DeepSeek publishes a peak window next to the standard rate; the ratio is
-  // what the UI shows as "peak ×N".
+  // what the UI shows as "peak ×N". A free model has no ratio to state.
   const peakInput = micros(row.input_price_micros_per_mtok)
-  if (peakInput !== undefined && peakInput > input) price.peakFactor = Math.round((peakInput / input) * 100) / 100
+  if (peakInput !== undefined && input > 0 && peakInput > input) price.peakFactor = Math.round((peakInput / input) * 100) / 100
   // Some vendors bill long prompts at a higher rate above a token threshold.
   const threshold = row.high_rate_threshold_tokens
   const highInput = micros(row.high_input_price_micros_per_mtok)

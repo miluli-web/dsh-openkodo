@@ -25,12 +25,15 @@ import {
   type KodoPlan,
 } from '../contracts.ts'
 import { STANDARD_REQUEST_TOKENS, estimateRequestCostUsd } from '../quota-estimate.ts'
+import { isFreeTariff } from '../pricing.ts'
 
 /** One model the plan can allocate to. */
 export interface PlanModel {
   id: string
   name?: string
   price?: KodoModelPrice
+  /** Tiers the public catalog says include this model; empty when it named none. */
+  planCodes?: readonly string[]
 }
 
 /** The period facts a plan is built from; every member may be absent. */
@@ -66,6 +69,12 @@ export interface PlanRow {
   pinnedUsd: number
   /** The model was used but the catalog no longer lists it, so it has no tariff. */
   unlisted?: boolean
+  /**
+   * The gateway serves this model at no charge. Its row stays in the plan — the
+   * tier does include it — but it consumes no credits, so nothing is allocated
+   * to it and its slider is not a budget.
+   */
+  free?: boolean
 }
 
 export interface MonthPlan {
@@ -169,6 +178,7 @@ export function buildMonthPlan(input: {
 
   const tierCaps = input.allowances?.enforced === true ? input.allowances.caps[input.plan ?? 'go'] : undefined
   const capped = tierCaps !== undefined
+  const tierCode = input.plan ?? 'go'
 
   const rows: PlanRow[] = []
   const seen = new Set<string>()
@@ -177,24 +187,35 @@ export function buildMonthPlan(input: {
     // rows sharing an allocation, its spend counted in every total twice.
     if (seen.has(model.id)) continue
     seen.add(model.id)
-    const requestUsd = estimateRequestCostUsd(model.price, STANDARD_REQUEST_TOKENS)
+    // A model the gateway serves at no charge has no per-request cost to
+    // estimate; it still gets a row, because the tier does include it.
+    const free = isFreeTariff(model.price)
+    const requestUsd = free ? undefined : estimateRequestCostUsd(model.price, STANDARD_REQUEST_TOKENS)
     const pinnedUsd = attributed.get(model.id) ?? 0
     const capUsd = tierCaps?.[model.id]
+    // The public catalog names the tiers that include a model, and that answer
+    // outranks the caps: OpenKodo serves `subq-savant-1.4` free on every tier and
+    // publishes no cap for it, because a free model has no credits to divide.
+    // Most other rows leave the list empty, which means "not stated" rather than
+    // "no tier" — the pricing page lists them on every plan anyway.
+    const listedIn = model.planCodes !== undefined && model.planCodes.length > 0
+      ? model.planCodes.includes(tierCode) : undefined
     // A tier that lists caps excludes the models it does not name; without caps
     // every model may draw on the whole pool. A published zero is a name with
     // no room in it, so it excludes just the same — left in, its share would
     // fall through to the pool denominator and claim the whole plan.
-    const excluded = capped && (capUsd === undefined || capUsd <= 0)
+    const excluded = capped && (listedIn === undefined ? (capUsd === undefined || capUsd <= 0) : !listedIn)
     // A model with neither a tariff nor attributed spend has nothing to plan
     // with, so it would be a dead row. An excluded model that does have a tariff
     // stays: "this tier does not include it" is what a tier preview needs to say.
-    if (requestUsd === undefined && pinnedUsd <= 0) continue
+    if (requestUsd === undefined && !free && pinnedUsd <= 0) continue
     rows.push({
       id: model.id,
       name: model.name ?? model.id,
       ...(requestUsd === undefined ? {} : { requestUsd }),
       ...(capUsd === undefined || capUsd <= 0 ? {} : { capUsd }),
       ...(excluded ? { excluded: true } : {}),
+      ...(free ? { free: true } : {}),
       pinned: pinnedUsd > 0,
       pinnedUsd,
     })

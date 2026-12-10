@@ -402,6 +402,46 @@ describe('rows the tier cannot spend on', () => {
     expect(maxAllocation(plan.rows, {}, plan.poolUsd, 'flash')).toBe(0)
   })
 
+  it('keeps a free model the catalog names for every tier, although it has no cap', () => {
+    // subq-savant-1.4 is served at no charge on lite/go/pro/max and has no
+    // published cap, because a free model has no credits to divide. Reading the
+    // missing cap as "not included" hid it from the planner entirely.
+    const free: KodoModelPrice = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
+    const plan = buildMonthPlan({
+      models: [{ id: 'subq-savant-1.4', name: 'SubQ Savant 1.4', price: free, planCodes: ['lite', 'go', 'pro', 'max'] }],
+      plan: 'go',
+      allowances: goAllowances,
+    })
+    const row = plan.rows.find(entry => entry.id === 'subq-savant-1.4')!
+    expect(row.excluded).toBeUndefined()
+    expect(row.free).toBe(true)
+    // Free spend cannot move the plan: nothing is allocated and no share is held.
+    expect(planShare(row, row.pinnedUsd, plan.poolUsd)).toBe(0)
+    expect(totalShare(plan.rows, {}, plan.poolUsd)).toBe(0)
+  })
+
+  it('hides a model whose own tier list leaves this tier out', () => {
+    // The catalog is explicit here, so it outranks a cap the tier happens to
+    // publish: a Max-only model is not part of the Go plan.
+    const plan = buildMonthPlan({
+      models: [{ id: 'flash', name: 'Flash', price: flash, planCodes: ['max'] }],
+      plan: 'go',
+      allowances: { enforced: true, caps: { go: { flash: 100 } }, requests: {} },
+    })
+    expect(plan.rows.find(entry => entry.id === 'flash')?.excluded).toBe(true)
+  })
+
+  it('falls back to the caps when the catalog names no tier', () => {
+    // Most rows publish an empty list even though the pricing page lists them on
+    // every plan, so an empty list must not mean "included in nothing".
+    const plan = buildMonthPlan({
+      models: [{ id: 'flash', name: 'Flash', price: flash, planCodes: [] }],
+      plan: 'go',
+      allowances: { enforced: true, caps: { go: { flash: 100 } }, requests: {} },
+    })
+    expect(plan.rows.find(entry => entry.id === 'flash')?.excluded).toBeUndefined()
+  })
+
   it('ignores a stale allocation on an excluded row but keeps its pinned spend', () => {
     // An allocation can outlive the row's eligibility (caps arriving late, a
     // tier switch); the totals must not let it claim pool the tier cannot

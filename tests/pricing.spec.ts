@@ -87,14 +87,27 @@ describe('public catalog text tariffs', () => {
       high_output_price_micros_per_mtok: 1, high_rate_threshold_tokens: 10 })).not.toHaveProperty('tiers')
   })
 
-  it('keeps a published zero cache rate and drops an unpublished zero base rate', () => {
+  it('keeps a published zero cache rate and reads a zero base rate as a free model', () => {
     expect(readModelCost(publicRow({
       input_price_micros_per_mtok: 1_000_000, output_price_micros_per_mtok: 4_000_000,
       cached_input_price_micros_per_mtok: 0, cache_write_price_micros_per_mtok: 0,
     }))).toEqual({ input: 1, output: 4, cacheRead: 0, cacheWrite: 0 })
-    // A zero base rate is not a usable tariff: it would claim the model is free.
+    // OpenKodo serves subq-savant-1.4 at no charge and publishes both list rates
+    // as 0. Reading that as "price unpublished" hid the one free model in the
+    // catalog behind a "the gateway published no price" note.
     expect(readModelCost(publicRow({
       input_price_micros_per_mtok: 0, output_price_micros_per_mtok: 0,
-    }))).toBeUndefined()
+      cached_input_price_micros_per_mtok: 0, cache_write_price_micros_per_mtok: 0,
+    }))).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
+  })
+
+  it('still prefers a published off-peak rate over a zero list rate', () => {
+    // Every other model leaves its off-peak fields at 0 to mean "no off-peak
+    // window"; treating that 0 as a rate would price the whole catalog free.
+    expect(readModelCost(publicRow({
+      input_price_micros_per_mtok: 1_320_000, output_price_micros_per_mtok: 3_960_000,
+      cached_input_price_micros_per_mtok: 0, cache_write_price_micros_per_mtok: 0,
+      offpeak_input_price_micros_per_mtok: 0, offpeak_output_price_micros_per_mtok: 0,
+    }))).toEqual({ input: 1.32, output: 3.96, cacheRead: 0, cacheWrite: 0 })
   })
 })

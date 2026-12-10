@@ -72,8 +72,21 @@ describe('OpenKodo option rows', () => {
     expect(screen.getByText('DeepSeek V4')).toBeTruthy()
   })
 
-  it('keeps the plain name on the trigger and in the menu current value', async () => {
-    const trigger = renderLabel({ model: { id: priced.id, name: priced.name! }, placement: 'trigger' })
+  it('names a zero-priced model free and draws it in the free tone', async () => {
+    // subq-savant-1.4 is served at no charge: the row says so instead of showing
+    // the "0.00×" a multiplier would produce.
+    const free: KodoModel = {
+      id: 'subq-savant-1.4', name: 'SubQ Savant 1.4',
+      price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    }
+    renderLabel({ model: { id: free.id, name: free.name! }, models: [free] })
+    await waitFor(() => { expect(screen.getByText('Free')).toBeTruthy() })
+    const badge = screen.getByText('Free')
+    expect(badge.getAttribute('data-tone')).toBe('free')
+    expect(badge.getAttribute('aria-label')).toContain('no credits')
+  })
+
+  it('keeps the plain name on the trigger and in the menu current value', async () => {    const trigger = renderLabel({ model: { id: priced.id, name: priced.name! }, placement: 'trigger' })
     expect(trigger.container.textContent).toBe('DeepSeek V4')
     trigger.unmount()
     const menu = renderLabel({ model: { id: priced.id, name: priced.name! }, placement: 'menu' })

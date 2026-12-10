@@ -48,8 +48,17 @@ describe('resolveModelCatalogBadge', () => {
 
   it('carries no badge for a model that publishes no usable tariff', () => {
     expect(resolveModelCatalogBadge({ model: unpriced, plan: 'go' })).toBeUndefined()
-    expect(resolveModelCatalogBadge({ model: { id: 'free', price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }, plan: 'go' }))
-      .toBeUndefined()
+  })
+
+  it('names a zero-priced model free instead of drawing a 0.00× ratio', () => {
+    // subq-savant-1.4 is served at no charge; a multiplier of zero states that
+    // less plainly than the word, and the picker can colour the word.
+    const free: KodoModel = { id: 'subq-savant-1.4', price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }
+    const badge = resolveModelCatalogBadge({ model: free, plan: 'go' })
+    expect(badge?.tone).toBe('free')
+    expect(badge?.text).toMatchObject({ en: 'Free', zh: '免费' })
+    // The word does not change with the tier, unlike a multiplier.
+    expect(resolveModelCatalogBadge({ model: free, plan: 'max' })).toBe(badge)
   })
 })
 

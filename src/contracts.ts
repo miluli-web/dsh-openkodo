@@ -432,6 +432,15 @@ export interface KodoModel {
   price?: KodoModelPrice
   /** Vendor family as published by the public catalog, e.g. `DeepSeek`. */
   family?: string
+  /**
+   * Subscription tiers the public catalog says include this model, e.g.
+   * `['lite', 'go', 'pro', 'max']`. Empty or absent means the catalog named none:
+   * membership then falls back to whether the tier publishes a cap for it.
+   *
+   * The two disagree for a model the gateway serves at no charge: it belongs to
+   * every tier but has no cap, because there is no credit to divide.
+   */
+  planCodes?: readonly string[]
   /** Capability tokens the public catalog publishes, e.g. `reasoning`, `vision`, `cache`. */
   capabilities?: readonly string[]
   /** Advertised by the gateway but lacking a usable protocol and capability configuration. */

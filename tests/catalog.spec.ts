@@ -48,6 +48,8 @@ describe('two-source directory parsing', () => {
       family: 'DeepSeek',
       capabilities: ['text', 'reasoning', 'vision', 'tools', 'json', 'streaming', 'cache'],
       protocol: 'openai-completions',
+      // The planner reads this to tell "this tier includes it" from "no cap".
+      planCodes: ['go', 'pro', 'max'],
     })
   })
 

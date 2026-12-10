@@ -1185,6 +1185,8 @@
   color: var(--kodo-muted);
 }
 .modelMultiplier[data-tone='peak'] { color: var(--kodo-warning); font-weight: 500; }
+/* A model the gateway serves at no charge carries the word instead of a ratio. */
+.modelMultiplier[data-tone='free'] { color: var(--kodo-success); font-weight: 500; }
 .modelGuardrail { flex: none; font-family: var(--kodo-number-font); font-size: 10.5px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--kodo-muted); }
 .planRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 6px 10px; border: 1px solid var(--kodo-border); border-radius: var(--kodo-radius-option); background: var(--kodo-surface-sunken); }
 .planMeta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--kodo-text); }

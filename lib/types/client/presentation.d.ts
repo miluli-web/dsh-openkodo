@@ -177,6 +177,7 @@ export declare const en: {
     priceTier: string;
     priceMultiplier: string;
     priceUnpublished: string;
+    priceFree: string;
     protocolLabel: string;
     familyLabel: string;
     capabilitiesLabel: string;
@@ -212,6 +213,7 @@ export declare const en: {
     modelBadgeTitle: string;
     modelBadgeAria: string;
     modelMultiplierAria: string;
+    modelFreeAria: string;
     failureRetryable: string;
     failurePermanent: string;
     failureRetryAt: string;
@@ -392,6 +394,8 @@ export declare const en: {
     planPreviewNote: string;
     planEmpty: string;
     planNotIncluded: string;
+    planFreeTag: string;
+    planBudgetFree: string;
     planBudgetPool: string;
     planCapNote: string;
     planUncappedNote: string;

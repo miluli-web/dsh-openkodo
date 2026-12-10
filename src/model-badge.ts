@@ -10,12 +10,27 @@ import {
   type KodoPlan,
 } from './contracts.ts'
 import { estimateModelMultiplier, formatQuotaMultiplier } from './quota-estimate.ts'
+import { isFreeTariff } from './pricing.ts'
 
-export type CatalogBadgeTone = 'neutral' | 'info' | 'success' | 'warning'
+export type CatalogBadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'free'
 
 export interface CatalogBadge {
   text: string | { readonly en: string; readonly [locale: string]: string }
   tone: CatalogBadgeTone
+}
+
+/**
+ * The badge a zero-priced model carries.
+ *
+ * `free` is its own tone: the stylesheet draws it in the success colour, which
+ * neither "warning" nor "neutral" would. The text is a locale table because the
+ * Host publishes this badge on the catalog itself, where no translator exists.
+ */
+export const FREE_CATALOG_BADGE: CatalogBadge = {
+  text: {
+    en: 'Free', zh: '免费', ja: '無料', ko: '무료', de: 'Kostenlos', fr: 'Gratuit', es: 'Gratis',
+  },
+  tone: 'free',
 }
 
 /** The tier requests are sent with: the selected account's plan, else the profile default. */
@@ -32,7 +47,9 @@ export function resolveActiveKodoPlan(settings: AccountSettings): KodoPlan {
  * to the request that pool is sized for: `1.00×` is the baseline `0.83×` is
  * cheaper and `34×` far dearer. The absolute request count moved to the console,
  * where the tier's caps and the workload profile are visible; the picker shows
- * the ratio, which does not change with the tier.
+ * the ratio, which does not change with the tier. A model the gateway serves at
+ * no charge says "free" instead: a ratio of `0.00×` states the same fact less
+ * plainly.
  * @param input - the model whose published tariff is priced and the tier whose pool anchors the ratio.
  * @returns the badge, or undefined when the model publishes no usable tariff.
  */
@@ -40,6 +57,9 @@ export function resolveModelCatalogBadge(input: {
   model: Pick<KodoModel, 'id' | 'price'>
   plan: KodoPlan
 }): CatalogBadge | undefined {
+  // Checked before the multiplier: a free model's request cost is zero, which
+  // the estimator reports as "no estimate" rather than as zero of a pool.
+  if (isFreeTariff(input.model.price)) return FREE_CATALOG_BADGE
   const pool = KODO_PLAN_INFO[input.plan]?.monthlyUsd ?? KODO_PLAN_INFO[DEFAULT_KODO_PLAN].monthlyUsd
   const multiplier = estimateModelMultiplier(input.model.price, pool)
   if (multiplier === undefined) return undefined

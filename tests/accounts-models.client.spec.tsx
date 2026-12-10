@@ -377,6 +377,25 @@ describe('models tab', () => {
     expect(within(details).getByText(/Above 200,000 tokens/)).toBeTruthy()
   })
 
+  it('states a zero-priced model as free, in the list and in the price block', async () => {
+    // subq-savant-1.4 publishes 0/0: the row says Free instead of a multiplier,
+    // and the tariff block says so too rather than "$0 · $0".
+    const free: KodoModel = {
+      id: 'subq-savant-1.4', name: 'SubQ Savant', contextWindow: 4_194_304, maxTokens: 65_536,
+      protocol: 'openai-responses', family: 'SubQ', capabilities: ['text', 'responses'],
+      price: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    }
+    renderModels({ models: [deepseek, free] })
+    fireEvent.click(screen.getByRole('button', { name: /SubQ Savant/ }))
+    const details = screen.getByRole('region', { name: en.modelDetails })
+    expect(within(details).getByText(en.priceFree)).toBeTruthy()
+    expect(within(details).queryByText(en.priceUnpublished)).toBeNull()
+    // The list row carries the same word, in the free tone.
+    const list = screen.getByRole('group', { name: en.modelsLabel })
+    const chip = within(list).getAllByText('Free')[0]
+    expect(chip.getAttribute('data-tone')).toBe('free')
+  })
+
   it('previews another plan and another workload profile in the estimate card', () => {
     renderModels()
     const details = screen.getByRole('region', { name: en.modelDetails })

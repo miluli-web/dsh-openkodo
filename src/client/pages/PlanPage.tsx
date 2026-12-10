@@ -103,7 +103,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
 
   const plan = useMemo(() => buildMonthPlan({
     models: state.models.status === 'ready'
-      ? state.models.entries.map(entry => ({ id: entry.id, name: entry.name, price: entry.price }))
+      ? state.models.entries.map(entry => ({ id: entry.id, name: entry.name, price: entry.price, planCodes: entry.planCodes }))
       : [],
     usage: current === undefined ? undefined : {
       spentUsd: current.monthly.used,
@@ -197,7 +197,9 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const visibleRows = plan.rows.filter(row => row.excluded !== true || row.pinnedUsd > 0)
 
   const setAllocation = (row: PlanRow, next: number) => {
-    if (row.excluded === true || row.unlisted === true) return
+    // A free model has no credits to divide: the gateway charges nothing for it,
+    // so a budget of dollars would be a slider that means nothing.
+    if (row.excluded === true || row.unlisted === true || row.free === true) return
     // The slider states the row's whole amount, pinned spend included, while
     // an allocation is only what the reader adds above that floor.
     const snapped = Math.round(next / STEP_USD) * STEP_USD
@@ -207,7 +209,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   }
 
   const toggle = (row: PlanRow, next: boolean) => {
-    if (row.pinned || row.excluded === true) return
+    if (row.pinned || row.excluded === true || row.free === true) return
     setChecked(current => ({ ...current, [row.id]: next }))
     if (!next) setAllocations(current => ({ ...current, [row.id]: 0 }))
   }
@@ -254,11 +256,14 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
 
       {visibleRows.map(row => {
         const excluded = row.excluded === true
+        // A free model is listed because the tier includes it, but it has no
+        // credits to divide: its switch and slider would both be meaningless.
+        const free = row.free === true
         // Spend already made cannot be unchecked, but its slider may still
         // add above the floor. Only a row the tier drops, or one the catalog
         // no longer lists, has no slider at all.
-        const switchAdjustable = !row.pinned && !excluded
-        const sliderAdjustable = !excluded && row.unlisted !== true
+        const switchAdjustable = !row.pinned && !excluded && !free
+        const sliderAdjustable = !excluded && row.unlisted !== true && !free
         // Included rows start switched on: the reader came here to divide the
         // pool, and an off switch on every row made the first drag a two-step.
         const isChecked = row.pinned || checked[row.id] !== false
@@ -266,7 +271,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         const rowUsd = row.pinnedUsd + allocation
         const requests = planRequests(row, rowUsd, publishedRequests?.[row.id])
         const sliderId = `plan-${row.id}`
-        return <div key={row.id} className={row.pinned || excluded ? css.rowPinned : css.row}>
+        return <div key={row.id} className={row.pinned || excluded || free ? css.rowPinned : css.row}>
           <Switch checked={isChecked} disabled={!switchAdjustable}
             label={row.name}
             onChange={next => { toggle(row, next) }} />
@@ -277,28 +282,28 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
                 {row.pinned ? <span className={css.pinnedTag}>{t('planPinnedTag')}</span> : null}
                 {row.unlisted ? <span className={css.pinnedTag}>{t('planUnlistedTag')}</span> : null}
                 {excluded ? <span className={css.excludedTag}>{t('planNotIncluded')}</span> : null}
+                {free ? <span className={css.pinnedTag}>{t('planFreeTag')}</span> : null}
               </label>
-              <span className={css.rowAmount}>{pending ? '…' : usd(rowUsd, locale)}</span>
+              <span className={css.rowAmount}>{pending ? '…' : free ? t('planFreeTag') : usd(rowUsd, locale)}</span>
               <span className={css.rowRequests}>
-                {excluded || requests === undefined ? '' : t('planRequests', { count: count(displayRequests(requests), locale) })}
+                {excluded || free || requests === undefined ? '' : t('planRequests', { count: count(displayRequests(requests), locale) })}
               </span>
             </div>
             <p className={css.rowBudget}>
-              {row.capUsd === undefined
-                ? t('planBudgetPool', { usd: usd(plan.poolUsd, locale) })
-                : t('planBudget', { usd: usd(row.capUsd, locale) })}
+              {free
+                ? t('planBudgetFree')
+                : row.capUsd === undefined
+                  ? t('planBudgetPool', { usd: usd(plan.poolUsd, locale) })
+                  : t('planBudget', { usd: usd(row.capUsd, locale) })}
             </p>
-            {/* The slider's range is the model's own cap, so its length never
-                changes as other rows take from the plan; a drag that would
-                overrun the pool stops at what is left instead. Its minimum
-                is the spend already attributed here, so a used model can be
-                topped up but never dragged below what it cost. */}
-            <input id={sliderId} className={css.slider} type="range"
+            {/* A free model has no range to drag, so it carries no slider at all
+                rather than a control that can never move. */}
+            {free ? null : <input id={sliderId} className={css.slider} type="range"
               min={row.pinnedUsd} max={Math.max(row.capUsd ?? plan.poolUsd, row.pinnedUsd)} step={STEP_USD}
               value={rowUsd}
               disabled={!sliderAdjustable || !isChecked}
               aria-label={t('planSliderLabel', { model: row.name })}
-              onChange={event => { setAllocation(row, Number(event.target.value)) }} />
+              onChange={event => { setAllocation(row, Number(event.target.value)) }} />}
           </div>
         </div>
       })}
