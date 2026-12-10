@@ -6,6 +6,21 @@ and versions follow [Semantic Versioning](https://semver.org/).
 The Chinese original lives in [CHANGELOG.md](CHANGELOG.md); both files describe
 the same releases and are kept in step.
 
+## [0.8.2] - 2026-12-10
+
+### Added
+
+- **Free models**: a model the gateway prices at zero (currently `subq-savant-1.4`) is no longer read as "price unpublished". The model list, the picker and the parameter page say **Free** in the success colour, and the month planner lists the row on every tier the catalog grants it to — marked free, claiming no pool and carrying no slider.
+- **Tier membership from the catalog**: the planner now reads the public catalog's `plan_codes` and uses it to decide whether a tier includes a model, falling back to the tier's published cap when the list is empty.
+
+### Changed
+
+- **Gateway 5xx backoff and reporting**: when the response carries no `Retry-After` header the client now honours the `retry_after` stated in the body (capped at one hour), instead of spending five attempts inside the first fifteen seconds of a longer outage. A Cloudflare error document is folded into one line that keeps the `ray_id`.
+
+### Fixed
+
+- **A zero list price was read as "no price"**: list rates now accept 0 while off-peak fields still require a positive value, so "no off-peak window" is never mistaken for "free".
+
 ## [0.8.1] - 2026-12-08
 
 ### Changed
