@@ -13,4 +13,6 @@ export type Model<TApi extends SdkApi> = SdkModel<TApi> & {
   reasoningControl?: 'toggle' | 'effort' | 'budget'
   reasoningBudget?: { min: number; max: number }
   reasoningBudgetPresets?: readonly number[]
+  /** Chat serialization flags for a Responses route that rejects the primary protocol. */
+  chatFallback?: Pick<Model<'openai-completions'>, 'compat' | 'reasoning' | 'thinkingLevelMap' | 'reasoningControl'>
 }

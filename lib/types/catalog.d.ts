@@ -1,6 +1,6 @@
 import { type LlmDiscoveredModel } from '@deepseek-ai/dsh-llm';
 import type { Api, Model, ModelThinkingLevel, ThinkingBudgets, ThinkingLevelMap, Provider } from './sdk-types.ts';
-import { type ThinkingBudgetRange, type KodoModel, type OpenKodoConfig, type KodoCatalogSourceStatus, type KodoModelCatalog, type KodoProtocol, type ConnectionProbeInput, type ConnectionProbeResult, type ProbeEndpointResult, type KodoUnavailableModel } from './contracts.ts';
+import { type ThinkingBudgetRange, type OpenKodoModelLimits, type KodoModel, type OpenKodoConfig, type KodoCatalogSourceStatus, type KodoModelCatalog, type KodoProtocol, type ConnectionProbeInput, type ConnectionProbeResult, type ProbeEndpointResult, type KodoUnavailableModel } from './contracts.ts';
 import { type ProxyTransport } from './transport.ts';
 import type { Context } from '@deepseek-ai/cordis';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
@@ -9,6 +9,8 @@ export declare const THINKING_LEVELS: readonly ModelThinkingLevel[];
 export declare const NATIVE_THINKING_FLAGS: ReadonlySet<string>;
 /** Expose budgets only when the SDK knows where to serialize a numeric limit. */
 export declare function supportsThinkingBudget(api: Api, compat: Model<Api>['compat']): boolean;
+/** Apply one request's capacities without changing the shared catalog or its fallbacks. */
+export declare function withModelLimit(model: Model<Api>, limits: OpenKodoModelLimits): Model<Api>;
 export declare function reasoningBudgetRange(model: Model<Api>): ThinkingBudgetRange | undefined;
 export declare function unsupportedThinkingLevels(): ThinkingLevelMap;
 /**
@@ -210,7 +212,7 @@ export declare function discoverCatalogModels(catalog: OpenKodoCatalog, signal?:
  * @param catalog - the catalog to interrogate.
  * @returns the wire shape the browser validates.
  */
-export declare function discoverSettingsModels(catalog: OpenKodoCatalog, refusals?: ReadonlyMap<string, KodoUnavailableModel>): Promise<KodoModelCatalog>;
+export declare function discoverSettingsModels(catalog: OpenKodoCatalog, refusals?: ReadonlyMap<string, KodoUnavailableModel>, limits?: OpenKodoModelLimits): Promise<KodoModelCatalog>;
 export interface KodoCatalogManagerOptions {
     transport: ProxyTransport;
     /** Resolve the active account's key for the authenticated listing. */

@@ -154,6 +154,19 @@ export const MAX_ACCOUNTS = 20
  */
 export const MAX_THINKING_BUDGET_TOKENS = 1_000_000
 
+/** Data-only schema shared with the settings client. Budget IDs span 1..1,000,000. */
+export const REASONING_CHOICE_PATTERN = /^(?:off|minimal|low|medium|high|xhigh|max|budget:(?:[1-9]\d{0,5}|1000000))$/
+
+export interface KodoReasoningChoice {
+  id: string
+  name: string
+}
+
+/** Format numeric presets identically in the Host picker and the live settings draft. */
+export function budgetChoice(tokens: number): KodoReasoningChoice {
+  return { id: `budget:${tokens}`, name: `${tokens.toLocaleString('en-US')} tokens` }
+}
+
 export const ACCOUNT_REF_PREFIX = 'DSH_OPENKODO_ACCOUNT_'
 
 export const DEFAULT_ACCOUNT_REF = 'OPENKODO_API_KEY'
@@ -229,9 +242,11 @@ export interface OpenKodoModelLimit {
   maxTokens?: number | null
   /** Additional selectable thinking budgets, in tokens; null keeps the standard presets. */
   thinkingBudgets?: number[] | null
+  /** Applied only when the session has no selection. Null leaves the gateway in control. */
+  defaultReasoningEffort?: string | null
 }
 
-/** Per-model capacities; a null entry selects both original catalog values. */
+/** Per-model overrides. A null entry resets all fields for that model. */
 export type OpenKodoModelLimits = Record<string, OpenKodoModelLimit | null>
 
 /** Wire protocols OpenKodo serves for chat models. */
@@ -422,6 +437,8 @@ export interface KodoModel {
   reasoningBudget?: ThinkingBudgetRange
   /** Reasoning effort ids the gateway accepts, in the gateway's own vocabulary (e.g. `none`, `low`, `high`, `max`). */
   reasoningEfforts?: readonly string[]
+  /** Validated Host choices for the selected protocol, including usable presets. */
+  reasoningChoices?: readonly KodoReasoningChoice[]
   deprecated?: boolean
   releaseDate?: string
   /** Input modalities the gateway declares, in {@link INPUT_MODALITIES} order. */
@@ -611,6 +628,15 @@ export function parseKodoModels(value: unknown): KodoModel[] {
       const { min, max } = row.reasoningBudget as Record<string, unknown>
       if (typeof min === 'number' && Number.isSafeInteger(min) && min > 0
         && typeof max === 'number' && Number.isSafeInteger(max) && max >= min) model.reasoningBudget = { min, max }
+    }
+    if (Array.isArray(row.reasoningChoices) && row.reasoningChoices.length <= 32) {
+      const choices = new Map<string, KodoReasoningChoice>()
+      for (const choice of row.reasoningChoices) {
+        if (textField(choice?.id, 32) && REASONING_CHOICE_PATTERN.test(choice.id) && textField(choice.name, 64)) {
+          choices.set(choice.id, { id: choice.id, name: choice.name })
+        }
+      }
+      model.reasoningChoices = [...choices.values()]
     }
     const efforts = stringList(row.reasoningEfforts, 16, 32)
     if (efforts !== undefined && efforts.length > 0) model.reasoningEfforts = efforts

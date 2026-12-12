@@ -48,6 +48,7 @@ import {
   DEFAULT_REQUEST_IMAGE_MAX_BYTES,
   MAX_ACCOUNTS,
   MAX_THINKING_BUDGET_TOKENS,
+  budgetChoice,
   modelSettingsKey,
   type ConnectionProbeInput,
   type ConnectionProbeResult,
@@ -653,6 +654,7 @@ const MODALITY_COPY = {
 
 export function hasCapacityOverride(limit: OpenKodoModelLimit | null | undefined): boolean {
   return limit?.contextWindow != null || limit?.maxTokens != null || (limit?.thinkingBudgets?.length ?? 0) > 0
+    || limit?.defaultReasoningEffort != null
 }
 
 type ModelSortMode = 'default' | 'requests' | 'context' | 'release'
@@ -814,8 +816,8 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
     [model, plan],
   )
   const visibilityDisabled = disabled || visibilitySaving
-  const write = (id: string, field: keyof OpenKodoModelLimit, value: number | number[] | undefined): void => {
-    const current = draft[id] === null ? { contextWindow: null, maxTokens: null, thinkingBudgets: null } : draft[id] ?? {}
+  const write = <K extends keyof OpenKodoModelLimit,>(id: string, field: K, value: OpenKodoModelLimit[K]): void => {
+    const current = draft[id] === null ? { contextWindow: null, maxTokens: null, thinkingBudgets: null, defaultReasoningEffort: null } : draft[id] ?? {}
     onEdit({ ...draft, [id]: { ...current, [field]: value ?? null } })
   }
   const badges = (entry: KodoModel) => <>
@@ -962,6 +964,8 @@ export function ModelEditor({ models, draft, modelVisibility, t, locale, disable
                   <Capacity model={model} field="contextWindow" limit={draft[modelSettingsKey(model)]} t={t} locale={locale} disabled={disabled} onChange={write} />
                   <Capacity model={model} field="maxTokens" limit={draft[modelSettingsKey(model)]} t={t} locale={locale} disabled={disabled} onChange={write} />
                 </div>
+                <DefaultReasoning model={model} limit={draft[modelSettingsKey(model)]} t={t} disabled={disabled}
+                  onChange={value => { write(modelSettingsKey(model), 'defaultReasoningEffort', value) }} />
                 <div className={css.stat}>
                   <span className={css.statLabel}>{t('modalityLabel')}</span>
                   <Modalities model={model} t={t} />
@@ -1240,6 +1244,50 @@ function Capacity({ model, field, limit, disabled, t, locale, onChange }: {
   </div>
 }
 
+function budgetCeiling(model: KodoModel, limit: OpenKodoModelLimit | null | undefined): number {
+  const range = model.reasoningBudget!
+  return Math.min(range.max, MAX_THINKING_BUDGET_TOKENS, (limit?.maxTokens ?? model.maxTokens ?? range.max + 1024) - 1024)
+}
+
+function DefaultReasoning({ model, limit, disabled, t, onChange }: {
+  model: KodoModel
+  limit: OpenKodoModelLimit | null | undefined
+  disabled: boolean
+  t: ModelTranslate
+  onChange: (value: string | null) => void
+}) {
+  const id = useDomId()
+  const saved = limit?.defaultReasoningEffort
+  let choices = model.reasoningChoices ?? []
+  // Adding/removing presets or reducing max output does not reload the directory.
+  // Refresh just the numeric options from the same draft as the budget editor.
+  if (model.reasoningBudget) {
+    const { min } = model.reasoningBudget
+    const max = budgetCeiling(model, limit)
+    const presets = [...new Set(limit?.thinkingBudgets ?? [])].filter(tokens => tokens >= min && tokens <= max)
+    choices = [...choices.filter(choice => !choice.id.startsWith('budget:')),
+      ...presets.sort((a, b) => a - b).map(budgetChoice)]
+  }
+  if (!choices.length && saved == null) return null
+  const stale = saved != null && !choices.some(choice => choice.id === saved)
+  return <div className={css.stat}>
+    <label className={css.statLabel} htmlFor={id}>{t('defaultReasoningEffort')}</label>
+    <select id={id} className={css.input} disabled={disabled} value={saved ?? ''}
+      aria-describedby={`${id}-hint`} aria-invalid={stale || undefined}
+      onChange={event => { onChange(event.target.value || null) }}>
+      <option value="">{t('defaultReasoningInherit')}</option>
+      {stale ? <option disabled value={saved}>{saved}</option> : null}
+      {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
+    </select>
+    {stale ? <div id={`${id}-hint`} role="status" className={css.failedNote}>
+      {t('defaultReasoningUnavailable')}{' '}
+      <button type="button" className={css.reset} disabled={disabled} onClick={() => { onChange(null) }}>
+        {t('defaultReasoningReset')}
+      </button>
+    </div> : <span id={`${id}-hint`} className={css.hint}>{t('defaultReasoningHint')}</span>}
+  </div>
+}
+
 const QUICK_BUDGET_PRESETS = [
   { tokens: 2048, label: '2K' },
   { tokens: 4096, label: '4K' },
@@ -1261,7 +1309,7 @@ function BudgetPresets({ model, limit, disabled, t, locale, onChange }: {
   // Output room and the Host schema both cap a budget; the input and the Add
   // button use the effective floor of the three so neither can stage a value the
   // Host will refuse.
-  const max = Math.min(range.max, MAX_THINKING_BUDGET_TOKENS, (limit?.maxTokens ?? model.maxTokens ?? range.max + 1024) - 1024)
+  const max = budgetCeiling(model, limit)
   const values = limit?.thinkingBudgets ?? []
   const tokens = Number(text)
   const valid = text.trim() !== '' && Number.isSafeInteger(tokens) && tokens >= range.min && tokens <= max

@@ -991,14 +991,16 @@ loaderSuites('profile forms and live configuration', () => {  it('defaults the a
     const { ctx, entry, fiber } = await profile(first.baseURL)
     const adapter = new OpenKodo.OpenKodoAdapter({ config: () => OpenKodo.PlainConfig(ctx.settings.describe()[0]!.value), resolveApiKey: async config => config.apiKeyEnv })
     try {
-      await ctx.settings.update('openkodo', { modelLimits: { 'deepseek-v4.1-flash': { maxTokens: 1024 } } })
+      await ctx.settings.update('openkodo', { modelLimits: { 'deepseek-v4.1-flash': { maxTokens: 1024, defaultReasoningEffort: 'high' } } })
       const prepared = await adapter.prepareCall(ROUTE, 'deepseek-v4.1-flash')
-      await ctx.settings.update('openkodo', { baseURL: second.baseURL, apiKeyEnv: 'SECOND_KEY', modelLimits: { 'deepseek-v4.1-flash': { maxTokens: 2048 } } })
+      await ctx.settings.update('openkodo', { baseURL: second.baseURL, apiKeyEnv: 'SECOND_KEY', modelLimits: { 'deepseek-v4.1-flash': { maxTokens: 2048, defaultReasoningEffort: 'low' } } })
       first.pushCompletions({ events: textEvents }); second.pushCompletions({ events: textEvents })
       const options = { provider: ROUTE, model: 'deepseek-v4.1-flash', messages: [createUserMessage({ content: [{ type: 'text', text: 'profile snapshot' }], source: { kind: 'plugin', plugin: 'test' } })] }
       for await (const _ of prepared.stream(options)) { /* drain */ }
       for await (const _ of adapter.stream(options)) { /* drain */ }
       const allowance = (body: unknown) => (body as { max_tokens?: number }).max_tokens
+      expect(first.bodies[0]).toHaveProperty('reasoning_effort', 'high')
+      expect(second.bodies[0]).toHaveProperty('reasoning_effort', 'low')
       expect(allowance(first.bodies[0])).toBe(1024)
       expect(allowance(second.bodies[0])).toBe(2048)
       expect(first.headers.at(-1)?.authorization).toBe('Bearer OPENKODO_API_KEY')

@@ -151,6 +151,11 @@ export declare const en: {
     limitsSummary: string;
     limitsContext: string;
     limitsOutput: string;
+    defaultReasoningEffort: string;
+    defaultReasoningInherit: string;
+    defaultReasoningHint: string;
+    defaultReasoningUnavailable: string;
+    defaultReasoningReset: string;
     thinkingBudgets: string;
     thinkingBudgetsHint: string;
     thinkingBudgetAddLabel: string;

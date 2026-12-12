@@ -78,6 +78,25 @@ describe('field classification', () => {
 })
 
 describe('controller: immediate fields', () => {
+  it('keeps a default-only entry, rolls back a refused write and saves an explicit reset', async () => {
+    const modelLimits = { model: { defaultReasoningEffort: 'off' } }
+    const { controller, host } = harness({ value: { modelLimits } })
+    const face = controller.inject()
+    const state = () => face.hooks.openkodo.getSnapshot()
+    expect(state().modelLimitDraft).toEqual(modelLimits)
+    host.set.mockResolvedValueOnce(false)
+    face.editModelLimits({ model: { defaultReasoningEffort: 'high' } })
+    await waitFor(() => { expect(state().writeFailed).toBe('modelLimits') })
+    expect(state().modelLimitDraft).toEqual(modelLimits)
+    const reset = { model: { defaultReasoningEffort: null } }
+    face.editModelLimits(reset)
+    await waitFor(() => { expect(state().modelLimitDraft).toEqual(reset) })
+    expect(host.set).toHaveBeenLastCalledWith('modelLimits', reset)
+    expect(state().writeFailed).toBeUndefined()
+    face.resetField('modelLimits')
+    await waitFor(() => { expect(state().modelLimitDraft).toEqual(modelLimits) })
+  })
+
   it('writes a display switch straight through and never stages a draft', async () => {
     const { controller, host } = harness()
     controller.inject().edit('showModelBadge', 'false')

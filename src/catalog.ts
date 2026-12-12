@@ -14,6 +14,9 @@ import type {
 } from './sdk-types.ts'
 import {
   type ThinkingBudgetRange,
+  type OpenKodoModelLimits,
+  modelSettingsKey,
+  budgetChoice,
   normalizeInputModalities,
   validReleaseDate,
   type KodoModel,
@@ -59,6 +62,18 @@ export function supportsThinkingBudget(api: Api, compat: Model<Api>['compat']): 
   const options = compat as { forceAdaptiveThinking?: boolean; thinkingTokenBudgetField?: string; supportsThinkingTokenBudget?: boolean } | undefined
   return api === 'anthropic-messages' ? options?.forceAdaptiveThinking !== true
     : api === 'openai-completions' && Boolean(options?.thinkingTokenBudgetField || options?.supportsThinkingTokenBudget)
+}
+
+/** Apply one request's capacities without changing the shared catalog or its fallbacks. */
+export function withModelLimit(model: Model<Api>, limits: OpenKodoModelLimits): Model<Api> {
+  const limit = limits[modelSettingsKey(model)]
+  if (limit == null) return model
+  return {
+    ...model,
+    contextWindow: limit.contextWindow ?? model.contextWindow,
+    maxTokens: limit.maxTokens ?? model.maxTokens,
+    reasoningBudgetPresets: limit.thinkingBudgets ?? undefined,
+  }
 }
 
 export function reasoningBudgetRange(model: Model<Api>): ThinkingBudgetRange | undefined {
@@ -131,7 +146,7 @@ export function reasoningChoices(model: Model<Api>, onWarning?: (reason: string)
     name: model.reasoningControl === 'toggle' && id === 'high' ? 'On'
       : `${id.charAt(0).toUpperCase()}${id.slice(1)}`,
   })), ...range === undefined ? [] : presets
-    .map(tokens => ({ id: `budget:${tokens}`, name: `${tokens.toLocaleString('en-US')} tokens` }))]
+    .map(budgetChoice)]
 }
 
 export type ReasoningIntent =
@@ -450,6 +465,7 @@ export function readKodoDirectory(
       const capable = descriptorEfforts === undefined ? capabilities.includes('reasoning') : efforts.length > 0
       const compat = compatibility(api, family, efforts)
       const controls = reasoningControls(api, efforts, capable, compat)
+      const chatCompat = api === 'openai-responses' ? compatibility('openai-completions', family, efforts) : undefined
       if (controls.reasoningBudget && controls.reasoningBudget.max < controls.reasoningBudget.min) throw new Error('invalid reasoning budget range')
       const price = publicRow === undefined ? undefined : readModelCost(publicRow)
       const created = typeof publicRow?.created_at === 'string' ? publicRow.created_at.slice(0, 10) : undefined
@@ -459,6 +475,7 @@ export function readKodoDirectory(
         provider: SDK_PROVIDER_ID, api,
         baseUrl: modelBaseURL(api, baseURL), compat,
         ...controls,
+        ...chatCompat ? { chatFallback: { compat: chatCompat, ...reasoningControls('openai-completions', efforts, capable, chatCompat) } } : {},
         input: modalities.filter((modality): modality is 'text' | 'image' => modality === 'text' || modality === 'image'),
         contextWindow, maxTokens,
         cost: price === undefined ? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } : {
@@ -871,14 +888,17 @@ export function catalogKodoModel(snapshot: CatalogSnapshot, model: Model<Api>): 
 function describeCatalog(
   snapshot: CatalogSnapshot,
   refusals: ReadonlyMap<string, KodoUnavailableModel> = new Map(),
+  limits?: OpenKodoModelLimits,
 ): KodoModel[] {
   return sortModels([
     ...[...snapshot.models.values()].map(model => {
       const budget = reasoningBudgetRange(model)
+      const choices = limits && reasoningChoices(withModelLimit(model, limits))
       const refusal = refusals.get(model.id)
       return {
         ...catalogKodoModel(snapshot, model),
         ...budget === undefined ? {} : { reasoningBudget: budget },
+        ...choices?.length ? { reasoningChoices: choices } : {},
         // A model the gateway advertises but answers 503 for stays listed: the
         // reader can see why it fails instead of guessing from a raw error.
         ...refusal === undefined ? {} : { unavailable: refusal },
@@ -915,10 +935,11 @@ export async function discoverCatalogModels(catalog: OpenKodoCatalog, signal?: A
 export async function discoverSettingsModels(
   catalog: OpenKodoCatalog,
   refusals?: ReadonlyMap<string, KodoUnavailableModel>,
+  limits: OpenKodoModelLimits = {},
 ): Promise<KodoModelCatalog> {
   const snapshot = await catalog.snapshot(true)
   const errors = [snapshot.sources.account.error, snapshot.sources.public.error].filter((error): error is string => error !== undefined)
-  return { models: describeCatalog(snapshot, refusals), stale: errors.length > 0, sources: snapshot.sources,
+  return { models: describeCatalog(snapshot, refusals, limits), stale: errors.length > 0, sources: snapshot.sources,
     ...errors.length > 0 ? { error: errors.join('; ') } : {} }
 }
 
@@ -1037,7 +1058,7 @@ export class KodoModelsService extends TypertRemoteService {
   }) { super(ctx, 'openkodoModels') }
 
   async read(): Promise<KodoModelCatalog> {
-    try { return await discoverSettingsModels(this.options.catalog(), this.options.unavailable?.()) }
+    try { return await discoverSettingsModels(this.options.catalog(), this.options.unavailable?.(), this.options.config?.().modelLimits) }
     finally { this.options.onRefresh?.() }
   }
 

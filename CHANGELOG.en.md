@@ -6,6 +6,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 The Chinese original lives in [CHANGELOG.md](CHANGELOG.md); both files describe
 the same releases and are kept in step.
 
+## [Unreleased]
+
+### Added
+
+- Choose a default reasoning effort or thinking budget per model. Session selections take priority. Unavailable defaults trigger a warning and fall back to the gateway default. ([#3](https://github.com/miluli-web/dsh-openkodo/issues/3))
+
 ## [0.8.2] - 2026-12-10
 
 ### Added

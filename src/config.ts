@@ -17,6 +17,7 @@ import {
   DEFAULT_KODO_PLAN,
   KODO_PLAN_CODE_PATTERN,
   KODO_PROTOCOLS,
+  REASONING_CHOICE_PATTERN,
   ACCOUNT_REF_PATTERN,
   DEFAULT_ACCOUNT_REF,
   MAX_ACCOUNTS,
@@ -86,6 +87,7 @@ const fields = {
   modelLimits: z.dict(z.union([z.const(null), z.object({
     contextWindow: z.union([z.const(null), z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER)]),
     maxTokens: z.union([z.const(null), z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER)]),
+    defaultReasoningEffort: z.union([z.const(null), z.string().pattern(REASONING_CHOICE_PATTERN)]),
     thinkingBudgets: z.union([z.const(null), z.array(z.number().step(1).min(1).max(MAX_THINKING_BUDGET_TOKENS).required()).max(16)]),
   })])).default({}),
   modelProtocols: z.dict(z.union(KODO_PROTOCOLS.map(protocol => z.const(protocol))).required()).default({}),

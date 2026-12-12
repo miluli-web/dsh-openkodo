@@ -98,6 +98,14 @@ export declare const MAX_ACCOUNTS = 20;
  * staying far below any tokenizer/timer limit.
  */
 export declare const MAX_THINKING_BUDGET_TOKENS = 1000000;
+/** Data-only schema shared with the settings client. Budget IDs span 1..1,000,000. */
+export declare const REASONING_CHOICE_PATTERN: RegExp;
+export interface KodoReasoningChoice {
+    id: string;
+    name: string;
+}
+/** Format numeric presets identically in the Host picker and the live settings draft. */
+export declare function budgetChoice(tokens: number): KodoReasoningChoice;
 export declare const ACCOUNT_REF_PREFIX = "DSH_OPENKODO_ACCOUNT_";
 export declare const DEFAULT_ACCOUNT_REF = "OPENKODO_API_KEY";
 /** A credential reference is a bare environment variable name, never empty or decorated. */
@@ -134,8 +142,10 @@ export interface OpenKodoModelLimit {
     maxTokens?: number | null;
     /** Additional selectable thinking budgets, in tokens; null keeps the standard presets. */
     thinkingBudgets?: number[] | null;
+    /** Applied only when the session has no selection. Null leaves the gateway in control. */
+    defaultReasoningEffort?: string | null;
 }
-/** Per-model capacities; a null entry selects both original catalog values. */
+/** Per-model overrides. A null entry resets all fields for that model. */
 export type OpenKodoModelLimits = Record<string, OpenKodoModelLimit | null>;
 /** Wire protocols OpenKodo serves for chat models. */
 export declare const KODO_PROTOCOLS: readonly ["openai-completions", "openai-responses", "anthropic-messages"];
@@ -262,6 +272,8 @@ export interface KodoModel {
     reasoningBudget?: ThinkingBudgetRange;
     /** Reasoning effort ids the gateway accepts, in the gateway's own vocabulary (e.g. `none`, `low`, `high`, `max`). */
     reasoningEfforts?: readonly string[];
+    /** Validated Host choices for the selected protocol, including usable presets. */
+    reasoningChoices?: readonly KodoReasoningChoice[];
     deprecated?: boolean;
     releaseDate?: string;
     /** Input modalities the gateway declares, in {@link INPUT_MODALITIES} order. */

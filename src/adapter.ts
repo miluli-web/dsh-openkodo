@@ -50,6 +50,7 @@ import { estimateRequestCostUsd, type RequestTokens } from './quota-estimate.ts'
 import { creditObservingFetch, type FetchLike, type RequestCreditMicros } from './credits.ts'
 import {
   reasoningChoices,
+  withModelLimit,
   reasoningIntent,
   reasoningRequest,
   PROVIDER_ID,
@@ -163,15 +164,20 @@ export interface OpenKodoRequestSnapshot {
   apiKey?: string
 }
 
-/** Validate an explicit effort against the model's own levels, without clamping. */
+/** Validate on each protocol attempt. Only stale profile defaults may be ignored. */
 function resolveReasoningLevel(
   model: Model<Api>,
-  effort: GenerateOptions['reasoningEffort'],
-  onWarning?: (reason: string) => void,
+  explicit: GenerateOptions['reasoningEffort'],
+  limits: OpenKodoModelLimits,
+  onWarning: (reason: string) => void,
 ): string | undefined {
-  if (effort === undefined) return undefined
-  const supported = reasoningChoices(model, onWarning).map(choice => choice.id)
-  if (supported.some(level => level === effort)) return effort
+  const effort = explicit ?? limits[modelSettingsKey(model)]?.defaultReasoningEffort
+  if (effort == null) return undefined
+  if (reasoningChoices(model, onWarning).some(choice => choice.id === effort)) return effort
+  if (explicit === undefined) {
+    onWarning(`default reasoning effort "${effort}" is unavailable for model "${model.id}" on ${model.api}, using gateway default`)
+    return undefined
+  }
   throw new LlmError(
     `openkodo model "${model.id}" does not support reasoning effort "${effort}"`,
     'UNSUPPORTED_REASONING_EFFORT',
@@ -196,7 +202,8 @@ export class OpenKodoRequestExecutor {
     }
     const { config, provider, model, sessionId } = snapshot
     const maxTokens = requestMaxTokens(model, config.modelLimits, options.maxTokens)
-    const reasoning = resolveReasoningLevel(model, options.reasoningEffort, reason => observe(() => this.options.onModelWarning?.({ model: model.id, reason })))
+    const reasoning = resolveReasoningLevel(model, options.reasoningEffort, config.modelLimits,
+      reason => observe(() => this.options.onModelWarning?.({ model: model.id, reason })))
 
     const consumer = new AbortController()
     const upstream = options.signal === undefined
@@ -415,18 +422,6 @@ export class OpenKodoRequestExecutor {
       }
       throw error
     }
-  }
-}
-
-/** Apply one request's capacities without changing the shared catalog or its fallbacks. */
-function withModelLimit(model: Model<Api>, limits: OpenKodoModelLimits): Model<Api> {
-  const limit = limits[modelSettingsKey(model)]
-  if (limit == null) return model
-  return {
-    ...model,
-    contextWindow: limit.contextWindow ?? model.contextWindow,
-    maxTokens: limit.maxTokens ?? model.maxTokens,
-    reasoningBudgetPresets: limit.thinkingBudgets ?? undefined,
   }
 }
 
@@ -745,6 +740,8 @@ export class OpenKodoAdapter extends LlmAdapter {
     const reasoning: Pick<LlmResolvedModelInfo, 'reasoning'> = {}
     const choices = reasoningChoices(model, reason => observe(() => this.options.onModelWarning?.({ model: model.id, reason })))
     if (choices.length > 0) {
+      // Harness copies defaultEffort into the session and hides "Default" when set.
+      // Resolve only at dispatch so unpinned sessions follow subsequent profile edits.
       reasoning.reasoning = {
         efforts: choices.map(choice => ({ ...choice, id: ReasoningEffortId(choice.id) })),
       }
@@ -912,7 +909,7 @@ export class OpenKodoAdapter extends LlmAdapter {
       yield* this.requestExecutor.stream(options, snapshot)
       return
     }
-    const fallback = { ...model, api: 'openai-completions' as Api }
+    const fallback = { ...model, ...model.chatFallback, api: 'openai-completions' as Api }
     const first = this.responsesUnsupported.has(model.id) ? fallback : model
     for (const [index, attempt] of [first, fallback].entries()) {
       let emitted = false

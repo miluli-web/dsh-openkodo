@@ -31,6 +31,20 @@ const fixturePublic = () => publicDocument(fixturePublicRows())
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(Date.UTC(2026, 10, 2)) })
 
+it('passes actual picker IDs and usable presets through the settings catalog', async () => {
+  const gateway = await mockGateway()
+  const chat = 'deepseek-v4.1-flash', budget = 'claude-opus-5-5'
+  gateway.setListings([chat, budget])
+  const instance = catalog(gateway.baseURL)
+  const result = await discoverSettingsModels(instance, undefined, { [budget]: { maxTokens: 5120, thinkingBudgets: [4096, 5000] } })
+  const { models } = parseKodoModelCatalog(JSON.parse(JSON.stringify(result)))
+  expect(models.find(row => row.id === chat)?.reasoningChoices?.map(choice => choice.id)).toEqual(['off', 'low', 'high', 'max'])
+  expect(models.find(row => row.id === budget)?.reasoningChoices).toEqual([
+    { id: 'off', name: 'Off' }, { id: 'high', name: 'On' }, { id: 'budget:4096', name: '4,096 tokens' },
+  ])
+  expect((await instance.snapshot()).models.get(budget)).not.toHaveProperty('reasoningBudgetPresets')
+})
+
 describe('two-source directory parsing', () => {
   it('serves the authenticated listing and takes price, family and capabilities from the public catalog', () => {
     const result = directory(descriptorDocument(fixtureDescriptors()), publicDocument(fixturePublicRows()))

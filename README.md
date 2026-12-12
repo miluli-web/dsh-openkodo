@@ -8,7 +8,7 @@
 >
 > **来源说明**：本项目衍生自 [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4（MIT，© Duskriver），其适配器、设置界面与 `src/conversion.ts` 又衍生自 DeepSeek Harness（MIT，© DeepSeek）。版权声明保留在 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。本仓库只实现 OpenKodo 能力，不包含上游项目的 OpenCode Go 通道、免费通道或历史用量看板。
 
-当前版本 `0.8.0`，需要 DSH `0.2.1-rc.5` 及以上。
+当前版本 `0.8.2`，需要 DSH `0.2.1-rc.5` 及以上。
 
 ![OpenKodo 控制台概览：当前账号的三档额度窗口、服务状态与模型统计](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@
 
 **方式 A：从 GitHub Release 的安装包安装**
 
-1. 在 Releases 页面下载 `dsh-openkodo-0.8.0.tgz`（仓库根目录也提交了同一份文件）。
+1. 在 Releases 页面下载 `dsh-openkodo-0.8.2.tgz`（仓库根目录也提交了同一份文件）。
 2. 命令行安装（把路径换成实际的本地路径）：
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.8.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.8.2.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.8.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.8.2.tgz
    ```
 
 **方式 B：从本地克隆安装**
@@ -91,7 +91,7 @@ dsh plugin --profile web remove dsh-openkodo
 | --- | --- |
 | **概览** | 当前账号的三档额度、上一轮请求的花费、内联切换账号、「自动使用备用账号」开关、账号回退链摘要、最近一次账号切换、插件启用开关与快捷入口 |
 | **账号** | 账号增删改、调整优先级（顺序即优先级）、为每个账号选择套餐档位、查看各账号额度、最近一次账号切换 |
-| **模型** | 目录刷新与来源状态、搜索与筛选排序、显示开关、批量开启/关闭（可撤销）、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖、单模型 5 小时请求护栏与满额预估请求数 |
+| **模型** | 目录刷新与来源状态、搜索与筛选排序、显示开关、批量开启/关闭（可撤销）、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖、默认推理等级、单模型 5 小时请求护栏与满额预估请求数 |
 | **外观** | 额度显示模式、输入栏胶囊样式与边框开关、侧边栏额度开关、模型选择器额度倍率开关 |
 | **高级设置** | 网关地址、HTTP(S)/SOCKS5 代理、目录刷新与三类超时、请求重试策略、图片预算 |
 | **关于** | 版本、包名、最低宿主版本、侧边栏槽位状态、诊断状态与文档链接 |
@@ -106,7 +106,13 @@ dsh plugin --profile web remove dsh-openkodo
 
 ### 模型与容量
 
-目录刷新与来源状态、搜索与筛选排序、批量开启/关闭、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖，以及单模型 5 小时请求护栏与满额预估请求数。
+目录刷新与来源状态、搜索与筛选排序、批量开启/关闭、价格明细、上下文窗口 / 最大输出 / 思考预算覆盖、默认推理等级，以及单模型 5 小时请求护栏与满额预估请求数。
+
+在「模型」中选择一个模型，在「默认推理等级」下拉框中选择该模型支持的等级。支持自定义预算的模型可先在「思考预算」中添加预设，再将预设设为默认值。设置即时保存。
+
+会话中手动选择的等级优先，包括 Off（关闭推理）。在会话中选回“默认”后，后续请求跟随模型设置。模型设置中的“不指定”表示使用网关默认值。若切换协议或调整最大输出后原等级不可用，插件会提示并保留原设置，本次请求使用网关默认值。
+
+例如，在配置中设置 `modelLimits.<模型 ID>.defaultReasoningEffort` 为 `high`。自定义预算 `budget:4096` 需要在同一模型的 `thinkingBudgets` 中包含 `4096`。省略字段可继承配置，设为 `null` 可清除默认等级。
 
 ![控制台模型管理与容量覆盖](docs/assets/screenshots/03-console-models.png)
 
@@ -197,7 +203,7 @@ dsh plugin --profile web remove dsh-openkodo
 | `requestImagePixelBudget` | `4194304` | 单张图片像素预算（2048 × 2048） |
 | `requestImageMaxBytes` | `1048576` | 单张图片编码后的字节目标 |
 | `modelVisibility` | `{}` | 每个模型的显示开关 |
-| `modelLimits` | `{}` | 每个模型的上下文窗口 / 最大输出 / 思考预算覆盖 |
+| `modelLimits` | `{}` | 每个模型的上下文窗口 / 最大输出 / 思考预算覆盖、默认推理等级 |
 | `modelProtocols` | `{}` | 每个模型的协议覆盖：`openai-completions` / `openai-responses` / `anthropic-messages`（配置字段，设置页不提供编辑器；未覆盖时按公开目录能力与厂商自动选择） |
 | `requestCredits` | `true` | 是否读取 `X-OpenKodo-Credits-*` 响应头与 HTTP trailers 以显示上一轮请求的花费；`false` 时所有请求走标准 fetch 传输 |
 

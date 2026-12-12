@@ -8,7 +8,7 @@
 >
 > **Derivation**: this project is derived from [`dsh-opencode-go`](https://github.com/Duskriver/dsh-opencode-go) 0.5.4 (MIT, © Duskriver), whose adapter, settings UI and `src/conversion.ts` were themselves derived from DeepSeek Harness (MIT, © DeepSeek). The copyright notices are retained in [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This repository implements OpenKodo only; it does not carry the upstream OpenCode Go channel, the free channel or the historical usage dashboard.
 
-Current version `0.8.0`; requires DSH `0.2.1-rc.5` or newer.
+Current version `0.8.2`; requires DSH `0.2.1-rc.5` or newer.
 
 ![OpenKodo console overview with the three quota windows, service state and model summary](docs/assets/screenshots/01-console-overview.png)
 
@@ -33,14 +33,14 @@ The repository is public. Pick one of the three ways:
 
 **Option A: install the GitHub Release tarball**
 
-1. Download `dsh-openkodo-0.8.0.tgz` from the Releases page (the same file is committed at the repository root).
+1. Download `dsh-openkodo-0.8.2.tgz` from the Releases page (the same file is committed at the repository root).
 2. Install it from the command line (replace the path with your local one):
    ```sh
    # Web profile
-   dsh plugin --profile web add ./dsh-openkodo-0.8.0.tgz
+   dsh plugin --profile web add ./dsh-openkodo-0.8.2.tgz
 
    # Headless profile
-   dsh plugin --profile headless add ./dsh-openkodo-0.8.0.tgz
+   dsh plugin --profile headless add ./dsh-openkodo-0.8.2.tgz
    ```
 
 **Option B: install from a local clone**
@@ -91,7 +91,7 @@ After **Sidebar entry** (`sidebarEntry`) is turned on in **Settings → OpenKodo
 | --- | --- |
 | **Overview** | The current account's three quota windows, what the last request cost, inline account switching, the "Automatic fallback" switch, a summary of the account fallback chain, the last account switch, the plugin enable switch and shortcuts |
 | **Accounts** | Add, edit and remove accounts, reorder them (order is priority), choose a plan tier per account, read each account's quota and see the last account switch |
-| **Models** | Catalog refresh and source status, search plus filters and sorting, visibility switches, bulk enable/disable with undo, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count |
+| **Models** | Catalog refresh and source status, search plus filters and sorting, visibility switches, bulk enable/disable with undo, price details, context window / max output / thinking budget overrides and default reasoning effort, the per-model 5-hour request guardrail and the estimated full-capacity request count |
 | **Appearance** | Usage display mode, composer pill style and border switch, sidebar quota switch, model-picker multiplier switch |
 | **Advanced** | Gateway address, HTTP(S)/SOCKS5 proxy, catalog refresh and the three timeouts, request retry policy, image budgets |
 | **About** | Version, package name, minimum host version, sidebar slot status, diagnostics and documentation links |
@@ -106,7 +106,13 @@ Order is priority: add, edit, remove and drag accounts, pick a plan tier per acc
 
 ### Models and capacities
 
-Catalog refresh and source status, search, filters and sorting, bulk enable/disable, price details, context window / max output / thinking budget overrides, the per-model 5-hour request guardrail and the estimated full-capacity request count.
+Catalog refresh and source status, search, filters and sorting, bulk enable/disable, price details, context window / max output / thinking budget overrides and default reasoning effort, the per-model 5-hour request guardrail and the estimated full-capacity request count.
+
+Select a model under **Models** and choose a **Default reasoning effort**. Options reflect the selected protocol and model. On models with numeric budgets, add a preset under **Thinking budgets** first. Changes save immediately.
+
+A session selection, including Off, takes priority. Choose Default in the session to follow the model setting again. Choose Unspecified in the model settings to use the gateway default. If a protocol or output limit change makes a saved choice unavailable, the plugin warns you, keeps the setting and uses the gateway default for that request.
+
+For example, set `modelLimits.<model ID>.defaultReasoningEffort` to `high`. A custom value such as `budget:4096` requires `4096` in the same model’s `thinkingBudgets`. Omit the field to inherit a profile setting or use `null` to clear it.
 
 ![Console model management and capacity overrides](docs/assets/screenshots/03-console-models.png)
 
@@ -197,7 +203,7 @@ The fields below are the plugin's configuration (the `config` of a profile patch
 | `requestImagePixelBudget` | `4194304` | Total-pixel budget for one request image (2048 × 2048) |
 | `requestImageMaxBytes` | `1048576` | Encoded-byte target for one request image |
 | `modelVisibility` | `{}` | Per-model visibility switches |
-| `modelLimits` | `{}` | Per-model context window / max output / thinking budget overrides |
+| `modelLimits` | `{}` | Per-model context window / max output / thinking budget overrides and default reasoning effort |
 | `modelProtocols` | `{}` | Per-model protocol overrides: `openai-completions` / `openai-responses` / `anthropic-messages` (a configuration field; the settings section has no editor for it — without an override the protocol follows the public catalog capabilities and vendor) |
 | `requestCredits` | `true` | Whether the `X-OpenKodo-Credits-*` response headers and HTTP trailers are read to show what the last request cost; `false` sends every request through the standard fetch transport |
 

@@ -1580,6 +1580,8 @@ type Model<TApi extends Api> = Model$1<TApi> & {
         max: number;
     };
     reasoningBudgetPresets?: readonly number[];
+    /** Chat serialization flags for a Responses route that rejects the primary protocol. */
+    chatFallback?: Pick<Model<'openai-completions'>, 'compat' | 'reasoning' | 'thinkingLevelMap' | 'reasoningControl'>;
 };
 
 export type { Api, AssistantMessage, AssistantMessageEvent, Context, ImageContent, Message, Model, ModelCost, ModelThinkingLevel, Provider, SimpleStreamOptions, StreamFunction, TextContent, ThinkingBudgets, ThinkingLevelMap, Tool, ToolCall, Usage };

@@ -3,6 +3,12 @@
 本文件记录 dsh-openkodo 的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Added
+
+- 支持按模型设置默认推理等级或思考预算。会话手动选择优先，失效的默认设置会提示并回退到网关默认值。 ([#3](https://github.com/miluli-web/dsh-openkodo/issues/3))
+
 ## [0.8.2] - 2026-12-10
 
 ### Added

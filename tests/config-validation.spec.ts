@@ -130,6 +130,24 @@ describe('OpenKodo appearance and plan configuration', () => {
   })
 })
 
+describe('per-model default reasoning', () => {
+  it('preserves inherited, cleared and explicitly selected levels across a profile round trip', () => {
+    expect(PlainConfig({ modelLimits: { old: { maxTokens: 1024 } } }).modelLimits.old)
+      .not.toHaveProperty('defaultReasoningEffort')
+    for (const defaultReasoningEffort of [null, 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'budget:1', `budget:${MAX_THINKING_BUDGET_TOKENS}`]) {
+      const modelLimits = { model: { defaultReasoningEffort } }
+      expect(PlainConfig(JSON.parse(JSON.stringify(PlainConfig({ modelLimits })))).modelLimits).toEqual(modelLimits)
+    }
+  })
+
+  it('rejects raw wire IDs, malformed choices and out-of-range budgets', () => {
+    for (const value of ['none', 'on', 'HIGH', '', 'future', 'budget:0', 'budget:01', 'budget:-1', 'budget:1.5',
+      `budget:${MAX_THINKING_BUDGET_TOKENS + 1}`, 'budget:99999999999999999999', true, 42]) {
+      expect(() => PlainConfig({ modelLimits: { model: { defaultReasoningEffort: value as never } } }), String(value)).toThrow()
+    }
+  })
+})
+
 describe('thinking budget bounds', () => {
   it('accepts the schema ceiling and rejects values outside it', () => {
     expect(PlainConfig({ modelLimits: { model: { thinkingBudgets: [MAX_THINKING_BUDGET_TOKENS] } } })

@@ -8,6 +8,7 @@ import { MAX_TIMER_DELAY_MS } from '@deepseek-ai/dsh-timeout'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
   modelSettingsKey,
+  REASONING_CHOICE_PATTERN,
   DEFAULT_USAGE_DISPLAY,
   USAGE_DISPLAY_MODES,
   DEFAULT_USAGE_PILL_STYLE,
@@ -916,6 +917,10 @@ function modelLimitsOf(value: unknown): OpenKodoModelLimits {
     const limit: OpenKodoModelLimit = {}
     if (fields.contextWindow === null) limit.contextWindow = null
     if (fields.maxTokens === null) limit.maxTokens = null
+    const effort = fields.defaultReasoningEffort
+    if (effort === null || typeof effort === 'string' && REASONING_CHOICE_PATTERN.test(effort)) {
+      limit.defaultReasoningEffort = effort
+    }
     if (fields.thinkingBudgets === null) limit.thinkingBudgets = null
     if (Array.isArray(fields.thinkingBudgets) && fields.thinkingBudgets.length <= 16
       && fields.thinkingBudgets.every(value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)) {
@@ -927,7 +932,7 @@ function modelLimitsOf(value: unknown): OpenKodoModelLimits {
     if (typeof fields.maxTokens === 'number' && Number.isSafeInteger(fields.maxTokens) && fields.maxTokens > 0) {
       limit.maxTokens = fields.maxTokens
     }
-    if (limit.contextWindow !== undefined || limit.maxTokens !== undefined || limit.thinkingBudgets !== undefined) limits[id] = limit
+    if (Object.keys(limit).length > 0) limits[id] = limit
   }
   return limits
 }

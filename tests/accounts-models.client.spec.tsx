@@ -428,6 +428,47 @@ describe('models tab', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('shows only Host choices, saves immediately and hides the selector for unsupported models', () => {
+    const model = { ...deepseek, reasoningEfforts: ['none', 'high', 'unknown'],
+      reasoningChoices: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'On' }] }
+    const { onEdit } = renderModels({ models: [model, claude], draft: { [model.id]: { maxTokens: 6000 } } })
+    const picker = screen.getByRole('combobox', { name: en.defaultReasoningEffort })
+    expect(within(picker).getAllByRole('option').map(item => item.textContent)).toEqual([en.defaultReasoningInherit, 'Off', 'On'])
+    fireEvent.change(picker, { target: { value: 'off' } })
+    expect(onEdit).toHaveBeenCalledWith({ [model.id]: { maxTokens: 6000, defaultReasoningEffort: 'off' } })
+    fireEvent.click(screen.getByRole('button', { name: /Claude Opus/ }))
+    expect(screen.queryByLabelText(en.defaultReasoningEffort)).toBeNull()
+  })
+
+  it('preserves a default-only override when editing capacities and offers model reset', () => {
+    const model = { ...deepseek, reasoningChoices: [{ id: 'high', name: 'High' }] }
+    const { onEdit } = renderModels({ models: [model], draft: { [model.id]: { defaultReasoningEffort: 'high' } } })
+    const details = within(screen.getByRole('region', { name: en.modelDetails }))
+    const context = details.getByLabelText(en.limitsContextLabel.replace('{name}', model.name!))
+    fireEvent.change(context, { target: { value: '64000' } })
+    fireEvent.blur(context)
+    expect(onEdit).toHaveBeenCalledWith({ [model.id]: { defaultReasoningEffort: 'high', contextWindow: 64000 } })
+    fireEvent.click(details.getByRole('button', { name: en.limitsResetModel }))
+    expect(onEdit).toHaveBeenLastCalledWith({ [model.id]: null })
+  })
+
+  it('recalculates preset choices from the draft, leaving room for output', () => {
+    const model = { ...deepseek, reasoningChoices: [{ id: 'budget:3000', name: '3,000 tokens' }] }
+    const limit = { maxTokens: 5120, thinkingBudgets: [4096, 4096, 5000] }
+    const { onEdit } = renderModels({ models: [model], draft: { [model.id]: limit } })
+    const picker = screen.getByLabelText(en.defaultReasoningEffort)
+    expect(within(picker).getAllByRole('option').map(item => item.textContent)).toEqual([en.defaultReasoningInherit, '4,096 tokens'])
+    fireEvent.change(picker, { target: { value: 'budget:4096' } })
+    expect(onEdit).toHaveBeenCalledWith({ [model.id]: { ...limit, defaultReasoningEffort: 'budget:4096' } })
+  })
+
+  it('lets the user clear an unavailable effort without discarding other limits', () => {
+    const { onEdit } = renderModels({ models: [claude], draft: { [claude.id]: { maxTokens: 2048, defaultReasoningEffort: 'high' } } })
+    expect(screen.getByText(en.defaultReasoningUnavailable)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: en.defaultReasoningReset }))
+    expect(onEdit).toHaveBeenCalledWith({ [claude.id]: { maxTokens: 2048, defaultReasoningEffort: null } })
+  })
+
   it('adds and removes a thinking budget', async () => {
     const { onEdit } = renderModels()
     fireEvent.click(screen.getByText(en.thinkingBudgets))

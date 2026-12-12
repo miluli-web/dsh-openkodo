@@ -84,6 +84,86 @@ describe('reasoning declarations', () => {
   })
 })
 
+describe('per-model reasoning defaults', () => {
+  const chat = 'deepseek-v4.1-flash'
+  it.each([
+    [chat, 'openai-completions', 'high', { thinking: { type: 'enabled' }, reasoning_effort: 'high' }],
+    [chat, 'openai-responses', 'high', { reasoning: { effort: 'high' } }],
+    ['claude-sonnet-5-5', 'anthropic-messages', 'high', { thinking: { type: 'adaptive' }, output_config: { effort: 'high' } }],
+    ['claude-opus-5-5', 'anthropic-messages', 'budget:4096', { thinking: { type: 'enabled', budget_tokens: 4096 } }],
+  ] as const)('matches an explicit choice for %s over %s (%s)', async (model, protocol, effort, expected) => {
+    const gateway = await mockGateway()
+    gateway.setListings([model])
+    const presets = effort.startsWith('budget:') ? { thinkingBudgets: [4096] } : {}
+    const config = configOf(gateway.baseURL, { modelProtocols: { [model]: protocol },
+      modelLimits: { [model]: { ...presets, defaultReasoningEffort: effort } } })
+    const adapter = new OpenKodoAdapter({ config: () => config, resolveApiKey: async () => 'key' })
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.registerAdapter(['dsh-openkodo'], adapter)
+    try {
+      const info = await ctx.llm.resolveModelInfo('dsh-openkodo', model)
+      expect(info.reasoning?.defaultEffort).toBeUndefined()
+      for (const explicit of [false, true]) {
+        gateway.pushCompletions(protocol === 'anthropic-messages' ? { events: messagesEvents(model), namedEvents: true }
+          : { events: protocol === 'openai-responses' ? responsesEvents() : textEvents })
+        const input = requestOf({ model, ...explicit ? { reasoningEffort: ReasoningEffortId(effort) } : {} })
+        expect((await drain(ctx.llm.stream(input))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+        expect(gateway.bodies.at(-1)).toMatchObject(expected)
+        config.modelLimits[model] = presets
+      }
+      const controls = (body: unknown) => Object.fromEntries(Object.entries(body as Record<string, unknown>)
+        .filter(([key]) => ['reasoning_effort', 'thinking', 'reasoning', 'output_config', 'enable_thinking', 'include'].includes(key)))
+      expect(controls(gateway.bodies[0])).toEqual(controls(gateway.bodies[1]))
+    } finally { await ctx.fiber.dispose(); await adapter.dispose() }
+  })
+
+  it('isolates models and sessions, respects explicit Off and rejects invalid overrides', async () => {
+    const gateway = await mockGateway()
+    const other = 'deepseek-v4-pro'
+    gateway.setListings([chat, other])
+    const config = configOf(gateway.baseURL, { modelLimits: {
+      [chat]: { defaultReasoningEffort: 'high' }, [other]: { defaultReasoningEffort: 'off' },
+    } })
+    const adapter = new OpenKodoAdapter({ config: () => config, resolveApiKey: async () => 'key' })
+    try {
+      for (const [model, override, result] of [[chat, 'off', 'off'], [chat, 'low', 'low'], [other, undefined, 'off'],
+        [other, 'high', 'high'], [chat, undefined, 'high']] as const) {
+        gateway.pushCompletions({ events: textEvents })
+        await drain(adapter.stream(requestOf({ model, ...override ? { reasoningEffort: ReasoningEffortId(override) } : {} })))
+        const body = gateway.bodies.at(-1)
+        if (result === 'off') {
+          expect(body).toHaveProperty('thinking.type', 'disabled')
+          expect(body).not.toHaveProperty('reasoning_effort')
+        } else expect(body).toHaveProperty('reasoning_effort', result)
+      }
+      await expect(drain(adapter.stream(requestOf({ model: chat, reasoningEffort: ReasoningEffortId('medium') }))))
+        .rejects.toMatchObject({ code: 'UNSUPPORTED_REASONING_EFFORT' })
+      expect(gateway.bodies).toHaveLength(5)
+    } finally { await adapter.dispose() }
+  })
+
+  it('warns for stale defaults and leaves the gateway in control without changing saved data', async () => {
+    const gateway = await mockGateway()
+    gateway.setListings([chat])
+    const onModelWarning = vi.fn()
+    const config = configOf(gateway.baseURL)
+    const adapter = new OpenKodoAdapter({ config: () => config, resolveApiKey: async () => 'key', onModelWarning })
+    try {
+      for (const defaultReasoningEffort of ['medium', 'budget:4096', null]) {
+        config.modelLimits[chat] = { defaultReasoningEffort }
+        gateway.pushCompletions({ events: textEvents })
+        await drain(adapter.stream(requestOf({ model: chat })))
+        expect(gateway.bodies.at(-1)).not.toHaveProperty('reasoning_effort')
+        expect(gateway.bodies.at(-1)).not.toHaveProperty('thinking')
+        expect(config.modelLimits[chat]?.defaultReasoningEffort).toBe(defaultReasoningEffort)
+      }
+      expect(onModelWarning).toHaveBeenCalledTimes(2)
+      expect(onModelWarning).toHaveBeenCalledWith({ model: chat, reason: expect.stringContaining('medium') })
+    } finally { await adapter.dispose() }
+  })
+})
+
 describe('reasoning through Harness and SDK', () => {
   it.each(['chat-completions', 'messages'])('serializes a declared effort over %s', async protocol => {
     const id = 'deepseek-v4.1-flash'
@@ -327,13 +407,15 @@ describe('declared Responses routing', () => {
     gateway.setListings([id])
     gateway.pushCompletions({ status: 401, body: '{"error":{"message":"Invalid API key"}}' })
     gateway.pushCompletions({ events: responsesEvents() })
-    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL, { apiKeyEnv: 'A', autoSwitch: true, accounts: [
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL, { modelLimits: { [id]: { defaultReasoningEffort: 'high' } },
+      apiKeyEnv: 'A', autoSwitch: true, accounts: [
       { id: 'a', name: 'A', apiKeyEnv: 'A' }, { id: 'b', name: 'B', apiKeyEnv: 'B' },
     ] }), resolveApiKey: async config => `${config.apiKeyEnv}-fixture` })
     try {
       const input = Object.freeze(request({ sessionId: sessionId as GenerateOptions['sessionId'] }))
       expect((await drain(adapter.stream(input))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
       expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/responses'])
+      for (const body of gateway.bodies) expect(body).toHaveProperty('reasoning.effort', 'high')
       const attempts = gateway.headers.filter((_header, index) => postPaths(gateway).includes(gateway.paths[index]!))
       const identity = (gateway.bodies[0] as { prompt_cache_key: string }).prompt_cache_key
       expect(identity).toMatch(/^[\x21-\x7e]+$/)
@@ -401,10 +483,15 @@ describe('declared Responses routing', () => {
     gateway.pushCompletions({ status: 400, body: '{"error":{"message":"unsupported parameter: text.format"}}' })
     gateway.pushCompletions({ events: textEvents })
     gateway.pushCompletions({ events: textEvents })
-    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL), resolveApiKey: async () => 'fixture-key' })
+    const adapter = new OpenKodoAdapter({ config: () => responsesConfig(gateway.baseURL, {
+      modelLimits: { [id]: { defaultReasoningEffort: 'high' } },
+    }), resolveApiKey: async () => 'fixture-key' })
     try {
       expect((await drain(adapter.stream(request()))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
       expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/chat/completions'])
+      expect(gateway.bodies[0]).toHaveProperty('reasoning.effort', 'high')
+      expect(gateway.bodies[1]).toMatchObject({ thinking: { type: 'enabled' }, reasoning_effort: 'high' })
+      expect(gateway.bodies[1]).not.toHaveProperty('reasoning')
       // The refusal is remembered, so the next call does not pay for it again.
       expect((await drain(adapter.stream(request()))).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
       expect(postPaths(gateway)).toEqual(['/v1/responses', '/v1/chat/completions', '/v1/chat/completions'])
