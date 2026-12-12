@@ -3,11 +3,16 @@
 本文件记录 dsh-openkodo 的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.8.3] - 2026-12-12
 
 ### Added
 
-- 支持按模型设置默认推理等级或思考预算。会话手动选择优先，失效的默认设置会提示并回退到网关默认值。 ([#3](https://github.com/miluli-web/dsh-openkodo/issues/3))
+- **逐模型默认推理等级**（[#3](https://github.com/miluli-web/dsh-openkodo/issues/3)）。在「模型」中选择模型，再设置「默认推理等级」，改动即时保存。可选项随模型和协议变化，支持思考预算的模型还可以选择已添加的预算预设。
+- 会话中手动选择的等级优先，包括 Off。会话选回“默认”后，后续请求会跟随模型设置。模型设置为“不指定”时，使用网关默认值。
+
+### Fixed
+
+- 从 OpenAI Responses 回退到 Chat Completions 时，按 Chat 协议重新校验推理选项。若已保存的默认等级不可用，插件会提示并保留该设置，本次请求使用网关默认值。
 
 ## [0.8.2] - 2026-12-10
 

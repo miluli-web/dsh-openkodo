@@ -6,11 +6,16 @@ and versions follow [Semantic Versioning](https://semver.org/).
 The Chinese original lives in [CHANGELOG.md](CHANGELOG.md); both files describe
 the same releases and are kept in step.
 
-## [Unreleased]
+## [0.8.3] - 2026-12-12
 
 ### Added
 
-- Choose a default reasoning effort or thinking budget per model. Session selections take priority. Unavailable defaults trigger a warning and fall back to the gateway default. ([#3](https://github.com/miluli-web/dsh-openkodo/issues/3))
+- **Per-model default reasoning effort** ([#3](https://github.com/miluli-web/dsh-openkodo/issues/3)). Choose a model under **Models** and set **Default reasoning effort**. Changes save immediately. Choices reflect the model and protocol, including saved thinking budgets where supported.
+- Explicit session selections take priority, including Off. Select Default in the session to follow the model setting again. Choose Unspecified in the model settings to use the gateway default.
+
+### Fixed
+
+- When falling back from OpenAI Responses to Chat Completions, the plugin checks reasoning choices against the Chat protocol. If the saved default is unavailable, the plugin warns you, keeps the setting and uses the gateway default for that request.
 
 ## [0.8.2] - 2026-12-10
 
