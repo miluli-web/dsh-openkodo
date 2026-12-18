@@ -1881,13 +1881,15 @@ function ProbeRow({ label, result, t, usage = false }: {
   t: SectionTranslate
   usage?: boolean
 }) {
+  const authRequired = result.ok && result.authRequired === true
   return <div className={css.probeRow} data-ok={result.ok ? 'true' : 'false'}>
     <span className={css.probeDot} aria-hidden="true" />
     <span className={css.probeName}>{label}</span>
     <span className={css.probeDetail}>
       {result.ok
-        ? (usage ? t('probeUsageOk', { latency: result.latencyMs })
-          : t('probeOk', { latency: result.latencyMs, count: result.modelCount ?? 0 }))
+        ? (authRequired ? t('probeAuthRequired', { status: result.status ?? '?' })
+          : usage ? t('probeUsageOk', { latency: result.latencyMs })
+            : t('probeOk', { latency: result.latencyMs, count: result.modelCount ?? 0 }))
         : t('probeFailed', { error: result.error ?? `HTTP ${result.status ?? '?'}` })}
     </span>
   </div>

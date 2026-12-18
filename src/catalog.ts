@@ -981,17 +981,18 @@ export class KodoCatalogManager {
 const PROBE_TIMEOUT_MS = 10_000
 
 /**
- * Safely test reachability of one endpoint using the same URL validation,
- * redirect policy and failure redaction as discovery.
+ * Safely test reachability of one endpoint without sending any credential,
+ * using the same URL validation, redirect policy and failure redaction as discovery.
+ * A 401/403 proves the server answered, so it is reported as reachable with
+ * `authRequired` instead of as a failure; the probe never verifies the key.
  * @param rawBaseURL - the configured OpenAI-compatible base URL.
  * @param path - builds the endpoint URL from the validated base URL.
- * @param apiKey - the credential to authenticate with, when the endpoint needs one.
  * @param fetcher - optional injected fetch.
  * @param maxBytes - bound on the response body.
  * @param read - parses a successful body into a counted result.
  * @returns the sanitized probe outcome; never carries a credential.
  */
-async function probeEndpoint(rawBaseURL: string, path: (base: string) => string, apiKey: string | undefined,
+async function probeEndpoint(rawBaseURL: string, path: (base: string) => string,
   fetcher: typeof globalThis.fetch | undefined, maxBytes: number,
   read: (body: unknown) => { modelCount?: number } | { error: string },
 ): Promise<ProbeEndpointResult> {
@@ -1008,11 +1009,14 @@ async function probeEndpoint(rawBaseURL: string, path: (base: string) => string,
     const { response, body } = await fetchJsonResponse(url, {
       method: 'GET',
       cache: 'no-cache',
-      headers: { ...attributionHeaders(), accept: 'application/json', ...apiKey ? { authorization: `Bearer ${apiKey}` } : {} },
+      headers: { ...attributionHeaders(), accept: 'application/json' },
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
       redirect: 'error',
     }, maxBytes, 'gzip', fetcher)
     const latencyMs = Math.max(0, Date.now() - started)
+    if (response.status === 401 || response.status === 403) {
+      return { ok: true, authRequired: true, url: safeUrl, status: response.status, latencyMs }
+    }
     if (!response.ok) {
       return { ok: false, url: safeUrl, status: response.status, latencyMs, error: `HTTP ${response.status}` }
     }
@@ -1029,17 +1033,17 @@ async function probeEndpoint(rawBaseURL: string, path: (base: string) => string,
   }
 }
 
-/** Probe the authenticated model listing of one base URL. */
-export function probeKodoModelsEndpoint(rawBaseURL: string, apiKey?: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult> {
-  return probeEndpoint(rawBaseURL, base => `${base}/models`, apiKey, fetcher, MODEL_LISTING_MAX_BYTES, body => {
+/** Probe the model listing of one base URL without sending a credential. */
+export function probeKodoModelsEndpoint(rawBaseURL: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult> {
+  return probeEndpoint(rawBaseURL, base => `${base}/models`, fetcher, MODEL_LISTING_MAX_BYTES, body => {
     try { return { modelCount: readLiveModelIds(body).length } }
     catch (error) { return { error: `invalid model listing: ${error instanceof Error ? error.message : 'invalid data'}` } }
   })
 }
 
-/** Probe the plugin usage endpoint of one base URL. */
-export function probeKodoUsageEndpoint(rawBaseURL: string, apiKey?: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult> {
-  return probeEndpoint(rawBaseURL, base => `${base.replace(/\/v1$/, '')}/api/plugin/usage`, apiKey, fetcher, USAGE_PROBE_MAX_BYTES,
+/** Probe the plugin usage endpoint of one base URL without sending a credential. */
+export function probeKodoUsageEndpoint(rawBaseURL: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult> {
+  return probeEndpoint(rawBaseURL, base => `${base.replace(/\/v1$/, '')}/api/plugin/usage`, fetcher, USAGE_PROBE_MAX_BYTES,
     (body): { modelCount?: number } | { error: string } => {
       try { readOpenKodoUsage(body); return {} }
       catch (error) { return { error: `invalid usage response: ${error instanceof Error ? error.message : 'invalid data'}` } }
@@ -1051,7 +1055,6 @@ export class KodoModelsService extends TypertRemoteService {
     catalog: () => OpenKodoCatalog
     config?: () => OpenKodoConfig
     transport?: ProxyTransport
-    resolveApiKey?: (config: OpenKodoConfig) => Promise<string | undefined>
     onRefresh?: () => void
     /** Per-model refusals the request path recorded, keyed by model id. */
     unavailable?: () => ReadonlyMap<string, KodoUnavailableModel>
@@ -1074,12 +1077,9 @@ export class KodoModelsService extends TypertRemoteService {
       return { models: { ok: false, latencyMs: 0, error: message }, usage: { ok: false, latencyMs: 0, error: message } }
     }
     const baseURL = input.baseURL?.trim() || live?.baseURL || DEFAULT_BASE_URL
-    let apiKey: string | undefined
-    try { apiKey = await this.options.resolveApiKey?.({ ...(live ?? {}), baseURL } as OpenKodoConfig) }
-    catch { apiKey = undefined }
     const [models, usage] = await Promise.all([
-      probeKodoModelsEndpoint(baseURL, apiKey, fetcher),
-      probeKodoUsageEndpoint(baseURL, apiKey, fetcher),
+      probeKodoModelsEndpoint(baseURL, fetcher),
+      probeKodoUsageEndpoint(baseURL, fetcher),
     ])
     return { models, usage }
   }

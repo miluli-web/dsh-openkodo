@@ -232,17 +232,16 @@ export declare class KodoCatalogManager {
     constructor(options: KodoCatalogManagerOptions);
     forConfig(config: OpenKodoConfig): OpenKodoCatalog;
 }
-/** Probe the authenticated model listing of one base URL. */
-export declare function probeKodoModelsEndpoint(rawBaseURL: string, apiKey?: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult>;
-/** Probe the plugin usage endpoint of one base URL. */
-export declare function probeKodoUsageEndpoint(rawBaseURL: string, apiKey?: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult>;
+/** Probe the model listing of one base URL without sending a credential. */
+export declare function probeKodoModelsEndpoint(rawBaseURL: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult>;
+/** Probe the plugin usage endpoint of one base URL without sending a credential. */
+export declare function probeKodoUsageEndpoint(rawBaseURL: string, fetcher?: typeof globalThis.fetch): Promise<ProbeEndpointResult>;
 export declare class KodoModelsService extends TypertRemoteService {
     private readonly options;
     constructor(ctx: Context, options: {
         catalog: () => OpenKodoCatalog;
         config?: () => OpenKodoConfig;
         transport?: ProxyTransport;
-        resolveApiKey?: (config: OpenKodoConfig) => Promise<string | undefined>;
         onRefresh?: () => void;
         /** Per-model refusals the request path recorded, keyed by model id. */
         unavailable?: () => ReadonlyMap<string, KodoUnavailableModel>;

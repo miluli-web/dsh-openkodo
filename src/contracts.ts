@@ -692,7 +692,7 @@ function parseSources(value: unknown): NonNullable<KodoModelCatalog['sources']> 
   return { account: parse(sources.account), public: parse(sources.public) }
 }
 
-/** Input to the connectivity probe; the active account's key authenticates it. */
+/** Input to the unauthenticated connectivity probe; credentials are never sent to draft endpoints. */
 export interface ConnectionProbeInput {
   baseURL?: string
   proxyURL?: string
@@ -705,6 +705,8 @@ export interface ProbeEndpointResult {
   readonly status?: number
   readonly latencyMs: number
   readonly modelCount?: number
+  /** The endpoint answered 401/403, so it is reachable but its authenticated response was not checked. */
+  readonly authRequired?: boolean
   readonly error?: string
 }
 
@@ -744,6 +746,7 @@ function parseProbeEndpointResult(value: unknown): ProbeEndpointResult {
   if (row.modelCount !== undefined && (typeof row.modelCount !== 'number' || !Number.isSafeInteger(row.modelCount) || row.modelCount < 0)) {
     throw new Error('Invalid probe modelCount')
   }
+  if (row.authRequired !== undefined && typeof row.authRequired !== 'boolean') throw new Error('Invalid probe authRequired')
   if (row.error !== undefined && (typeof row.error !== 'string' || row.error.length > 1024)) throw new Error('Invalid probe error')
   return {
     ok: row.ok,
@@ -751,6 +754,7 @@ function parseProbeEndpointResult(value: unknown): ProbeEndpointResult {
     ...(row.url === undefined ? {} : { url: row.url }),
     ...(row.status === undefined ? {} : { status: row.status }),
     ...(row.modelCount === undefined ? {} : { modelCount: row.modelCount }),
+    ...(row.authRequired === undefined ? {} : { authRequired: row.authRequired }),
     ...(row.error === undefined ? {} : { error: row.error }),
   }
 }
