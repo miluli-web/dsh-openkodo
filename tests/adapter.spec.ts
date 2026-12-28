@@ -1035,6 +1035,43 @@ describe('requests and deadlines', () => {
 describe('session routing', () => {
   const model = 'deepseek-v4.1-flash'
 
+  /** Exercise the real session store on each Host line, rather than mock its identity.
+   * In 0.4 the definitions, data and store became separate packages. */
+  async function sessionFixture(ctx: Context) {
+    if (process.env.DSH_COMPAT_LINE !== '0.4.0') {
+      await ctx.plugin(SessionStore)
+      return {
+        create: (id: string) => ctx.sessions.create(SessionId(id)),
+        restore: (saved: { header: Session['header']; events: ReturnType<Session['snapshotEvents']>; inheritedEventCount: Session['inheritedEventCount'] }) =>
+          Session.fromRestore(SessionId(saved.header.id), saved.events, saved.header, saved.inheritedEventCount, 'detached'),
+      }
+    }
+    // The extra packages exist only on the 0.4 dependency line and are installed
+    // by that CI matrix job. Dynamic imports keep the baseline dependency graph intact.
+    const storePackage = '@deepseek-ai/dsh-session-store'
+    const dataPackage = '@deepseek-ai/dsh-session-data'
+    const { SessionStore: CurrentStore, Session: CurrentSession } = await import(/* @vite-ignore */ storePackage)
+    const { ArraySessionData, SessionDataService } = await import(/* @vite-ignore */ dataPackage)
+    const sessionPackage = '@deepseek-ai/dsh-session'
+    const { buildSessionHeader, checkSessionLog } = await import(/* @vite-ignore */ sessionPackage)
+    await ctx.plugin(CurrentStore)
+    const service = new SessionDataService(ctx)
+    return {
+      create: (id: string): Session => {
+        const sessionId = SessionId(id)
+        const log = checkSessionLog(sessionId, buildSessionHeader(sessionId), [], undefined, 'snapshot')
+        const session = ctx.sessions.prepare(new ArraySessionData(log, service), { mode: 'create' })
+        const detach = ctx.sessions.enter(session)
+        ctx.effect(() => detach)
+        ctx.sessions.announce(session)
+        return session
+      },
+      restore: (saved: { header: Session['header']; events: ReturnType<Session['snapshotEvents']>; inheritedEventCount: Session['inheritedEventCount'] }): Session =>
+        CurrentSession.fromData(new ArraySessionData(checkSessionLog(SessionId(saved.header.id), saved.header, saved.events, saved.inheritedEventCount, 'snapshot'), service), { mode: 'restore' }),
+    }
+  }
+
+
   function prompt(session: Session, text: string): void {
     session.append('user/message', createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'plugin', plugin: 'test' } }), { surfaceOp: 'append' })
   }
@@ -1068,11 +1105,11 @@ describe('session routing', () => {
 
   it('keeps the Host session identity across continuation, host retry, durable restore and adapter recreation', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    const sessions = await sessionFixture(ctx)
     const gateway = await gatewayFor()
     let current = responsesAdapter(gateway)
     try {
-      const original = ctx.sessions.create(SessionId(randomUUID()))
+      const original = sessions.create(randomUUID())
       prompt(original, 'first turn')
       gateway.pushCompletions({ events: responsesEvents() })
       expect(await generate(current, original)).toContainEqual(expect.objectContaining({ type: 'finish', reason: { kind: 'stop' } }))
@@ -1084,7 +1121,7 @@ describe('session routing', () => {
       // The Host owns persistence. Round-trip the exact durable header and log;
       // recreate both Session and adapter so no in-memory adapter identity can help.
       const saved = JSON.parse(JSON.stringify({ header: original.header, events: original.snapshotEvents(), inheritedEventCount: original.inheritedEventCount }))
-      const restored = Session.fromRestore(SessionId(saved.header.id), saved.events, saved.header, saved.inheritedEventCount, 'detached')
+      const restored = sessions.restore(saved)
       expect(restored).not.toBe(original)
       expect(restored.deriveMessages()).toEqual(original.deriveMessages())
       await current.dispose()
@@ -1153,11 +1190,11 @@ describe('session routing', () => {
     { label: 'lone surrogate', id: '\ud800' },
   ])('keeps a $label session stable through restore, prepared title and compaction calls', async ({ id }) => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    const sessions = await sessionFixture(ctx)
     const gateway = await gatewayFor()
     const adapters = [responsesAdapter(gateway), responsesAdapter(gateway)]
     try {
-      const original = ctx.sessions.create(SessionId(id))
+      const original = sessions.create(id)
       prompt(original, 'first turn')
       gateway.pushCompletions({ events: responsesEvents() })
       expect((await generate(adapters[0]!, original)).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
@@ -1167,7 +1204,7 @@ describe('session routing', () => {
       expect(identity).not.toBe(id)
 
       const saved = JSON.parse(JSON.stringify({ header: original.header, events: original.snapshotEvents(), inheritedEventCount: original.inheritedEventCount }))
-      const restored = Session.fromRestore(SessionId(saved.header.id), saved.events, saved.header, saved.inheritedEventCount, 'detached')
+      const restored = sessions.restore(saved)
       const prepared = await adapters[1]!.prepareCall(PROVIDER_ID, model)
       for (const purpose of ['session-title', 'compaction'] as const) {
         gateway.pushCompletions({ events: responsesEvents() })
@@ -1188,14 +1225,14 @@ describe('session routing', () => {
 
   it('keeps distinct special IDs and a literal mapped value in separate sessions', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
+    const sessions = await sessionFixture(ctx)
     const gateway = await gatewayFor()
     const adapter = responsesAdapter(gateway)
     try {
       const ids = ['会话-a', '会话-b', 'session', ' session', 'session ', '\ud800', '\ud801', '\ufffd']
       const identities = []
       for (const id of ids) {
-        const session = ctx.sessions.create(SessionId(id))
+        const session = sessions.create(id)
         prompt(session, 'distinct session')
         gateway.pushCompletions({ events: responsesEvents() })
         expect((await generate(adapter, session)).at(-1)).toMatchObject({ reason: { kind: 'stop' } })
@@ -1204,7 +1241,7 @@ describe('session routing', () => {
       expect(new Set(identities).size).toBe(ids.length)
 
       // A caller may legitimately choose a string equal to another session's wire ID.
-      const literal = ctx.sessions.create(SessionId(String(identities[0])))
+      const literal = sessions.create(String(identities[0]))
       prompt(literal, 'literal mapped header')
       for (let i = 0; i < 2; i++) {
         gateway.pushCompletions({ events: responsesEvents() })

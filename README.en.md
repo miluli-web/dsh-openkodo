@@ -254,9 +254,13 @@ The package declares `engines.dsh >=0.2.1-rc.5`. CI's `compat` job retargets the
 | Line | DSH | Cordis |
 | --- | --- | --- |
 | Baseline | `0.2.1-rc.5` | `4.0.5` |
-| Current desktop runtime | `0.2.2-rc.5` | `4.1.0` |
+| Compatibility | `0.2.2-rc.5` | `4.1.0` |
+| Compatibility | `0.2.3-alpha.3` | `4.2.0-alpha.2` |
+| Latest candidate — development verification | `0.4.0-rc.1` | `4.3.0` |
 
 `scripts/retarget.mjs` rewrites the devDependencies; peer ranges stay put, because they describe what the plugin accepts rather than what CI installed. The known Host-internal differences are recorded in `tests/compat.spec.ts` and surface as skips in the log instead of being silently hidden.
+
+DSH 0.4.0 candidate host-side tests are covered; browser modules need the running Desktop loader and are not verified by jsdom on this line. This does not claim Windows Desktop acceptance.
 
 ## Development and verification
 

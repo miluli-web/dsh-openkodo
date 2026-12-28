@@ -68,6 +68,9 @@ jobs:
           - line: 0.2.3
             dsh: '0.2.3-alpha.3'
             cordis: '4.2.0-alpha.2'
+          - line: 0.4.0
+            dsh: '0.4.0-rc.1'
+            cordis: '4.3.0'
     # One OS is enough: `core` already covers the platform axis, and every extra
     # combination multiplies install time without adding a distinct signal.
     runs-on: ubuntu-latest
@@ -90,6 +93,10 @@ jobs:
       # dependency of this package.
       - if: matrix.line != 'baseline'
         run: npm install --no-save --no-audit --no-fund --legacy-peer-deps '@deepseek-ai/dsh-error@${{ matrix.dsh }}'
+      - if: matrix.line == '0.4.0'
+        run: npm install --no-save --no-audit --no-fund --legacy-peer-deps '@deepseek-ai/dsh-error@${{ matrix.dsh }}' '@deepseek-ai/dsh-session-store@${{ matrix.dsh }}' '@deepseek-ai/dsh-session-data@${{ matrix.dsh }}'
+      # Select the installed client primitives entry after the dependencies arrive.
+      - run: node scripts/retarget.mjs "${{ matrix.dsh }}" "${{ matrix.cordis }}"
       # The committed `lib/` was built against the baseline, so the retargeted
       # line cannot assert byte parity; everything else still has to hold.
       - run: npm run typecheck

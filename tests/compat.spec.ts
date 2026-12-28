@@ -44,10 +44,15 @@ const KNOWN_DIFFERENCES = [
   },
   {
     area: 'Client bundle format',
-    detail: 'DSH 0.2.3 ships its browser packages as `__ModuleLoader__` chunks that only the running '
+    detail: 'DSH 0.2.3 and 0.4.0 ship their browser packages as `__ModuleLoader__` chunks that only the running '
       + 'page installs, where 0.2.1/0.2.2 shipped plain ESM a test can import.',
-    effect: 'Every `*.client.spec.tsx` suite needs that loader, so it cannot run on the 0.2.3 line; the '
+    effect: 'Every `*.client.spec.tsx` suite needs that loader, so it cannot run on the 0.2.3 or 0.4.0 lines; the '
       + 'compat job runs the Host-side suites there and covers the client surface on the other lines.',
+  },
+  {
+    area: '0.4 Session store/data split',
+    detail: 'DSH 0.4 moves session construction to dsh-session-store and data to dsh-session-data.',
+    effect: 'Adapter tests mount the real new store, enter/announce sessions and restore through validated ArraySessionData; only the old fork header assertion remains baseline-only.',
   },
   {
     area: 'LlmError code typing',
@@ -87,7 +92,7 @@ describe('compatibility contract', () => {
     if (LINE === undefined) {
       expect(installed).toBe('0.2.1-rc.5')
     } else {
-      expect(['baseline', '0.2.2', '0.2.3']).toContain(LINE)
+      expect(['baseline', '0.2.2', '0.2.3', '0.4.0']).toContain(LINE)
     }
   })
 

@@ -249,14 +249,16 @@ Headless profile 的 patch 示例见 [examples/headless.patch.yml](examples/head
 
 ### 兼容性
 
-插件的 `engines.dsh` 声明为 `>=0.2.1-rc.5`。CI 的 `compat` job 会把依赖真实改挂到两条已发布线各跑一遍完整测试：
+插件的 `engines.dsh` 声明为 `>=0.2.1-rc.5`。CI 的 `compat` job 会把依赖真实改挂到各兼容线分别运行可用测试：
 
 | 线 | DSH | Cordis |
 | --- | --- | --- |
 | 基线 | `0.2.1-rc.5` | `4.0.5` |
-| 当前桌面运行时 | `0.2.2-rc.5` | `4.1.0` |
+| 兼容线 | `0.2.2-rc.5` | `4.1.0` |
+| 兼容线 | `0.2.3-alpha.3` | `4.2.0-alpha.2` |
+| 最新候选版开发验证 | `0.4.0-rc.1` | `4.3.0` |
 
-`scripts/retarget.mjs` 负责改写 devDependencies，peer 范围不动（它描述插件接受什么，不是 CI 装了什么）。两条线的已知宿主差异登记在 `tests/compat.spec.ts`，并在日志里以 skip 形式出现而不是被静默掩盖。
+`scripts/retarget.mjs` 负责改写 devDependencies，peer 范围不动（它描述插件接受什么，不是 CI 装了什么）。各线的已知宿主差异登记在 `tests/compat.spec.ts`，并在日志里以 skip 形式出现而不是被静默掩盖。 DSH 0.4.0 候选版通过已覆盖的宿主测试；宿主浏览器模块加载器需在真实桌面运行，当前不能由 jsdom 覆盖，尚不代表 Windows 桌面端已验收。
 
 ## 开发与验证
 
