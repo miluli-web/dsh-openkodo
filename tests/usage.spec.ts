@@ -99,6 +99,13 @@ describe('OpenKodo usage mapping', () => {
 describe('OpenKodo usage wire contract', () => {
   const usage = readOpenKodoUsage(usageBody())
 
+  it('preserves request timing with bounded numeric counters', () => {
+    const requestTiming = { model: 'flash', startedAt: 100, elapsedMs: 1250, firstOutputMs: 1000, accountAttempts: 1, state: 'stop' as const }
+    expect(parseKodoUsage({ ...usage, requestTiming }).requestTiming).toEqual(requestTiming)
+    expect(() => parseKodoUsage({ ...usage, requestTiming: { ...requestTiming, firstOutputMs: 2000 } })).toThrow()
+    expect(() => parseKodoUsage({ ...usage, requestTiming: { ...requestTiming, accountAttempts: -1 } })).toThrow()
+  })
+
   it('accepts the mapped response and keeps its source identity', () => {
     expect(parseKodoUsage({ ...usage, source: 'opaque-source' }).source).toBe('opaque-source')
     expect(parseKodoUsage(usage).rolling.percent).toBe(25)

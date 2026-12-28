@@ -222,6 +222,11 @@ export declare const en: {
     failureRetryable: string;
     failurePermanent: string;
     failureRetryAt: string;
+    requestTimingTitle: string;
+    requestTimingElapsed: string;
+    requestTimingAwaiting: string;
+    requestTimingFirst: string;
+    requestTimingAttempts: string;
     failureAccountScoped: string;
     failureModelScoped: string;
     failureProviderUnavailable: string;

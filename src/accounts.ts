@@ -22,6 +22,7 @@ import {
   type KodoUsage,
   type KodoRequestCredits,
   type KodoLastFailure,
+  type KodoRequestTiming,
   type UsageWindow,
   assertProxyURL,
 } from './contracts.ts'
@@ -456,6 +457,7 @@ interface UsageOptions {
   lastSwitch?: () => KodoAccountSwitch | undefined
   /** The most recent request failure, for the console's diagnostic line. */
   lastFailure?: () => KodoLastFailure | undefined
+  requestTiming?: () => KodoRequestTiming | undefined
 }
 
 /** One account's opaque identity, its last upstream call and its last usable read. */
@@ -508,7 +510,9 @@ export class KodoUsageService extends TypertRemoteService {
       const usage = await this.readRef(this.options.activeRef?.())
       const lastSwitch = this.options.lastSwitch?.()
       const lastFailure = this.options.lastFailure?.()
+      const requestTiming = this.options.requestTiming?.()
       return { ...usage,
+        ...requestTiming === undefined ? {} : { requestTiming },
         ...lastSwitch === undefined ? {} : { lastSwitch },
         ...lastFailure === undefined ? {} : { lastFailure } }
     } catch (error) {

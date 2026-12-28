@@ -29,7 +29,7 @@ import {
 } from './config.ts'
 import { KodoUsageService, KodoAccountManager, KodoAccountsService } from './accounts.ts'
 import { resolveActiveKodoPlan } from './model-badge.ts'
-import { accountsOf, accountRefOf, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoFailureFacts, type KodoLastFailure, type KodoUnavailableModel } from './contracts.ts'
+import { accountsOf, accountRefOf, PROFILE_ENTRY_ID, SETTINGS_NAMESPACE, kodoRemote, type KodoFailureFacts, type KodoLastFailure, type KodoRequestTiming, type KodoUnavailableModel } from './contracts.ts'
 import { ProxyTransport } from './transport.ts'
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 
@@ -141,6 +141,7 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     accountRefs: () => accountsOf(current()).map(account => account.apiKeyEnv),
     lastSwitch: () => accountManager.lastSwitch(),
     lastFailure: () => lastFailure,
+    requestTiming: () => timing?.state === 'running' ? { ...timing, elapsedMs: Math.max(timing.elapsedMs, Date.now() - timing.startedAt) } : timing,
   })
   const logger = {
     fallback: ({ url, error }: { url: string; error: unknown; kept: number }): void => {
@@ -168,6 +169,8 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
   // every time the reader picks it.
   const unavailableModels = new Map<string, KodoUnavailableModel>()
   let lastFailure: KodoLastFailure | undefined
+  let timing: KodoRequestTiming | undefined
+  let timingSequence = 0
   const adapterOptions = {
     transport,
     // Cost a stream the gateway did not price: the catalog is the only source of
@@ -178,6 +181,9 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     accountGeneration: () => accountManager.capture(),
     sessionAccount: (sessionId: string, config: OpenKodoConfig) => accountManager.captureSession(sessionId, config),
     nextCallSequence: () => ++callSequence,
+    onRequestTiming: (seq: number, detail: KodoRequestTiming) => {
+      if (seq >= timingSequence) { timingSequence = seq; timing = detail }
+    },
     onAccountSettled: (event: import('./adapter.ts').KodoAccountSettlement) => { accountManager.settle(event) },
     imageAccess: {
       resolveAttachments: () => ctx.get('attachments'),

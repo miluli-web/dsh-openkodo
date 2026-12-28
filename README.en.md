@@ -23,6 +23,7 @@ Current version `0.8.3`; requires DSH `0.2.1-rc.5` or newer.
 - **Multiple accounts with failover before output**: up to 20 accounts, keys kept by the host credential service, and a backup account tried when a request fails for quota, credential or rate-limit reasons before anything was emitted. The last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
 - **Sidebar console (opt-in)**: six tabs — Overview / Accounts / Models / Appearance / Advanced / About — sharing one state with the settings section.
 - **Accessibility and consistency**: hit targets are at least 24px, inputs and segmented controls follow the host metrics, and the quota-failure copy in the sidebar card and the Overview is localized.
+- **Request diagnostics**: local Host memory tracks the latest model dispatch state, elapsed time, first output and account attempts alongside failure/retry details. This is not entire Agent-task duration or the Host retry count.
 - **Security boundaries**: keys are never written to the settings document, logs or diagnostics; when a key is added or replaced it crosses the local browser→Host RPC once and goes straight to the host credential service, and the UI never echoes it after saving; the usage endpoint is read-only; the plugin contains no telemetry.
 
 ## Quick start

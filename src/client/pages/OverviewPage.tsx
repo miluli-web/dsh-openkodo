@@ -127,6 +127,7 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   // The summary row: plan spend, balance, requests, tokens and the plan itself.
   // Each card is absent when the gateway did not report its input, so a real zero
   // never gets mixed up with "unknown".
+  const requestTiming = quota?.value.requestTiming ?? usage?.requestTiming
   const summary = usage === null
     ? undefined
     : summariseUsage(usage, {
@@ -284,6 +285,19 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
           <div className={css.cardHead}>
             <h2 className={css.cardTitle}>{t('overviewProviderStatus')}</h2>
           </div>
+          {requestTiming ? <div className={css.failureFacts} data-request-timing="">
+            <div className={css.failureHead}>
+              <strong>{t('requestTimingTitle')}</strong>
+              <span className={css.failureModel} translate="no">{requestTiming.model}</span>
+              <span className={css.failureMeta} translate="no">{requestTiming.state}</span>
+            </div>
+            <div className={css.failureMetaRow}>
+              <span className={css.failureMeta}>{t('requestTimingElapsed', { seconds: (requestTiming.elapsedMs / 1000).toFixed(1) })}</span>
+              {requestTiming.firstOutputMs === undefined ? <span className={css.failureMeta}>{t('requestTimingAwaiting')}</span>
+                : <span className={css.failureMeta}>{t('requestTimingFirst', { seconds: (requestTiming.firstOutputMs / 1000).toFixed(1) })}</span>}
+              <span className={css.failureMeta}>{t('requestTimingAttempts', { count: requestTiming.accountAttempts })}</span>
+            </div>
+          </div> : null}
           {/* The last failure as facts rather than a sentence: what the gateway
               returned, whether retrying can help and when, and the request id a
               support ticket needs. Only shown while one is recorded. */}

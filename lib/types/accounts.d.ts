@@ -1,5 +1,5 @@
 /** Serialized account commands, primary selection and plugin usage reads. */
-import { type SettingsWriteResult, type KodoAccountSwitch, type KodoSessionAccount, type AccountCommand, type KodoAllowances, type KodoUsage, type KodoLastFailure } from './contracts.ts';
+import { type SettingsWriteResult, type KodoAccountSwitch, type KodoSessionAccount, type AccountCommand, type KodoAllowances, type KodoUsage, type KodoLastFailure, type KodoRequestTiming } from './contracts.ts';
 import { type CredentialProvider } from '@deepseek-ai/dsh-credentials';
 import type { KodoAccountSettlement } from './adapter.ts';
 import { type OpenKodoConfig } from './config.ts';
@@ -133,6 +133,7 @@ interface UsageOptions {
     lastSwitch?: () => KodoAccountSwitch | undefined;
     /** The most recent request failure, for the console's diagnostic line. */
     lastFailure?: () => KodoLastFailure | undefined;
+    requestTiming?: () => KodoRequestTiming | undefined;
 }
 /** Account statistics are fetched on the Host; credentials never enter the browser. */
 export declare class KodoUsageService extends TypertRemoteService {

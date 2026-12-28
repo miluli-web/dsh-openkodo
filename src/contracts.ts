@@ -831,6 +831,27 @@ export interface KodoRequestCredits {
   at: number
 }
 
+/** Latest adapter dispatch, kept only in host memory; no prompt, key or session ID. */
+export interface KodoRequestTiming {
+  model: string
+  startedAt: number
+  elapsedMs: number
+  firstOutputMs?: number
+  accountAttempts: number
+  state: 'running' | 'stop' | 'tool-calls' | 'max-tokens' | 'error' | 'aborted' | 'closed'
+}
+
+export function parseRequestTiming(value: unknown): KodoRequestTiming {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid OpenKodo request timing')
+  const row = value as Record<string, unknown>
+  const number = (field: unknown): field is number => typeof field === 'number' && Number.isSafeInteger(field) && field >= 0
+  if (!textField(row.model, 128) || !number(row.startedAt) || !number(row.elapsedMs) || !number(row.accountAttempts)
+    || !['running', 'stop', 'tool-calls', 'max-tokens', 'error', 'aborted', 'closed'].includes(String(row.state))
+    || (row.firstOutputMs !== undefined && (!number(row.firstOutputMs) || row.firstOutputMs > row.elapsedMs))) throw new Error('Invalid OpenKodo request timing')
+  return { model: row.model, startedAt: row.startedAt, elapsedMs: row.elapsedMs, accountAttempts: row.accountAttempts,
+    state: row.state as KodoRequestTiming['state'], ...(row.firstOutputMs === undefined ? {} : { firstOutputMs: row.firstOutputMs }) }
+}
+
 export interface KodoUsage {
   /** Opaque Host identity for this endpoint/account; never a credential or its hash. */
   source?: string
@@ -870,6 +891,8 @@ export interface KodoUsage {
    * what happened — and whether retrying helps — without parsing a sentence.
    */
   lastFailure?: KodoLastFailure
+  /** Latest dispatch timing; not a whole agent task or host retry count. */
+  requestTiming?: KodoRequestTiming
 }
 
 /**
@@ -1250,6 +1273,7 @@ export function parseKodoUsage(value: unknown): KodoUsage {
   if (source.period !== undefined) result.period = parsePeriodTotals(source.period)
   if (source.lastRequest !== undefined) result.lastRequest = parseRequestCredits(source.lastRequest)
   if (source.lastFailure !== undefined) result.lastFailure = parseLastFailure(source.lastFailure)
+  if (source.requestTiming !== undefined) result.requestTiming = parseRequestTiming(source.requestTiming)
   return result
 }
 

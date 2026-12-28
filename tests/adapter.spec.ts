@@ -1255,6 +1255,24 @@ describe('session routing', () => {
     }
   })
 
+  it('observes local dispatch timing without exposing a credential or session ID', async () => {
+    const gateway = await gatewayFor()
+    const observed: import('../src/contracts.ts').KodoRequestTiming[] = []
+    const adapter = new OpenKodoAdapter({ config: () => configOf(gateway.baseURL, { modelProtocols: { [model]: 'openai-responses' } }),
+      resolveApiKey: async () => 'fixture-key', onRequestTiming: (_seq, item) => observed.push(item) })
+    try {
+      gateway.pushCompletions({ events: responsesEvents() })
+      const chunks = await Array.fromAsync(adapter.stream({ provider: PROVIDER_ID, model, sessionId: 'private-session', messages: [] }))
+      expect(chunks.at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+      expect(observed[0]).toMatchObject({ state: 'running', accountAttempts: 0 })
+      expect(observed.at(-1)).toMatchObject({ state: 'stop', accountAttempts: 1, model })
+      expect(observed.at(-1)?.firstOutputMs).toBeDefined()
+      expect(observed.at(-1)!.elapsedMs).toBeGreaterThanOrEqual(observed.at(-1)!.firstOutputMs!)
+      expect(JSON.stringify(observed)).not.toContain('private-session')
+      expect(JSON.stringify(observed)).not.toContain('fixture-key')
+    } finally { await adapter.dispose() }
+  })
+
   it('sends a fresh random session value per request when none arrived', async () => {
     const gateway = await gatewayFor()
     const adapter = responsesAdapter(gateway)

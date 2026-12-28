@@ -44,6 +44,14 @@ function renderOverview(usage: ReturnType<typeof usageOf>) {
 }
 
 describe('overview summary row', () => {
+  it('shows one dispatch timing and account attempts, not a whole task duration', async () => {
+    renderOverview({ ...accountedUsage(), requestTiming: { model: 'flash', startedAt: 100, elapsedMs: 2000, firstOutputMs: 300, accountAttempts: 2, state: 'tool-calls' } })
+    await waitFor(() => expect(screen.getByText(en.requestTimingTitle)).toBeTruthy())
+    expect(screen.getByText('Elapsed 2.0s')).toBeTruthy()
+    expect(screen.getByText('First output 0.3s')).toBeTruthy()
+    expect(screen.getByText('Account attempts 2')).toBeTruthy()
+  })
+
   it('puts the five cards above the account card', async () => {
     renderOverview(accountedUsage())
     await waitFor(() => { expect(screen.getByText(en.overviewSummaryPlan)).toBeTruthy() })

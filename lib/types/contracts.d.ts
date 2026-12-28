@@ -437,6 +437,16 @@ export interface KodoRequestCredits {
     /** Unix milliseconds when the response finished. */
     at: number;
 }
+/** Latest adapter dispatch, kept only in host memory; no prompt, key or session ID. */
+export interface KodoRequestTiming {
+    model: string;
+    startedAt: number;
+    elapsedMs: number;
+    firstOutputMs?: number;
+    accountAttempts: number;
+    state: 'running' | 'stop' | 'tool-calls' | 'max-tokens' | 'error' | 'aborted' | 'closed';
+}
+export declare function parseRequestTiming(value: unknown): KodoRequestTiming;
 export interface KodoUsage {
     /** Opaque Host identity for this endpoint/account; never a credential or its hash. */
     source?: string;
@@ -479,6 +489,8 @@ export interface KodoUsage {
      * what happened — and whether retrying helps — without parsing a sentence.
      */
     lastFailure?: KodoLastFailure;
+    /** Latest dispatch timing; not a whole agent task or host retry count. */
+    requestTiming?: KodoRequestTiming;
 }
 /**
  * One billing period's totals, as the gateway counts them.

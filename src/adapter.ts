@@ -9,6 +9,7 @@ import {
   defaultKodoRetryPolicy,
   type KodoUnavailableModel,
   type KodoFailureFacts,
+  type KodoRequestTiming,
   type KodoModelPrice,
 } from './contracts.ts'
 import { resolveActiveKodoPlan, resolveModelCatalogBadge, type HostBadgeTone, type HostCatalogBadge } from './model-badge.ts'
@@ -466,6 +467,8 @@ export interface OpenKodoAdapterOptions extends OpenKodoRequestExecutorOptions {
   nextCallSequence?: () => number
   /** One outcome for both the displayed notice and the persisted selection. */
   onAccountSettled?: (event: KodoAccountSettlement) => void
+  /** Local timing of one dispatch. Host-level retries and tool execution are outside this scope. */
+  onRequestTiming?: (seq: number, timing: KodoRequestTiming) => void
   /** Legacy notice observer. Hosts that persist selection should use onAccountSettled. */
   onAccountSwitch?: (notice: KodoAccountSwitch | undefined, config: OpenKodoConfig, seq: number) => void
 }
@@ -774,16 +777,39 @@ export class OpenKodoAdapter extends LlmAdapter {
     const sessionId = kodoSessionValue(routeSessionId)
     const sessionAccount = routeSessionId ? this.options.sessionAccount?.(routeSessionId, captured.config) : undefined
     using whole = deadline(options.signal, captured.config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS, 'LLM_REQUEST_TIMEOUT')
+    const startedAt = Date.now(), started = performance.now()
+    let firstOutputMs: number | undefined
+    let terminalElapsedMs: number | undefined
+    let accountAttempts = 0
+    let state: KodoRequestTiming['state'] = 'running'
+    const elapsed = () => Math.max(0, Math.round(performance.now() - started))
+    const publish = () => observe(() => this.options.onRequestTiming?.(seq, {
+      model: options.model, startedAt, elapsedMs: terminalElapsedMs ?? elapsed(), accountAttempts, state,
+      ...(firstOutputMs === undefined ? {} : { firstOutputMs }),
+    }))
+    publish()
     try {
       const snapshot = prepared ?? {
         generation: captured.generation,
         ...await this.modelSnapshot(options.model, whole.signal, captured.config),
       }
-      for await (const chunk of this.streamAccounts({ ...options, signal: whole.signal }, { ...snapshot, sessionId, routeSessionId, sessionAccount }, seq)) {
+      for await (const chunk of this.streamAccounts({ ...options, signal: whole.signal }, { ...snapshot, sessionId, routeSessionId, sessionAccount }, seq, () => { accountAttempts++; publish() })) {
+        if (firstOutputMs === undefined && (((chunk.type === 'text-delta' || chunk.type === 'reasoning-delta') && chunk.text.length > 0) || (chunk.type === 'tool-call-delta' && (chunk.name || chunk.argumentsDelta)))) {
+          firstOutputMs = elapsed()
+          publish()
+        }
+        if (chunk.type === 'finish') {
+          const kind = chunk.reason.kind
+          terminalElapsedMs = elapsed()
+          state = ['stop', 'tool-calls', 'max-tokens', 'error', 'aborted'].includes(kind) ? kind as KodoRequestTiming['state'] : 'closed'
+          publish()
+        }
         yield chunk
       }
     } catch (error) {
+      state = options.signal?.aborted ? 'aborted' : 'error'
       if (timeoutOf(whole.signal, 'LLM_REQUEST_TIMEOUT')) {
+        state = 'error'
         throw new LlmError('openkodo whole request timeout', 'TIMEOUT', { cause: error })
       }
       if (options.signal?.aborted) {
@@ -791,10 +817,14 @@ export class OpenKodoAdapter extends LlmAdapter {
         return
       }
       throw error
+    } finally {
+      if (state === 'running') state = options.signal?.aborted ? 'aborted' : 'closed'
+      terminalElapsedMs ??= elapsed()
+      publish()
     }
   }
 
-  private async *streamAccounts(options: GenerateOptions, snapshot: OpenKodoDispatchSnapshot, seq: number): AsyncIterable<StreamChunk> {
+  private async *streamAccounts(options: GenerateOptions, snapshot: OpenKodoDispatchSnapshot, seq: number, onAttempt: () => void): AsyncIterable<StreamChunk> {
     const accounts = accountsOf(snapshot.config)
     if (accounts.length === 0) throw new LlmError('OpenKodo has no accounts', 'MISSING_CREDENTIAL')
     // The preferred reference resolves through accountRefOf: an empty string
@@ -869,6 +899,7 @@ export class OpenKodoAdapter extends LlmAdapter {
         observe(() => this.options.onAccountSwitch?.(notice, snapshot.config, seq))
       }
       try {
+        onAttempt()
         for await (const chunk of this.attemptWithProtocolFallback(options, {
           config: { ...snapshot.config, apiKeyEnv: ref },
           model: snapshot.model, provider: snapshot.catalog.provider, sessionId: snapshot.sessionId,

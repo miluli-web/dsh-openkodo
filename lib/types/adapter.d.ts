@@ -1,5 +1,5 @@
 /** Request snapshots, SDK dispatch, deadlines and seamless account fallback. */
-import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel, type KodoFailureFacts, type KodoModelPrice } from './contracts.ts';
+import { type OpenKodoModelLimits, type KodoAccountSwitch, type KodoUnavailableModel, type KodoFailureFacts, type KodoRequestTiming, type KodoModelPrice } from './contracts.ts';
 import { type ResolvedRetryPolicy, type GenerateOptions, type ImageAttachmentAccess, type StreamChunk, LlmAdapter, type LlmModelInfo, type LlmResolvedModelInfo } from '@deepseek-ai/dsh-llm';
 import type { AttachmentStore, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import type { Api, Model, Provider } from './sdk-types.ts';
@@ -140,6 +140,8 @@ export interface OpenKodoAdapterOptions extends OpenKodoRequestExecutorOptions {
     nextCallSequence?: () => number;
     /** One outcome for both the displayed notice and the persisted selection. */
     onAccountSettled?: (event: KodoAccountSettlement) => void;
+    /** Local timing of one dispatch. Host-level retries and tool execution are outside this scope. */
+    onRequestTiming?: (seq: number, timing: KodoRequestTiming) => void;
     /** Legacy notice observer. Hosts that persist selection should use onAccountSettled. */
     onAccountSwitch?: (notice: KodoAccountSwitch | undefined, config: OpenKodoConfig, seq: number) => void;
 }
