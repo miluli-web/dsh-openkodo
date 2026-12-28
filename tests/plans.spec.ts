@@ -17,6 +17,7 @@ import {
   isKodoPlan,
   isKodoPlanCode,
   parseAccountCommand,
+  parseKodoAllowances,
 } from '../src/contracts.ts'
 
 describe('published tier table', () => {
@@ -24,9 +25,9 @@ describe('published tier table', () => {
     // Diffed against the live endpoint by `scripts/check-plans.mjs`; these are
     // the values that endpoint reported, so a drift here fails this test.
     expect(KODO_PLAN_INFO).toEqual({
-      lite: { priceUsd: 4.99, monthlyUsd: 40, fiveHourUsd: 10, weeklyUsd: 20 },
-      go: { priceUsd: 9.9, monthlyUsd: 100, fiveHourUsd: 25, weeklyUsd: 50 },
-      pro: { priceUsd: 19.9, monthlyUsd: 250, fiveHourUsd: 50, weeklyUsd: 100 },
+      lite: { priceUsd: 4.9, monthlyUsd: 40, fiveHourUsd: 4, weeklyUsd: 10 },
+      go: { priceUsd: 9.9, monthlyUsd: 120, fiveHourUsd: 18, weeklyUsd: 36 },
+      pro: { priceUsd: 19.9, monthlyUsd: 200, fiveHourUsd: 20, weeklyUsd: 50 },
       max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 400, weeklyUsd: 625 },
     })
   })
@@ -89,7 +90,7 @@ describe('accounts carrying an unknown tier', () => {
     // rather than an undefined pool.
     expect(accountPlanOf(account('enterprise'), 'go')).toBe('go')
     expect(accountPlanOf(account('lite'), 'go')).toBe('lite')
-    expect(KODO_PLAN_INFO[accountPlanOf(account('enterprise'), 'pro')].monthlyUsd).toBe(250)
+    expect(KODO_PLAN_INFO[accountPlanOf(account('enterprise'), 'pro')].monthlyUsd).toBe(200)
   })
 
   it('accepts an unknown tier through the account commands', () => {
@@ -99,4 +100,13 @@ describe('accounts carrying an unknown tier', () => {
     expect(setPlan).toMatchObject({ kind: 'set-plan', plan: 'enterprise' })
     expect(() => parseAccountCommand({ kind: 'set-plan', ref: 'OPENKODO_API_KEY', plan: 'Bad Plan' })).toThrow()
   })
+})
+
+ it('preserves public plan metadata and per-model caps across the RPC codec', () => {
+  const raw = { allowances_enforced: true, model_allowances: { pro: { flash: 200_000_000 } },
+    model_requests: { pro: { flash: { monthly: 9000, five_hour: 800 } } },
+    plans: [{ code: 'pro', currency: 'USD', is_active: true, price_cents: 1990, included_credits_micros: 200_000_000, credits_per_5h_micros: 20_000_000, credits_per_week_micros: 50_000_000 }] }
+  const normalized = parseKodoAllowances(raw)
+  expect(normalized).toEqual({ enforced: true, caps: { pro: { flash: 200 } }, requests: { pro: { flash: { monthly: 9000, fiveHour: 800 } } }, plans: { pro: { priceUsd: 19.9, monthlyUsd: 200, fiveHourUsd: 20, weeklyUsd: 50 } } })
+  expect(parseKodoAllowances(normalized)).toEqual(normalized)
 })

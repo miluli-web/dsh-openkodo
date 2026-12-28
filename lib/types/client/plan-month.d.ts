@@ -143,7 +143,7 @@ export declare function buildMonthPlan(input: {
  */
 export declare function planShare(row: Pick<PlanRow, 'capUsd' | 'excluded'>, usd: number, poolUsd: number): number;
 /** The share of the pool every row's spend adds up to. */
-export declare function totalShare(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number): number;
+export declare function totalShare(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, reservedShare?: number): number;
 /**
  * The requests figure the planner shows.
  *
@@ -188,7 +188,7 @@ export declare function planSegments(rows: readonly PlanRow[], allocations: Read
  * @param id - the row being dragged.
  * @returns that row's ceiling in US dollars.
  */
-export declare function maxAllocation(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, id: string): number;
+export declare function maxAllocation(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, id: string, reservedShare?: number): number;
 /**
  * Resolve a dragged value against the pool, without resizing the slider.
  *
@@ -203,7 +203,7 @@ export declare function maxAllocation(rows: readonly PlanRow[], allocations: Rea
  * @param next - the value the pointer asked for.
  * @returns the value to store.
  */
-export declare function clampAllocation(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, id: string, next: number): number;
+export declare function clampAllocation(rows: readonly PlanRow[], allocations: Readonly<Record<string, number>>, poolUsd: number, id: string, next: number, reservedShare?: number): number;
 /**
  * Requests one allocation buys.
  *

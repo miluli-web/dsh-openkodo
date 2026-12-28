@@ -20,11 +20,11 @@ const flashMultiplier = (monthlyUsd: number): number => flashRequestUsd * STANDA
 
 describe('resolveModelCatalogBadge', () => {
   it('states what one standard request costs against the monthly pool', () => {
-    // Go's pool is $100; Pro's $250 and Max's $1,250 make the same request cheaper.
+    // Legacy Go's pool is $120; Pro's $200 and Max's $1,250 make the same request cheaper.
     expect(resolveModelCatalogBadge({ model: priced, plan: 'go' }))
-      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(100)), tone: 'neutral' })
+      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(120)), tone: 'neutral' })
     expect(resolveModelCatalogBadge({ model: priced, plan: 'pro' }))
-      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(250)), tone: 'neutral' })
+      .toEqual({ text: formatQuotaMultiplier(flashMultiplier(200)), tone: 'neutral' })
     expect(resolveModelCatalogBadge({ model: priced, plan: 'max' }))
       .toEqual({ text: formatQuotaMultiplier(flashMultiplier(1250)), tone: 'neutral' })
   })

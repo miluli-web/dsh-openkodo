@@ -9,7 +9,7 @@ export declare const SDK_PROVIDER_ID = "openkodo";
  * the same origin without the trailing `/v1`, and the plugin usage endpoint on
  * the origin itself.
  */
-export declare const DEFAULT_BASE_URL = "https://api.openkodo.dev/v1";
+export declare const DEFAULT_BASE_URL = "https://api.openkodo.ai/v1";
 /** Settings namespace this plugin installs and the Web page edits. */
 export declare const SETTINGS_NAMESPACE = "llm-openkodo";
 /**
@@ -61,13 +61,13 @@ export interface KodoPlanInfo {
     readonly priceUsd: number;
     /** Shared credit pool granted each billing period. */
     readonly monthlyUsd: number;
-    /** Rolling 5-hour spend cap. */
+    /** 5-hour spend cap. */
     readonly fiveHourUsd: number;
-    /** Rolling 7-day spend cap. */
+    /** 7-day spend cap. */
     readonly weeklyUsd: number;
 }
 /**
- * The pricing page's published caps, read from `GET /api/public/plans`.
+ * Fallback caps from the official billing documentation. Legacy Go keeps its original caps.
  *
  * The usage endpoint reports the caps that actually apply, so these values only
  * back estimates made without live usage and the plan labels shown in the UI.
@@ -407,7 +407,9 @@ export interface UsageWindow {
     status: 'ok' | 'rate-limited';
     /** Share of the window's cap already spent, 0..100. */
     percent: number;
-    /** When the oldest spend in this rolling window ages out; absent while nothing has been spent. */
+    /** True when the gateway reports plan share directly. Legacy micro-credit fields are not USD. */
+    reportedShare?: true;
+    /** Gateway reset time, or the legacy rolling-window release time. */
     resetsAt?: string;
     /** Credits spent in the window, when absolute amounts are known. */
     used?: number;
@@ -590,6 +592,10 @@ export interface KodoAllowances {
     caps: Record<string, Record<string, number>>;
     /** Tier code -> model id -> the requests that cap buys. */
     requests: Record<string, Record<string, KodoAllowanceRequests>>;
+    /** Current public plan metadata; absent for grandfathered tiers not sold now. */
+    plans?: Record<string, KodoPlanInfo>;
+    /** Go caps from official legacy documentation, not a live per-account promise. */
+    legacyGoFallback?: true;
 }
 /**
  * Read `GET {origin}/api/public/plans`.

@@ -162,10 +162,10 @@ describe('building the plan', () => {
   })
 
   it('states the window shares the tier allows', () => {
-    // Go: $25 per 5 hours and $50 per week out of a $100 pool.
+    // Legacy Go: $18 per 5 hours and $36 per week out of a $120 pool.
     const plan = buildMonthPlan({ models, plan: 'go' })
-    expect(plan.fiveHourPct).toBe(25)
-    expect(plan.weeklyPct).toBe(50)
+    expect(plan.fiveHourPct).toBe(15)
+    expect(plan.weeklyPct).toBe(30)
   })
 
   it('prefers the caps the account actually reports', () => {
@@ -181,7 +181,7 @@ describe('building the plan', () => {
   })
 
   it('falls back to the tier pool when the account reports none', () => {
-    expect(buildMonthPlan({ models, plan: 'pro' }).poolUsd).toBe(250)
+    expect(buildMonthPlan({ models, plan: 'pro' }).poolUsd).toBe(200)
     expect(buildMonthPlan({ models, plan: 'max' }).poolUsd).toBe(1250)
   })
 
@@ -474,8 +474,8 @@ describe('rows the tier cannot spend on', () => {
       plan: 'go',
     })
     expect(plan.spentUsd).toBe(0)
-    expect(plan.poolUsd).toBe(100)
-    expect(totalShare(plan.rows, { flash: 10 }, plan.poolUsd)).toBeCloseTo(0.1, 6)
+    expect(plan.poolUsd).toBe(120)
+    expect(totalShare(plan.rows, { flash: 10 }, plan.poolUsd)).toBeCloseTo(10 / 120, 6)
   })
 
   it('plans a duplicated catalog id once, not twice', () => {
@@ -492,3 +492,11 @@ describe('rows the tier cannot spend on', () => {
     expect(totalShare(plan.rows, {}, plan.poolUsd)).toBeCloseTo(0.1, 6)
   })
 })
+
+ it('reserves already-used plan share across models without inventing expenses', () => {
+   const rows = [{ id: 'flash', name: 'Flash', capUsd: 120, pinned: false, pinnedUsd: 0 }, { id: 'kimi', name: 'Kimi', capUsd: 60, pinned: false, pinnedUsd: 0 }]
+   expect(totalShare(rows, {}, 120, 0.61)).toBeCloseTo(0.61)
+   expect(clampAllocation(rows, {}, 120, 'kimi', 60, 0.61)).toBe(23.4)
+   expect(totalShare(rows, { kimi: 23.4 }, 120, 0.61)).toBeCloseTo(1)
+   expect(maxAllocation(rows, { kimi: 23.4 }, 120, 'flash', 0.61)).toBe(0)
+ })

@@ -27,6 +27,24 @@ describe('OpenKodo usage mapping', () => {
     })
   })
 
+  it('uses authoritative percentages and fixed reset timestamps, including empty windows', () => {
+    const result = readOpenKodoUsage(usageBody({ plan_used_pct: 61.2, window_5h_used_pct: 0, window_7d_used_pct: 100,
+      resets_5h_at: '2027-01-01T07:00:00Z', resets_7d_at: '2027-01-04T00:00:00Z' }))
+    expect(result.monthly).toMatchObject({ percent: 61.2, reportedShare: true, status: 'ok' })
+    expect(result.rolling).toMatchObject({ percent: 0, reportedShare: true, resetsAt: '2027-01-01T07:00:00.000Z' })
+    expect(result.weekly).toMatchObject({ percent: 100, reportedShare: true, status: 'rate-limited', resetsAt: '2027-01-04T00:00:00.000Z' })
+    expect(result.requests?.resetsAt).toBe(result.rolling.resetsAt)
+    expect(parseKodoUsage(result)).toEqual(result)
+  })
+
+  it('falls back to legacy windows when modern values are malformed', () => {
+    const usage = readOpenKodoUsage(usageBody({ plan_used_pct: -1, window_5h_used_pct: '80', window_7d_used_pct: 101, resets_5h_at: 'bad' }))
+    expect(usage.rolling).toMatchObject({ percent: 25, resetsAt: '2026-11-20T07:00:00.000Z' })
+    expect(usage.rolling.reportedShare).toBeUndefined()
+    expect(usage.weekly.percent).toBe(40)
+    expect(usage.monthly.percent).toBe(25)
+  })
+
   it('marks an exhausted window as rate-limited and clamps a percent above its cap', () => {
     const usage = readOpenKodoUsage(usageBody({ cost_5h_micros: 60_000_000 }))
     expect(usage.rolling).toMatchObject({ status: 'rate-limited', percent: 100, used: 60, limit: 50 })

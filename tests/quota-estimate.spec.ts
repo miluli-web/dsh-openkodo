@@ -103,9 +103,9 @@ describe('estimateModelQuota', () => {
     const go = estimateModelQuota({ model: flash, plan: 'go' })!
     expect(go).toMatchObject({ kind: 'kodo', requestUsd, limited: false, hasContextTiers: false, peakFactor: 2.2 })
     expect(go.fullRequests).toEqual({
-      rolling: Math.floor(25 / requestUsd),
-      weekly: Math.floor(50 / requestUsd),
-      monthly: Math.floor(100 / requestUsd),
+      rolling: Math.floor(18 / requestUsd),
+      weekly: Math.floor(36 / requestUsd),
+      monthly: Math.floor(120 / requestUsd),
     })
     const max = estimateModelQuota({ model: flash, plan: 'max' })!
     expect(max.fullRequests.rolling).toBe(Math.floor(400 / requestUsd))
@@ -120,7 +120,7 @@ describe('estimateModelQuota', () => {
   it('uses the pricing page standard shape when one is given', () => {
     const standard = estimateModelQuota({ model: flash, plan: 'go', tokens: STANDARD_REQUEST_TOKENS })!
     expect(standard.requestUsd).toBeCloseTo(estimateRequestCostUsd(flash.price, STANDARD_REQUEST_TOKENS)!, 12)
-    expect(standard.fullRequests.rolling).toBe(Math.floor(25 / standard.requestUsd))
+    expect(standard.fullRequests.rolling).toBe(Math.floor(18 / standard.requestUsd))
   })
 
   it('reports live remaining requests and the limiting window', () => {
@@ -141,12 +141,21 @@ describe('estimateModelQuota', () => {
     expect(estimate.bottleneck).toBe('requests')
     expect(estimate.limited).toBe(false)
     // A guardrail that belongs to another model never limits this one.
-    const other = readOpenKodoUsage(usageBody({ model_window: { model: 'kimi-k3', used: 499, limit: 500 } }))
+    const other = readOpenKodoUsage(usageBody({ model_window: { model: 'kimi-k3', used: 499, limit: 500 }, model_windows: [] }))
     expect(estimateModelQuota({ model: flash, plan: 'go', usage: other })?.guardrail).toBeUndefined()
     // An account-wide guardrail applies to every model.
     const accountWide = readOpenKodoUsage(usageBody({ model_window: { used: 500, limit: 500 } }))
     const limited = estimateModelQuota({ model: flash, plan: 'go', usage: accountWide })!
     expect(limited).toMatchObject({ remainingRequests: 0, bottleneck: 'requests', limited: true })
+  })
+
+  it('does not turn modern plan shares into dollar-based remaining requests', () => {
+    const usage = readOpenKodoUsage(usageBody({ plan_used_pct: 61, window_5h_used_pct: 80, window_7d_used_pct: 55, model_window: undefined, model_windows: [] }))
+    const estimate = estimateModelQuota({ model: flash, plan: 'go', usage })!
+    expect(estimate.fullRequests).toEqual({})
+    expect(estimate.remainingRequests).toBeUndefined()
+    const withGuardrail = readOpenKodoUsage(usageBody({ plan_used_pct: 61, window_5h_used_pct: 80, window_7d_used_pct: 55, model_window: { model: 'other', used: 99, limit: 100 } }))
+    expect(estimateModelQuota({ model: flash, usage: withGuardrail })?.guardrail?.remaining).toBe(380)
   })
 
   it('reports context tiers and their lowest threshold', () => {

@@ -34,18 +34,29 @@ function rollingReset(oldest: unknown, spanMs: number): string | undefined {
   return start === undefined ? undefined : new Date(Date.parse(start) + spanMs).toISOString()
 }
 
-function spendWindow(usedMicros: number, capMicros: number, oldest: unknown, spanMs: number): UsageWindow {
+/** New gateways report the share and fixed reset directly; older deployments
+ * still report micro-credit amounts and the oldest rolling spend. */
+function reportedPercent(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : undefined
+}
+
+function windowReset(explicit: unknown, oldest: unknown, spanMs: number): string | undefined {
+  return isoTime(explicit) ?? rollingReset(oldest, spanMs)
+}
+
+function spendWindow(usedMicros: number, capMicros: number, reset: string | undefined, share?: number): UsageWindow {
   const used = toCredits(usedMicros)
   const limit = toCredits(capMicros)
-  const percent = limit > 0 ? round2(clampPercent((used / limit) * 100)) : 0
+  const reported = limit > 0 ? share : undefined
+  const percent = reported ?? (limit > 0 ? round2(clampPercent((used / limit) * 100)) : 0)
   const window: UsageWindow = { status: percent >= 100 ? 'rate-limited' : 'ok', percent, used }
   if (limit > 0) window.limit = limit
-  const resetsAt = rollingReset(oldest, spanMs)
-  if (resetsAt !== undefined) window.resetsAt = resetsAt
+  if (reported !== undefined) window.reportedShare = true
+  if (reset !== undefined) window.resetsAt = reset
   return window
 }
 
-function monthlyWindow(includedMicros: number | undefined, remainingMicros: number, periodEnd: string | undefined): UsageWindow {
+function monthlyWindow(includedMicros: number | undefined, remainingMicros: number, periodEnd: string | undefined, share?: number): UsageWindow {
   const included = includedMicros === undefined ? 0 : toCredits(includedMicros)
   const remaining = toCredits(remainingMicros)
   const window: UsageWindow = { status: 'ok', percent: 0 }
@@ -56,13 +67,17 @@ function monthlyWindow(includedMicros: number | undefined, remainingMicros: numb
     window.percent = round2(clampPercent((used / included) * 100))
     window.used = used
     window.limit = included
-    if (remaining <= 0) window.status = 'rate-limited'
+    if (share !== undefined) {
+      window.reportedShare = true
+      window.percent = share
+    }
+    if (window.percent >= 100 || (share === undefined && remaining <= 0)) window.status = 'rate-limited'
   }
   if (periodEnd !== undefined) window.resetsAt = periodEnd
   return window
 }
 
-function requestWindow(value: unknown, oldest5h: unknown): RequestWindow | undefined {
+function requestWindow(value: unknown, resetsAt: string | undefined): RequestWindow | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
   const { model, used, limit } = value as Record<string, unknown>
   if (!Number.isSafeInteger(used) || (used as number) < 0
@@ -75,7 +90,6 @@ function requestWindow(value: unknown, oldest5h: unknown): RequestWindow | undef
   if (typeof model === 'string' && model.length > 0 && model.length <= 128 && !/[\u0000-\u001f\u007f]/.test(model)) {
     window.model = model
   }
-  const resetsAt = rollingReset(oldest5h, FIVE_HOURS_MS)
   if (resetsAt !== undefined) window.resetsAt = resetsAt
   return window
 }
@@ -133,10 +147,12 @@ export function readOpenKodoUsage(body: unknown): KodoUsage {
     throw new Error('OpenKodo usage response is missing window statistics')
   }
   const periodEnd = isoTime(row.period_end)
+  const resets5h = windowReset(row.resets_5h_at, row.oldest_5h, FIVE_HOURS_MS)
+  const resets7d = windowReset(row.resets_7d_at, row.oldest_7d, SEVEN_DAYS_MS)
   const usage: KodoUsage = {
-    rolling: spendWindow(cost5h, cap5h, row.oldest_5h, FIVE_HOURS_MS),
-    weekly: spendWindow(cost7d, cap7d, row.oldest_7d, SEVEN_DAYS_MS),
-    monthly: monthlyWindow(micros(row.credits_included_micros), remaining, periodEnd),
+    rolling: spendWindow(cost5h, cap5h, resets5h, reportedPercent(row.window_5h_used_pct)),
+    weekly: spendWindow(cost7d, cap7d, resets7d, reportedPercent(row.window_7d_used_pct)),
+    monthly: monthlyWindow(micros(row.credits_included_micros), remaining, periodEnd, reportedPercent(row.plan_used_pct)),
     balance: toCredits(remaining),
   }
   if (periodEnd !== undefined) usage.periodEnd = periodEnd
@@ -147,9 +163,9 @@ export function readOpenKodoUsage(body: unknown): KodoUsage {
   const planCode = label(row.plan_code)
   if (planCode !== undefined) usage.planCode = planCode
   const modelWindows = Array.isArray(row.model_windows)
-    ? row.model_windows.map(window => requestWindow(window, row.oldest_5h)).filter(window => window !== undefined)
+    ? row.model_windows.map(window => requestWindow(window, resets5h)).filter(window => window !== undefined)
     : []
-  const requests = requestWindow(row.model_window, row.oldest_5h) ?? modelWindows[0]
+  const requests = requestWindow(row.model_window, resets5h) ?? modelWindows[0]
   if (requests !== undefined) usage.requests = requests
   if (modelWindows.length > 0) usage.modelWindows = modelWindows
   if (Number.isSafeInteger(row.requests_5h) && (row.requests_5h as number) >= 0

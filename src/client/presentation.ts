@@ -192,7 +192,7 @@ export const en = {
   kodoPlanLabel: 'Subscription plan',
   kodoPlanHint: 'Display-only: estimates request counts for this tier without affecting requests or billing.',
   'kodoPlan_go': 'Go ($9.9)',
-  'kodoPlan_lite': 'Lite ($4.99)',
+  'kodoPlan_lite': 'Lite ($4.9)',
   'kodoPlan_pro': 'Pro ($19.9)',
   'kodoPlan_max': 'Max ($99)',
   quotaEstimateLabel: 'Estimated full-capacity requests',
@@ -399,6 +399,9 @@ export const en = {
   planAttributionNote: "Pinned amounts split this period’s spend by each model’s share of requests in the last 5 hours. A model used earlier in the period but idle since then is not pinned.",
   planNoSpendNote: "Nothing has been spent this period, so the sliders can divide the whole plan.",
   planUnattributed: "{usd} of this period’s spend could not be attributed to a model.",
+  planReportedShare: "The gateway reports {pct}% used. This share is reserved; per-model spend is not inferred.",
+  planShareCapsUnavailable: "Per-model allowances are unavailable. Allocation is disabled until they can be read.",
+  planLegacyGoNote: "Legacy Go: documented limits only, not live account-specific model limits.",
   planPreviewNote: "Previewing another tier: the spend stays pinned and that tier’s published caps divide the rest.",
   planEmpty: "No model has a usable tariff to plan with.",
   planNotIncluded: "Not included",
@@ -656,7 +659,7 @@ export const zh: typeof en = {
   kodoPlanLabel: '订阅套餐',
   kodoPlanHint: '仅用于换算预估请求次数，不影响实际请求与计费。',
   'kodoPlan_go': 'Go ($9.9)',
-  'kodoPlan_lite': 'Lite ($4.99)',
+  'kodoPlan_lite': 'Lite ($4.9)',
   'kodoPlan_pro': 'Pro ($19.9)',
   'kodoPlan_max': 'Max ($99)',
   quotaEstimateLabel: '满额预估请求数',
@@ -863,6 +866,9 @@ export const zh: typeof en = {
   planAttributionNote: "固定额按最近 5 小时各模型的请求占比分摊本期花费；本期更早用过、但近 5 小时未用的模型不会被固定。",
   planNoSpendNote: "本期还没有花费，滑块可以分配全部额度。",
   planUnattributed: "本期有 {usd} 的花费无法归到具体模型。",
+  planReportedShare: "网关报告本期已用 {pct}%，已保留该占比，不推算各模型的实际花费。",
+  planShareCapsUnavailable: "暂未读取到各模型额度，已暂停分配，避免错误估算。",
+  planLegacyGoNote: "Legacy Go：仅使用官方文档已明确的旧版额度，并非实时账号级模型额度。",
   planPreviewNote: "正在预览其他套餐：已花部分保持固定，其余按该套餐公布的额度重新分配。",
   planEmpty: "没有可用于规划的模型价格。",
   planNotIncluded: "不包含",
@@ -1120,7 +1126,7 @@ export const ja: typeof en = {
   kodoPlanLabel: 'サブスクリプションプラン',
   kodoPlanHint: '表示専用です。このプランでのリクエスト数の目安を算出しますが、リクエストや課金には影響しません。',
   kodoPlan_go: 'Go ($9.9)',
-  kodoPlan_lite: 'Lite ($4.99)',
+  kodoPlan_lite: 'Lite ($4.9)',
   kodoPlan_pro: 'Pro ($19.9)',
   kodoPlan_max: 'Max ($99)',
   quotaEstimateLabel: '推定フルキャパシティ時のリクエスト数',
@@ -1327,6 +1333,9 @@ export const ja: typeof en = {
   planAttributionNote: "固定額は直近 5 時間の各モデルのリクエスト比率で今月の支出を配分したものです。それ以前に使用し、直近 5 時間使っていないモデルは固定されません。",
   planNoSpendNote: "今月の支出はまだないため、スライダーでプラン全体を配分できます。",
   planUnattributed: "今月の支出のうち {usd} はモデルに割り当てできませんでした。",
+  planReportedShare: "ゲートウェイが報告した使用率は {pct}% です。モデル別支出は推定しません。",
+  planShareCapsUnavailable: "モデル別上限を取得できるまで割り当てを停止します。",
+  planLegacyGoNote: "旧 Go：公式文書の上限のみ。アカウント固有の最新モデル上限ではありません。",
   planPreviewNote: "他のプランをプレビュー中：支出は固定のまま、残りはそのプランの公開枠で配分します。",
   planEmpty: "計画に使える単価を持つモデルがありません。",
   planNotIncluded: "含まれません",
@@ -1584,7 +1593,7 @@ export const de: typeof en = {
   kodoPlanLabel: 'Abo-Tarif',
   kodoPlanHint: 'Nur Anzeige: schätzt Anfragezahlen für diesen Tarif, ohne Anfragen oder Abrechnung zu beeinflussen.',
   kodoPlan_go: 'Go ($9.9)',
-  kodoPlan_lite: 'Lite ($4.99)',
+  kodoPlan_lite: 'Lite ($4.9)',
   kodoPlan_pro: 'Pro ($19.9)',
   kodoPlan_max: 'Max ($99)',
   quotaEstimateLabel: 'Geschätzte Anfragen bei voller Kapazität',
@@ -1791,6 +1800,9 @@ export const de: typeof en = {
   planAttributionNote: "Festgelegte Beträge verteilen die Ausgaben des Zeitraums nach dem Anteil der Anfragen der letzten 5 Stunden. Ein früher genutztes, seitdem inaktives Modell wird nicht festgelegt.",
   planNoSpendNote: "In diesem Zeitraum wurde nichts ausgegeben, die Regler können den ganzen Tarif verteilen.",
   planUnattributed: "{usd} der Ausgaben dieses Zeitraums konnten keinem Modell zugeordnet werden.",
+  planReportedShare: "Das Gateway meldet {pct}% Verbrauch. Dieser Anteil bleibt reserviert; Modellkosten werden nicht geschätzt.",
+  planShareCapsUnavailable: "Modelllimits sind nicht verfügbar. Die Zuteilung ist pausiert.",
+  planLegacyGoNote: "Legacy Go: dokumentierte Limits, keine aktuellen kontospezifischen Modelllimits.",
   planPreviewNote: "Vorschau eines anderen Tarifs: Die Ausgaben bleiben festgelegt, der Rest wird nach dessen veröffentlichten Limits verteilt.",
   planEmpty: "Kein Modell hat einen nutzbaren Tarif zum Planen.",
   planNotIncluded: "Nicht enthalten",
@@ -2048,7 +2060,7 @@ export const fr: typeof en = {
   kodoPlanLabel: 'Formule d’abonnement',
   kodoPlanHint: 'Affichage seul : estime le nombre de requêtes pour cette formule sans affecter les requêtes ni la facturation.',
   kodoPlan_go: 'Go ($9.9)',
-  kodoPlan_lite: 'Lite ($4.99)',
+  kodoPlan_lite: 'Lite ($4.9)',
   kodoPlan_pro: 'Pro ($19.9)',
   kodoPlan_max: 'Max ($99)',
   quotaEstimateLabel: 'Requêtes estimées à pleine capacité',
@@ -2255,6 +2267,9 @@ export const fr: typeof en = {
   planAttributionNote: "Les montants figés répartissent la dépense de la période selon la part de requêtes des 5 dernières heures. Un modèle utilisé plus tôt mais inactif depuis n’est pas figé.",
   planNoSpendNote: "Rien n’a été dépensé sur cette période : les curseurs peuvent répartir tout le forfait.",
   planUnattributed: "{usd} de la dépense de cette période n’a pu être attribué à un modèle.",
+  planReportedShare: "La passerelle indique {pct}% consommés. Cette part est réservée, sans estimation par modèle.",
+  planShareCapsUnavailable: "Les limites par modèle sont indisponibles. L’allocation est suspendue.",
+  planLegacyGoNote: "Go historique : limites documentées, pas les limites de modèle du compte en temps réel.",
   planPreviewNote: "Aperçu d’un autre forfait : la dépense reste figée et le reste est réparti selon ses plafonds publiés.",
   planEmpty: "Aucun modèle ne dispose d’un tarif utilisable pour planifier.",
   planNotIncluded: "Non inclus",
@@ -2512,7 +2527,7 @@ export const es: typeof en = {
   kodoPlanLabel: 'Plan de suscripción',
   kodoPlanHint: 'Solo informativo: estima el número de solicitudes para este nivel sin afectar a las solicitudes ni a la facturación.',
   kodoPlan_go: 'Go ($9.9)',
-  kodoPlan_lite: 'Lite ($4.99)',
+  kodoPlan_lite: 'Lite ($4.9)',
   kodoPlan_pro: 'Pro ($19.9)',
   kodoPlan_max: 'Max ($99)',
   quotaEstimateLabel: 'Solicitudes estimadas a plena capacidad',
@@ -2719,6 +2734,9 @@ export const es: typeof en = {
   planAttributionNote: "Los importes fijados reparten el gasto del periodo según la proporción de solicitudes de las últimas 5 horas. Un modelo usado antes pero inactivo desde entonces no se fija.",
   planNoSpendNote: "No se ha gastado nada en este periodo, así que los deslizadores pueden repartir todo el plan.",
   planUnattributed: "{usd} del gasto de este periodo no se pudo atribuir a ningún modelo.",
+  planReportedShare: "La pasarela informa un consumo del {pct}%. Se reserva esa parte sin estimar el gasto por modelo.",
+  planShareCapsUnavailable: "Los límites por modelo no están disponibles. Se suspende la asignación.",
+  planLegacyGoNote: "Go heredado: límites documentados, no límites de modelo específicos de la cuenta en tiempo real.",
   planPreviewNote: "Vista previa de otro plan: el gasto sigue fijado y el resto se reparte según sus límites publicados.",
   planEmpty: "Ningún modelo tiene una tarifa utilizable para planificar.",
   planNotIncluded: "No incluido",
@@ -3020,11 +3038,11 @@ export function displayPercent(window: { status?: string; percent: number }): nu
 
 /** `$used / $limit` for a window whose absolute amounts the Host reported. */
 export function spendAmount(
-  window: { used?: number; limit?: number },
+  window: { used?: number; limit?: number; reportedShare?: true },
   t: CopyTranslate,
   locale?: string,
 ): string | undefined {
-  if (window.used === undefined || window.limit === undefined) return undefined
+  if (window.reportedShare || window.used === undefined || window.limit === undefined) return undefined
   return t('usageCredits', { used: formatCredits(window.used, locale), limit: formatCredits(window.limit, locale) })
 }
 
@@ -3044,6 +3062,7 @@ export function monthlyLines(
       ...(usage.balance === undefined ? {} : { note: `${t('usageBalanceLabel')} ${formatCredits(usage.balance, locale)}` }),
     }
   }
+  if (usage.monthly.reportedShare) return { note: t('usageRemaining', { amount: `${Math.max(0, 100 - usage.monthly.percent).toFixed(1)}%` }) }
   const remaining = usage.balance ?? Math.max(0, usage.monthly.limit - (usage.monthly.used ?? 0))
   const amount = spendAmount(usage.monthly, t, locale)
   return {

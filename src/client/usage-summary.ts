@@ -80,7 +80,9 @@ export function summariseUsage(usage: KodoUsage, format: SummaryFormatters): Usa
   // then the percentage is meaningless while the balance still is not.
   const monthly = usage.monthly
   const hasPool = monthly.limit !== undefined && monthly.limit > 0 && monthly.used !== undefined
-  const plan = hasPool
+  const plan = monthly.reportedShare
+    ? { value: `${monthly.percent.toFixed(1)}%` }
+    : hasPool
     ? (() => {
       const used = monthly.used as number
       const limit = monthly.limit as number
@@ -92,7 +94,8 @@ export function summariseUsage(usage: KodoUsage, format: SummaryFormatters): Usa
     })()
     : undefined
 
-  const balance = usage.balance === undefined ? undefined : { value: format.money(usage.balance) }
+  const balance = monthly.reportedShare ? { value: `${Math.max(0, 100 - monthly.percent).toFixed(1)}%` }
+    : usage.balance === undefined ? undefined : { value: format.money(usage.balance) }
 
   const period = usage.period
   const requests = period === undefined ? undefined : { value: formatCompact(period.requests) }

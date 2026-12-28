@@ -13,7 +13,7 @@ export const SDK_PROVIDER_ID = 'openkodo'
  * the same origin without the trailing `/v1`, and the plugin usage endpoint on
  * the origin itself.
  */
-export const DEFAULT_BASE_URL = 'https://api.openkodo.dev/v1'
+export const DEFAULT_BASE_URL = 'https://api.openkodo.ai/v1'
 
 /** Settings namespace this plugin installs and the Web page edits. */
 export const SETTINGS_NAMESPACE = 'llm-openkodo'
@@ -101,14 +101,14 @@ export interface KodoPlanInfo {
   readonly priceUsd: number
   /** Shared credit pool granted each billing period. */
   readonly monthlyUsd: number
-  /** Rolling 5-hour spend cap. */
+  /** 5-hour spend cap. */
   readonly fiveHourUsd: number
-  /** Rolling 7-day spend cap. */
+  /** 7-day spend cap. */
   readonly weeklyUsd: number
 }
 
 /**
- * The pricing page's published caps, read from `GET /api/public/plans`.
+ * Fallback caps from the official billing documentation. Legacy Go keeps its original caps.
  *
  * The usage endpoint reports the caps that actually apply, so these values only
  * back estimates made without live usage and the plan labels shown in the UI.
@@ -116,9 +116,10 @@ export interface KodoPlanInfo {
  * silent drift here is invisible until a reader's estimate is wrong.
  */
 export const KODO_PLAN_INFO: Readonly<Record<KodoPlan, KodoPlanInfo>> = {
-  lite: { priceUsd: 4.99, monthlyUsd: 40, fiveHourUsd: 10, weeklyUsd: 20 },
-  go: { priceUsd: 9.9, monthlyUsd: 100, fiveHourUsd: 25, weeklyUsd: 50 },
-  pro: { priceUsd: 19.9, monthlyUsd: 250, fiveHourUsd: 50, weeklyUsd: 100 },
+  lite: { priceUsd: 4.9, monthlyUsd: 40, fiveHourUsd: 4, weeklyUsd: 10 },
+  go: { priceUsd: 9.9, monthlyUsd: 120, fiveHourUsd: 18, weeklyUsd: 36 },
+  pro: { priceUsd: 19.9, monthlyUsd: 200, fiveHourUsd: 20, weeklyUsd: 50 },
+  // Historical Max remains accepted for existing saved configurations, not a current offer.
   max: { priceUsd: 99, monthlyUsd: 1250, fiveHourUsd: 400, weeklyUsd: 625 },
 }
 
@@ -797,7 +798,9 @@ export interface UsageWindow {
   status: 'ok' | 'rate-limited'
   /** Share of the window's cap already spent, 0..100. */
   percent: number
-  /** When the oldest spend in this rolling window ages out; absent while nothing has been spent. */
+  /** True when the gateway reports plan share directly. Legacy micro-credit fields are not USD. */
+  reportedShare?: true
+  /** Gateway reset time, or the legacy rolling-window release time. */
   resetsAt?: string
   /** Credits spent in the window, when absolute amounts are known. */
   used?: number
@@ -1032,6 +1035,10 @@ function parseUsageWindow(value: unknown, label: string): UsageWindow {
     throw new Error(`Invalid OpenKodo ${label} window`)
   }
   const window: UsageWindow = { status: row.status, percent: row.percent }
+  if (row.reportedShare !== undefined) {
+    if (row.reportedShare !== true) throw new Error(`Invalid OpenKodo ${label} share basis`)
+    window.reportedShare = true
+  }
   if (row.resetsAt !== undefined) {
     if (typeof row.resetsAt !== 'string' || !Number.isFinite(Date.parse(row.resetsAt))) {
       throw new Error(`Invalid OpenKodo ${label} reset time`)
@@ -1111,6 +1118,10 @@ export interface KodoAllowances {
   caps: Record<string, Record<string, number>>
   /** Tier code -> model id -> the requests that cap buys. */
   requests: Record<string, Record<string, KodoAllowanceRequests>>
+  /** Current public plan metadata; absent for grandfathered tiers not sold now. */
+  plans?: Record<string, KodoPlanInfo>
+  /** Go caps from official legacy documentation, not a live per-account promise. */
+  legacyGoFallback?: true
 }
 
 function allowanceNumber(value: unknown): number | undefined {
@@ -1130,30 +1141,34 @@ export function parseKodoAllowances(value: unknown): KodoAllowances {
   const source = (value && typeof value === 'object' && !Array.isArray(value) ? value : {}) as Record<string, unknown>
   const caps: KodoAllowances['caps'] = {}
   const requests: KodoAllowances['requests'] = {}
-
-  const capsSource = source.model_allowances
+  const plans: Record<string, KodoPlanInfo> = {}
+  // This function is also the RPC codec; normalized values must round-trip
+  // without losing their maps or applying the micro-dollar conversion twice.
+  const normalized = typeof source.enforced === 'boolean' && source.caps !== undefined
+  const safeKey = (key: string) => key !== '__proto__' && key !== 'constructor' && key !== 'prototype'
+  const capsSource = normalized ? source.caps : source.model_allowances
   if (capsSource && typeof capsSource === 'object' && !Array.isArray(capsSource)) {
     for (const [tier, models] of Object.entries(capsSource as Record<string, unknown>)) {
-      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      if (!safeKey(tier) || !isKodoPlanCode(tier) || !models || typeof models !== 'object' || Array.isArray(models)) continue
       const row: Record<string, number> = {}
       for (const [model, micros] of Object.entries(models as Record<string, unknown>)) {
         const amount = allowanceNumber(micros)
         // Micro-dollars are the wire unit; a tier that lists a model with no
         // usable amount is treated as not including it.
-        if (amount !== undefined && amount > 0) row[model] = amount / 1_000_000
+        if (safeKey(model) && amount !== undefined && amount > 0) row[model] = normalized ? amount : amount / 1_000_000
       }
       if (Object.keys(row).length > 0) caps[tier] = row
     }
   }
 
-  const requestsSource = source.model_requests
+  const requestsSource = normalized ? source.requests : source.model_requests
   if (requestsSource && typeof requestsSource === 'object' && !Array.isArray(requestsSource)) {
     for (const [tier, models] of Object.entries(requestsSource as Record<string, unknown>)) {
-      if (!models || typeof models !== 'object' || Array.isArray(models)) continue
+      if (!safeKey(tier) || !isKodoPlanCode(tier) || !models || typeof models !== 'object' || Array.isArray(models)) continue
       const row: Record<string, KodoAllowanceRequests> = {}
       for (const [model, counts] of Object.entries(models as Record<string, unknown>)) {
-        if (!counts || typeof counts !== 'object' || Array.isArray(counts)) continue
-        const fiveHour = allowanceNumber((counts as Record<string, unknown>).five_hour)
+        if (!safeKey(model) || !counts || typeof counts !== 'object' || Array.isArray(counts)) continue
+        const fiveHour = allowanceNumber((counts as Record<string, unknown>)[normalized ? 'fiveHour' : 'five_hour'])
         const monthly = allowanceNumber((counts as Record<string, unknown>).monthly)
         if (fiveHour === undefined && monthly === undefined) continue
         row[model] = { ...fiveHour === undefined ? {} : { fiveHour }, ...monthly === undefined ? {} : { monthly } }
@@ -1164,8 +1179,23 @@ export function parseKodoAllowances(value: unknown): KodoAllowances {
 
   // An enforced allowance map is the only reason to trust the caps; without one
   // the gateway is saying every model may draw on the whole pool.
-  const enforced = source.allowances_enforced === true && Object.keys(caps).length > 0
-  return { enforced, caps, requests }
+  const planEntries: Array<[string, unknown]> = normalized && source.plans && typeof source.plans === 'object' && !Array.isArray(source.plans)
+    ? Object.entries(source.plans as Record<string, unknown>)
+    : Array.isArray(source.plans) ? source.plans.flatMap(value => value && typeof value === 'object' && typeof value.code === 'string' ? [[value.code, value] as [string, unknown]] : []) : []
+  for (const [code, value] of planEntries) {
+    if (!safeKey(code) || !isKodoPlanCode(code) || !value || typeof value !== 'object') continue
+    const row = value as Record<string, unknown>
+    if (!normalized && (row.is_active === false || row.coming_soon === true || row.currency !== 'USD')) continue
+    const price = allowanceNumber(row[normalized ? 'priceUsd' : 'price_cents'])
+    const monthly = allowanceNumber(row[normalized ? 'monthlyUsd' : 'included_credits_micros'])
+    const five = allowanceNumber(row[normalized ? 'fiveHourUsd' : 'credits_per_5h_micros'])
+    const week = allowanceNumber(row[normalized ? 'weeklyUsd' : 'credits_per_week_micros'])
+    if (price === undefined || monthly === undefined || five === undefined || week === undefined || monthly <= 0 || five > week || week > monthly) continue
+    const divisor = normalized ? 1 : 1_000_000
+    plans[code] = { priceUsd: price / (normalized ? 1 : 100), monthlyUsd: monthly / divisor, fiveHourUsd: five / divisor, weeklyUsd: week / divisor }
+  }
+  const enforced = (normalized ? source.enforced : source.allowances_enforced) === true && Object.keys(caps).length > 0
+  return { enforced, caps, requests, ...(Object.keys(plans).length ? { plans } : {}), ...(normalized && source.legacyGoFallback === true ? { legacyGoFallback: true as const } : {}) }
 }
 
 export function parseKodoUsage(value: unknown): KodoUsage {

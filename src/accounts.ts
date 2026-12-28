@@ -479,7 +479,8 @@ interface UsageIdentity {
  * @returns the patched window.
  */
 function patchMonthlyWindow(window: UsageWindow, remaining: number): UsageWindow {
-  if (window.limit === undefined || window.limit <= 0) return window
+  // Credit trailers meter individual requests, not the authoritative shared-plan percentage.
+  if (window.reportedShare || window.limit === undefined || window.limit <= 0) return window
   const used = Math.round(Math.max(0, window.limit - remaining) * 100) / 100
   return {
     ...window,
@@ -565,7 +566,19 @@ export class KodoUsageService extends TypertRemoteService {
           status: response.status,
         })
     }
-    const value = parseKodoAllowances(body)
+    let value = parseKodoAllowances(body)
+    // Official public pricing no longer lists Go, but existing subscribers retain
+    // the documented legacy allowances. Never invent caps for models omitted by
+    // the docs, and never apply this fallback to a custom gateway.
+    const official = ['api.openkodo.ai', 'api.openkodo.dev'].includes(new URL(origin).hostname)
+    if (official && value.enforced && value.plans?.lite && value.plans?.pro && !value.caps.go) {
+      value = { ...value, legacyGoFallback: true, caps: { ...value.caps, go: {
+        'deepseek-v4.1-flash-1017': 120, 'deepseek-v4.1-flash-1214': 120,
+        'deepseek-v4.1-flash-1214-fast': 25, 'glm-5.3-flash': 90, 'glm-5.3': 75,
+        'kimi-k3.2-flash': 60, 'MiniMax-M4': 40, 'claude-haiku-5-5': 25,
+        'deepseek-v4.1-flash-economy': 20, 'deepseek-v4-pro-0813': 15, hy4: 10, 'hy4-flash': 10,
+      } } }
+    }
     this.allowances = { value }
     this.allowancesUntil = Date.now() + ALLOWANCES_TTL_MS
     return value
@@ -599,7 +612,7 @@ export class KodoUsageService extends TypertRemoteService {
     record.lastResult = {
       ...record.lastResult,
       monthly: patchMonthlyWindow(record.lastResult.monthly, remaining),
-      balance: Math.round(remaining * 100) / 100,
+      ...(record.lastResult.monthly.reportedShare ? {} : { balance: Math.round(remaining * 100) / 100 }),
       lastRequest: reported,
     }
   }

@@ -160,3 +160,9 @@ describe('summariseUsage', () => {
     expect(summary.balance).toBeDefined()
   })
 })
+
+ it('shows official plan percentages instead of a misleading dollar balance', () => {
+  const summary = summariseUsage(readOpenKodoUsage(liveBody({ plan_used_pct: 61.2 })), format)
+  expect(summary.plan).toEqual({ value: '61.2%' })
+  expect(summary.balance).toEqual({ value: '38.8%' })
+})

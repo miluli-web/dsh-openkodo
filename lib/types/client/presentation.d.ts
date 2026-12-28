@@ -397,6 +397,9 @@ export declare const en: {
     planAttributionNote: string;
     planNoSpendNote: string;
     planUnattributed: string;
+    planReportedShare: string;
+    planShareCapsUnavailable: string;
+    planLegacyGoNote: string;
     planPreviewNote: string;
     planEmpty: string;
     planNotIncluded: string;
@@ -561,6 +564,7 @@ export declare function displayPercent(window: {
 export declare function spendAmount(window: {
     used?: number;
     limit?: number;
+    reportedShare?: true;
 }, t: CopyTranslate, locale?: string): string | undefined;
 /**
  * The monthly pool's two lines: `$used / $limit` like every other window, plus

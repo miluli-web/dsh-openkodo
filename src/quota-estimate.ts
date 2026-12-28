@@ -121,7 +121,7 @@ export function estimateRequestCostUsd(price: KodoModelPrice | undefined, tokens
 /** Credits a spend window still allows; undefined when its absolute amounts are unknown. */
 export function windowRemaining(window: UsageWindow): number | undefined {
   if (isLimited(window)) return 0
-  if (window.limit === undefined || window.used === undefined) return undefined
+  if (window.reportedShare || window.limit === undefined || window.used === undefined) return undefined
   return Math.max(0, window.limit - window.used)
 }
 
@@ -193,6 +193,7 @@ export function estimateModelQuota(input: ModelQuotaInput): ModelQuotaEstimate |
   if (requestUsd === undefined) return undefined
   const plan = KODO_PLAN_INFO[input.plan ?? DEFAULT_KODO_PLAN]
   const usage = input.usage
+  const shareBased = usage !== undefined && QUOTA_WINDOW_KEYS.some(key => usage[key].reportedShare === true)
   const caps: Record<QuotaWindowKey, number | undefined> = {
     rolling: usage?.rolling.limit ?? plan.fiveHourUsd,
     weekly: usage?.weekly.limit ?? plan.weeklyUsd,
@@ -201,7 +202,8 @@ export function estimateModelQuota(input: ModelQuotaInput): ModelQuotaEstimate |
   const fullRequests: Partial<Record<QuotaWindowKey, number>> = {}
   for (const key of QUOTA_WINDOW_KEYS) {
     const cap = caps[key]
-    if (cap !== undefined && cap > 0) fullRequests[key] = Math.floor(cap / requestUsd)
+    // A model-specific allowance is required to convert a shared-plan percentage into dollars.
+    if (!shareBased && cap !== undefined && cap > 0) fullRequests[key] = Math.floor(cap / requestUsd)
   }
   const tiers = input.model.price?.tiers ?? []
   const estimate: ModelQuotaEstimate = {
@@ -217,14 +219,20 @@ export function estimateModelQuota(input: ModelQuotaInput): ModelQuotaEstimate |
   if (tiers.length > 0) estimate.minTierThreshold = Math.min(...tiers.map(tier => tier.inputTokensAbove))
   if (input.model.price?.peakFactor !== undefined) estimate.peakFactor = input.model.price.peakFactor
   if (usage === undefined) return estimate
-  const effective = effectiveUsageRemaining(usage)
+  const effective = shareBased ? undefined : effectiveUsageRemaining(usage)
   if (effective !== undefined) {
     estimate.remainingRequests = Math.floor(effective.remaining / requestUsd)
     estimate.bottleneck = effective.bottleneck
     estimate.limited = effective.limited
   }
-  const guardrail = usage.requests
-    && (usage.requests.model === undefined || usage.requests.model === input.model.id) ? usage.requests : undefined
+  const limitedWindow = shareBased ? QUOTA_WINDOW_KEYS.find(key => isLimited(usage[key])) : undefined
+  if (limitedWindow) {
+    estimate.limited = true
+    estimate.remainingRequests = 0
+    estimate.bottleneck = limitedWindow
+  }
+  const guardrail = usage.requests && (usage.requests.model === undefined || usage.requests.model === input.model.id)
+    ? usage.requests : usage.modelWindows?.find(window => window.model === input.model.id)
   if (guardrail !== undefined) {
     const left = Math.max(0, guardrail.limit - guardrail.used)
     estimate.guardrail = { used: guardrail.used, limit: guardrail.limit, remaining: left }

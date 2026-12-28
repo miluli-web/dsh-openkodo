@@ -93,27 +93,32 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const activeAtMount = useRef(active)
   useEffect(() => { if (activeAtMount.current === undefined) loadAccounts.current() }, [])
 
-  const accountPlan: KodoPlan | undefined = isKodoPlan(current?.planCode) ? current.planCode : undefined
+  const accountPlan: KodoPlan | undefined = isKodoPlan(current?.planCode) ? current.planCode
+    : isKodoPlan(active?.plan) ? active.plan : undefined
 
   // Previewing another tier keeps the real spend pinned and re-divides the rest,
   // which is how the reader answers "would upgrading be enough".
   const [preview, setPreview] = useState<KodoPlan | undefined>(undefined)
   const tier: KodoPlan = preview ?? accountPlan ?? 'go'
   const onOwnTier = tier === accountPlan
+  const shareBased = current?.monthly.reportedShare === true
+  const reservedShare = shareBased ? current.monthly.percent / 100 : 0
 
   const plan = useMemo(() => buildMonthPlan({
     models: state.models.status === 'ready'
       ? state.models.entries.map(entry => ({ id: entry.id, name: entry.name, price: entry.price, planCodes: entry.planCodes }))
       : [],
     usage: current === undefined ? undefined : {
-      spentUsd: current.monthly.used,
+      // Shared-plan usage has no trustworthy per-model dollar attribution.
+      // Reserve the reported share globally rather than inventing per-model spend.
+      spentUsd: shareBased ? undefined : current.monthly.used,
       // Only the account's own tier may use its live pool; a previewed tier has
       // no live reading, so it divides the published one.
       poolUsd: onOwnTier ? current.monthly.limit : undefined,
       // The gateway reports one window per model, but a single-window account
       // still names the model that spent: the overview reads it the same way, and
       // dropping it here left every slider pinned at nothing.
-      modelWindows: current.modelWindows?.length
+      modelWindows: shareBased ? undefined : current.modelWindows?.length
         ? current.modelWindows
         : current.requests === undefined ? [] : [current.requests],
     },
@@ -122,7 +127,9 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     windowCaps: onOwnTier
       ? { fiveHourUsd: current?.rolling.limit, weeklyUsd: current?.weekly.limit }
       : undefined,
-  }), [state.models, current, tier, onOwnTier, allowances])
+  }), [state.models, current, tier, onOwnTier, allowances, shareBased])
+  const unknownLiveTier = current?.planCode !== undefined && !isKodoPlan(current.planCode) && preview === undefined
+  const allocationsAvailable = !unknownLiveTier && (!shareBased || plan.capped)
 
   const [allocations, setAllocations] = useState<Record<string, number>>({})
   const [checked, setChecked] = useState<Record<string, boolean>>({})
@@ -146,12 +153,12 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     setAllocations(current => {
       const kept: Record<string, number> = {}
       for (const row of plan.rows) {
-        if (row.excluded === true || row.unlisted === true) continue
+        if (!allocationsAvailable || row.excluded === true || row.unlisted === true) continue
         // Every included row starts switched on, so only an explicit off opts out.
         if (!row.pinned && checked[row.id] === false) continue
         const value = current[row.id] ?? 0
         if (value <= 0) continue
-        const clamped = clampAllocation(plan.rows, kept, plan.poolUsd, row.id, value)
+        const clamped = clampAllocation(plan.rows, kept, plan.poolUsd, row.id, value, reservedShare)
         if (clamped > 0) kept[row.id] = clamped
       }
       const unchanged = Object.keys(kept).length === Object.keys(current).length
@@ -170,7 +177,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         && Object.entries(kept).every(([id, value]) => current[id] === value)
       return unchanged ? current : kept
     })
-  }, [plan, checked])
+  }, [plan, checked, reservedShare, allocationsAvailable])
 
   // The gateway publishes the requests a tier's full cap buys, which is the
   // figure its own planner shows; the tariff is only the fallback.
@@ -183,7 +190,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     }
     return counts
   }, [allowances, tier])
-  const share = totalShare(plan.rows, allocations, plan.poolUsd)
+  const share = totalShare(plan.rows, allocations, plan.poolUsd, reservedShare)
   const plannedPct = Math.min(100, share * 100)
   const leftPct = Math.max(0, 100 - plannedPct)
   const segments = planSegments(plan.rows, allocations, plan.poolUsd)
@@ -199,12 +206,12 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
   const setAllocation = (row: PlanRow, next: number) => {
     // A free model has no credits to divide: the gateway charges nothing for it,
     // so a budget of dollars would be a slider that means nothing.
-    if (row.excluded === true || row.unlisted === true || row.free === true) return
+    if (!allocationsAvailable || row.excluded === true || row.unlisted === true || row.free === true) return
     // The slider states the row's whole amount, pinned spend included, while
     // an allocation is only what the reader adds above that floor.
     const snapped = Math.round(next / STEP_USD) * STEP_USD
     const additional = Math.max(0, snapped - row.pinnedUsd)
-    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, additional)
+    const clamped = clampAllocation(plan.rows, allocations, plan.poolUsd, row.id, additional, reservedShare)
     setAllocations(current => ({ ...current, [row.id]: clamped }))
   }
 
@@ -223,7 +230,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
       <div className={css.head}>
         <div>
           <h2 className={css.title}>{t('planTitle')}</h2>
-          <p className={css.subtitle}>{t('planSubtitle')}</p>
+          <p className={css.subtitle}>{shareBased ? t('planReportedShare', { pct: count(reservedShare * 100, locale) }) : t('planSubtitle')}</p>
         </div>
         <div className={css.tiers} role="group" aria-label={t('planTierGroup')}>
           {KODO_PLANS.map(option => <button key={option} type="button"
@@ -247,6 +254,7 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         aria-valuemin={0} aria-valuemax={100} aria-label={t('planAllocated', { pct: count(plannedPct, locale) })}>
         {/* One segment per allocated model, in row order, so the bar says which
             models hold the plan rather than only how much of it is held. */}
+        {reservedShare > 0 ? <span className={css.progressPinned} data-reported-share="" style={{ width: `${reservedShare * 100}%` }} /> : null}
         {segments.map((segment, index) => <span key={`${segment.id}:${segment.pinned ? 'spent' : 'chosen'}`}
           className={segment.pinned ? css.progressPinned : css.progressFill}
           data-model={segment.id}
@@ -262,8 +270,8 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
         // Spend already made cannot be unchecked, but its slider may still
         // add above the floor. Only a row the tier drops, or one the catalog
         // no longer lists, has no slider at all.
-        const switchAdjustable = !row.pinned && !excluded && !free
-        const sliderAdjustable = !excluded && row.unlisted !== true && !free
+        const switchAdjustable = allocationsAvailable && !row.pinned && !excluded && !free
+        const sliderAdjustable = allocationsAvailable && !excluded && row.unlisted !== true && !free
         // Included rows start switched on: the reader came here to divide the
         // pool, and an off switch on every row made the first drag a two-step.
         const isChecked = row.pinned || checked[row.id] !== false
@@ -320,10 +328,12 @@ export function PlanPage({ state, actions, locale }: PageViewProps) {
     </section>
 
     <p className={css.note}>{t('planBasisNote')}</p>
+    {unknownLiveTier ? <p className={css.note}>{t('planShareCapsUnavailable')}</p> : null}
+    {tier === 'go' && allowances?.legacyGoFallback ? <p className={css.note}>{t('planLegacyGoNote')}</p> : null}
     {plan.capped
       ? <p className={css.note}>{t('planCapNote')}</p>
-      : <p className={css.note}>{t('planUncappedNote')}</p>}
-    {plan.hasSpend
+      : <p className={css.note}>{t(shareBased ? 'planShareCapsUnavailable' : 'planUncappedNote')}</p>}
+    {shareBased ? null : plan.hasSpend
       ? <p className={css.note}>{t('planAttributionNote')}</p>
       : <p className={css.note}>{t('planNoSpendNote')}</p>}
     {plan.unattributedUsd > 0

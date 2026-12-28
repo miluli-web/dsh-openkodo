@@ -165,7 +165,7 @@ export function buildMonthPlan(input: {
    */
   windowCaps?: { fiveHourUsd?: number; weeklyUsd?: number }
 }): MonthPlan {
-  const tier = KODO_PLAN_INFO[input.plan ?? 'go']
+  const tier = input.allowances?.plans?.[input.plan ?? 'go'] ?? KODO_PLAN_INFO[input.plan ?? 'go']
   // An unusable figure is no figure: planning with NaN would state NaN% and
   // NaN dollars rather than fall back to what is known.
   const spentRaw = input.usage?.spentUsd
@@ -204,7 +204,9 @@ export function buildMonthPlan(input: {
     // every model may draw on the whole pool. A published zero is a name with
     // no room in it, so it excludes just the same — left in, its share would
     // fall through to the pool denominator and claim the whole plan.
-    const excluded = capped && (listedIn === undefined ? (capUsd === undefined || capUsd <= 0) : !listedIn)
+    const legacyGo = tierCode === 'go' && input.allowances?.legacyGoFallback === true
+    const excluded = capped && (legacyGo ? (free ? listedIn !== true : capUsd === undefined || capUsd <= 0)
+      : (free ? listedIn !== true && (capUsd === undefined || capUsd <= 0) : (capUsd === undefined || capUsd <= 0 || listedIn === false)))
     // A model with neither a tariff nor attributed spend has nothing to plan
     // with, so it would be a dead row. An excluded model that does have a tariff
     // stays: "this tier does not include it" is what a tier preview needs to say.
@@ -294,8 +296,9 @@ export function totalShare(
   rows: readonly PlanRow[],
   allocations: Readonly<Record<string, number>>,
   poolUsd: number,
+  reservedShare = 0,
 ): number {
-  let total = 0
+  let total = Number.isFinite(reservedShare) ? Math.max(0, Math.min(1, reservedShare)) : 0
   for (const row of rows) {
     total += planShare(row, row.pinnedUsd + countedAllocation(row, allocations), poolUsd)
   }
@@ -371,15 +374,17 @@ export function maxAllocation(
   allocations: Readonly<Record<string, number>>,
   poolUsd: number,
   id: string,
+  reservedShare = 0,
 ): number {
   const row = rows.find(entry => entry.id === id)
   if (row === undefined || row.excluded === true || row.unlisted === true) return 0
   // Everything already spoken for, this row's own spend included; its ceiling is
   // whatever share of the pool is still free, converted back to its own dollars.
-  const others = totalShare(rows, allocations, poolUsd) - planShare(row, countedAllocation(row, allocations), poolUsd)
+  const others = totalShare(rows, allocations, poolUsd, reservedShare) - planShare(row, countedAllocation(row, allocations), poolUsd)
   const free = Math.max(0, 1 - others)
   const denominator = row.capUsd !== undefined && row.capUsd > 0 ? row.capUsd : poolUsd
-  return round2(Math.max(0, free * denominator))
+  // Floor to cents: rounding upward could over-allocate an exact reported share.
+  return Math.floor(Math.max(0, free * denominator) * 100 + 1e-8) / 100
 }
 
 /**
@@ -402,9 +407,10 @@ export function clampAllocation(
   poolUsd: number,
   id: string,
   next: number,
+  reservedShare = 0,
 ): number {
   if (!Number.isFinite(next) || next <= 0) return 0
-  const ceiling = maxAllocation(rows, allocations, poolUsd, id)
+  const ceiling = maxAllocation(rows, allocations, poolUsd, id, reservedShare)
   return round2(Math.max(0, Math.min(ceiling, next)))
 }
 

@@ -17,7 +17,7 @@ Current version `0.8.3`; requires DSH `0.2.1-rc.5` or newer.
 - **One OpenKodo route**: registers `dsh-openkodo` (display name **DSH OpenKodo**) only while the plugin is enabled and at least one account has a usable credential. Disabling it withdraws the route immediately; a stream that already started is allowed to finish.
 - **Two-source model catalog**: the authenticated `GET /v1/models` decides which models your plan includes, while the public `GET /api/public/models` supplies prices, vendor, capabilities and release dates. Both are cached with ETag revalidation.
 - **Per-model protocol**: models whose public catalog capabilities include `responses` use OpenAI Responses by default, models whose vendor is Anthropic use Anthropic Messages, and everything else uses OpenAI Chat Completions. If a Responses request is refused before any output (404/405/501, or 400/422 naming an unsupported field or parameter), the plugin retries once on Chat Completions and remembers that model. Override it per model through the `modelProtocols` configuration field.
-- **Quota insight**: rolling 5-hour, 7-day and monthly credit windows plus a per-model 5-hour request guardrail, shown in the composer usage pill, the sidebar quota card and the model picker's request-estimate badge. The collapsed sidebar icon draws one quota bar under the brand mark; its length follows whichever of the 5-hour and 7-day windows allows less, drawn in the danger tone when a window refuses requests.
+- **Quota insight**: 5-hour, 7-day and monthly credit windows plus a per-model 5-hour request guardrail, shown in the composer usage pill, the sidebar quota card and the model picker's request-estimate badge. The collapsed sidebar icon draws one quota bar under the brand mark; its length follows whichever of the 5-hour and 7-day windows allows less, drawn in the danger tone when a window refuses requests.
 - **Per-request credits**: reads the upstream `X-OpenKodo-Credits-Used-Micros` / `X-OpenKodo-Credits-Remaining-Micros` (response headers on non-streaming responses, HTTP trailers on streams), shows what the last request cost in the composer pill popover, the sidebar quota card and the console Overview, and updates the shared-pool balance from that value between quota reads. Trailers are captured through undici's request API because the WHATWG fetch does not expose trailers; setting the configuration field `requestCredits` to `false` turns this off and sends every request through the standard fetch transport.
 - **Remaining-request estimates**: "about X requests left" for three workload profiles (chat / coding / long-context agent), labelled with the limiting window.
 - **Multiple accounts with failover before output**: up to 20 accounts, keys kept by the host credential service, and a backup account tried when a request fails for quota, credential or rate-limit reasons before anything was emitted. The last account switch is shown in the composer pill, the console Overview, the Accounts tab and the sidebar quota card.
@@ -191,7 +191,7 @@ The fields below are the plugin's configuration (the `config` of a profile patch
 | `apiKeyEnv` | `OPENKODO_API_KEY` | Credential reference of the current account (an environment variable name) |
 | `accounts` | `null` | Account list: `id` / `name` / `apiKeyEnv` / `plan`, at most 20 entries |
 | `autoSwitch` | `false` | Try backup accounts before output |
-| `baseURL` | `https://api.openkodo.dev/v1` | OpenAI-compatible gateway base; usage and the public catalog live on the same origin |
+| `baseURL` | `https://api.openkodo.ai/v1` | OpenAI-compatible gateway base; usage and the public catalog live on the same origin |
 | `proxyURL` | `''` | HTTP / HTTPS / SOCKS5 proxy address |
 | `refreshMinutes` | `60` | Model catalog lifetime in minutes |
 | `streamIdleTimeoutMs` | `300000` | Largest idle gap allowed between stream events |
@@ -221,7 +221,7 @@ The catalog comes from the authenticated `/v1/models`, which lists only the mode
 An estimate needs a price published in the public catalog; models without one show nothing. The composer's remaining-request figure additionally requires a successful usage read; when a read fails, the UI states the reason (no key configured, an invalid or revoked key, credits exhausted, or the 5-hour / concurrency limit) and the next step.
 
 **Q: Why do the 5-hour and 7-day windows sometimes show no reset countdown?**
-Both windows are rolling: a reset time exists only while something has been spent in the window, and it is when the oldest spend ages out.
+New gateways provide fixed reset timestamps and plan shares. The plugin uses these ahead of the legacy rolling-window fallback. Plan shares are not USD balances; the planner reserves the reported share without inventing per-model spend.
 
 **Q: Why does Monthly say "No monthly pool"?**
 A wallet-only account without a plan grant has no monthly pool; the plugin says so explicitly (its balance is still shown on its own line) instead of showing 0%.

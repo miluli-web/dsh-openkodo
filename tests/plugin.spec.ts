@@ -154,7 +154,7 @@ describe('route lifecycle', () => {
       await ctx.fiber.dispose()
     })
 
-    it('discovers by an OpenKodo baseURL alone, without the route name', async () => {
+    it.each(['https://api.openkodo.ai/v1', 'https://api.openkodo.dev/v1'])('discovers by an official OpenKodo baseURL alone (%s)', async (baseURL) => {
       vi.stubEnv('OPENKODO_API_KEY', 'test-key')
       const gateway = await mockGateway()
       gateway.setListings(fullLiveListing())
@@ -162,7 +162,7 @@ describe('route lifecycle', () => {
       await ctx.plugin(LlmRuntime)
       apply(ctx, configOf(gateway.baseURL))
 
-      const models = await ctx.llm.discoverModels('llm-openkodo', { baseURL: 'https://api.openkodo.dev/v1' })
+      const models = await ctx.llm.discoverModels('llm-openkodo', { baseURL })
 
       expect(models.map(model => model.id)).toContain('deepseek-v4.1-flash')
       await ctx.fiber.dispose()

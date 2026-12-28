@@ -343,7 +343,7 @@ describe('the plan tab', () => {
     expect(sliderOf('Haiku').value).toBe('10')
 
     // Lite caps Haiku at $50 rather than $20 here, so $10 still fits.
-    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.9)' }))
     await screen.findByText(/Previewing another tier/)
     expect(sliderOf('Haiku').value).toBe('10')
   })
@@ -360,7 +360,7 @@ describe('the plan tab', () => {
     renderPlan({ allowances: liteOnly, spentUsd: 0, used: 0, planCode: 'go' })
     await screen.findByText('Budget $20')
     fireEvent.change(sliderOf('Haiku'), { target: { value: '10' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.9)' }))
     await waitFor(() => { expect(screen.queryByLabelText('Budget for Haiku')).toBeNull() })
     // Back on Go the row returns, holding nothing: the allocation did not survive.
     fireEvent.click(screen.getByRole('button', { name: 'Go ($9.9)' }))
@@ -394,7 +394,7 @@ describe('the plan tab', () => {
     fireEvent.change(sliderOf('Haiku'), { target: { value: '20' } })
     expect(within(rowOf('Haiku')).getByText('$20')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.99)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Lite ($4.9)' }))
     await screen.findByText('Budget $5.00')
     expect(within(rowOf('Haiku')).getByText('$5.00')).toBeTruthy()
     expect(within(rowOf('Haiku')).queryByText('$20')).toBeNull()
