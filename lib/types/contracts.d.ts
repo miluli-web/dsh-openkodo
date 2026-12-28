@@ -370,7 +370,7 @@ export declare function isNewModel(model: KodoModel, now?: number): boolean;
 export declare function sortModels(models: readonly KodoModel[], now?: number): KodoModel[];
 export declare function parseKodoModels(value: unknown): KodoModel[];
 export declare function parseKodoModelCatalog(value: unknown): KodoModelCatalog;
-/** Input to the connectivity probe; the active account's key authenticates it. */
+/** Input to the unauthenticated connectivity probe; credentials are never sent to draft endpoints. */
 export interface ConnectionProbeInput {
     baseURL?: string;
     proxyURL?: string;
@@ -382,6 +382,8 @@ export interface ProbeEndpointResult {
     readonly status?: number;
     readonly latencyMs: number;
     readonly modelCount?: number;
+    /** The endpoint answered 401/403, so it is reachable but its authenticated response was not checked. */
+    readonly authRequired?: boolean;
     readonly error?: string;
 }
 /** Connectivity probe outcomes for the model listing and the usage endpoint. */

@@ -480,6 +480,24 @@ describe('settings section', () => {
     expect(within(status).getByText(en.probeUsageLabel).parentElement!.textContent).toContain('usage refused')
   })
 
+  it('shows a 401/403 probe response as reachable rather than as a failure', async () => {
+    const probeConnection = vi.fn(async () => ({
+      models: { ok: true, authRequired: true, latencyMs: 42, status: 401 },
+      usage: { ok: true, authRequired: true, latencyMs: 9, status: 403 },
+    }))
+    renderSection({ value: { baseURL: 'https://api.openkodo.dev/v1' } }, { probeConnection })
+    fireEvent.click(screen.getByRole('tab', { name: en.settingsTabAdvanced }))
+    fireEvent.click(screen.getByRole('button', { name: en.probeConnection }))
+    const status = await screen.findByRole('status')
+    const models = within(status).getByText(en.probeModelsLabel).parentElement!
+    const usage = within(status).getByText(en.probeUsageLabel).parentElement!
+    expect(models.textContent).toContain(en.probeAuthRequired.replace('{status}', '401'))
+    expect(usage.textContent).toContain(en.probeAuthRequired.replace('{status}', '403'))
+    expect(models.getAttribute('data-ok')).toBe('true')
+    expect(usage.getAttribute('data-ok')).toBe('true')
+    expect(status.textContent).not.toContain(en.probeFailed.split(':')[0])
+  })
+
   it('shows Save and Discard only on the Advanced tab', () => {
     const { controller } = renderSection()
     expect(screen.queryByRole('button', { name: en.save })).toBeNull()

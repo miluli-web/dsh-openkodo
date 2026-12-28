@@ -236,7 +236,6 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
     catalog: () => catalogs.forConfig(current()),
     config: current,
     transport,
-    resolveApiKey: config => resolveApiKey(config),
     onRefresh: refreshPickers,
     unavailable: () => unavailableModels,
   })

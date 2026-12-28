@@ -356,6 +356,7 @@ export declare const en: {
     probeConnection: string;
     probeTesting: string;
     probeHint: string;
+    probeAuthRequired: string;
     probeModelsLabel: string;
     probeUsageLabel: string;
     probeOk: string;

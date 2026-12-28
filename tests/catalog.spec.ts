@@ -811,7 +811,7 @@ describe('settings RPC and lifecycle', () => {
       expect(() => parseConnectionProbeInput(input)).toThrow(/probe/)
     }
     const result = { models: { ok: true, url: 'https://api.openkodo.dev/v1/models', status: 200, latencyMs: 12, modelCount: 6 },
-      usage: { ok: false, latencyMs: 0, error: 'HTTP 401' } }
+      usage: { ok: true, authRequired: true, status: 401, latencyMs: 5 } }
     expect(parseConnectionProbeResult(result)).toEqual(result)
     for (const broken of [
       { models: { ok: 'yes', latencyMs: 0 }, usage: { ok: true, latencyMs: 0 } },
@@ -819,6 +819,7 @@ describe('settings RPC and lifecycle', () => {
       { models: { ok: true, latencyMs: 0, status: 0 }, usage: { ok: true, latencyMs: 0 } },
       { models: { ok: true, latencyMs: 0, modelCount: 1.5 }, usage: { ok: true, latencyMs: 0 } },
       { models: { ok: true, latencyMs: 0, error: 'x'.repeat(1025) }, usage: { ok: true, latencyMs: 0 } },
+      { models: { ok: true, latencyMs: 0, authRequired: 'yes' }, usage: { ok: true, latencyMs: 0 } },
       { models: { ok: true, latencyMs: 0 } },
     ]) {
       expect(() => parseConnectionProbeResult(broken)).toThrow(/probe/)
@@ -829,21 +830,38 @@ describe('settings RPC and lifecycle', () => {
     expect(PlainConfig({})).toMatchObject({ baseURL: DEFAULT_BASE_URL })
   })
 
-  it('probes both endpoints safely without leaking proxy credentials', async () => {
+  it('probes both endpoints without credentials and reports 401/403 as reachable', async () => {
     const gateway = await mockGateway()
-    const ok = await probeKodoModelsEndpoint(gateway.baseURL, 'fixture-key')
-    expect(ok).toMatchObject({ ok: true, status: 200, modelCount: 6 })
-    expect(ok.latencyMs).toBeGreaterThanOrEqual(0)
-    const usage = await probeKodoUsageEndpoint(gateway.baseURL, 'fixture-key')
-    expect(usage).toMatchObject({ ok: true, status: 200, url: `${gateway.url}/api/plugin/usage` })
+    const unauthorizedModels = await probeKodoModelsEndpoint(gateway.baseURL)
+    expect(unauthorizedModels).toMatchObject({ ok: true, authRequired: true, status: 401, url: `${gateway.url}/v1/models` })
+    expect(gateway.headers.at(-1)?.authorization).toBeUndefined()
+    const unauthorizedUsage = await probeKodoUsageEndpoint(gateway.baseURL)
+    expect(unauthorizedUsage).toMatchObject({ ok: true, authRequired: true, status: 401, url: `${gateway.url}/api/plugin/usage` })
+    expect(gateway.headers.at(-1)?.authorization).toBeUndefined()
 
-    const badStatus = await mockGateway({ models: { status: 502, body: { error: 'bad gateway' } } })
-    const failed = await probeKodoModelsEndpoint(badStatus.baseURL, 'fixture-key')
+    // A public or anonymous deployment can still return 200; the probe only uses
+    // the response body to count models or validate the usage shape.
+    const fetchAnonymous = async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).has('authorization')).toBe(false)
+      const url = String(input)
+      const body = url.endsWith('/models') ? descriptorDocument(fixtureDescriptors()) : usageBody()
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const publicModels = await probeKodoModelsEndpoint(gateway.baseURL, fetchAnonymous as typeof fetch)
+    expect(publicModels).toMatchObject({ ok: true, status: 200, modelCount: Object.keys(fixtureDescriptors()).length })
+    expect(publicModels.authRequired).toBeUndefined()
+    const publicUsage = await probeKodoUsageEndpoint(gateway.baseURL, fetchAnonymous as typeof fetch)
+    expect(publicUsage).toMatchObject({ ok: true, status: 200, url: `${gateway.url}/api/plugin/usage` })
+
+    const badStatus = async () => new Response('{"error":"bad gateway"}', { status: 502, headers: { 'content-type': 'application/json' } })
+    const failed = await probeKodoModelsEndpoint(gateway.baseURL, badStatus as typeof fetch)
     expect(failed).toMatchObject({ ok: false, status: 502, error: 'HTTP 502' })
-    const unauthorized = await probeKodoModelsEndpoint(gateway.baseURL)
-    expect(unauthorized).toMatchObject({ ok: false, status: 401, error: 'HTTP 401' })
-    const brokenUsage = await mockGateway({ usage: { status: 200, body: { api_version: 1 } } })
-    expect(await probeKodoUsageEndpoint(brokenUsage.baseURL, 'fixture-key')).toMatchObject({ ok: false, error: expect.stringContaining('invalid usage response') })
+    const forbidden = async () => new Response('{}', { status: 403, headers: { 'content-type': 'application/json' } })
+    expect(await probeKodoUsageEndpoint(gateway.baseURL, forbidden as typeof fetch))
+      .toMatchObject({ ok: true, authRequired: true, status: 403 })
+    const brokenUsage = async () => Response.json({ api_version: 1 })
+    expect(await probeKodoUsageEndpoint(gateway.baseURL, brokenUsage as typeof fetch))
+      .toMatchObject({ ok: false, error: expect.stringContaining('invalid usage response') })
 
     const ctx = context()
     await mountRemotes(ctx)
@@ -853,16 +871,17 @@ describe('settings RPC and lifecycle', () => {
       catalog: () => catalog(gateway.baseURL),
       config: () => config,
       transport,
-      resolveApiKey: async () => 'fixture-key',
     })
     const both = await invokeRemote(ctx, {
       namespace: 'openkodoModels',
       method: 'probe',
       args: { input: { baseURL: gateway.baseURL } },
-    }) as { models: { ok: boolean; modelCount?: number }; usage: { ok: boolean } }
+    }) as { models: { ok: boolean; authRequired?: boolean; status?: number }; usage: { ok: boolean; authRequired?: boolean; status?: number } }
     expect(both.models.ok).toBe(true)
-    expect(both.models.modelCount).toBe(6)
+    expect(both.models).toMatchObject({ ok: true, authRequired: true, status: 401 })
     expect(both.usage.ok).toBe(true)
+    expect(both.usage).toMatchObject({ ok: true, authRequired: true, status: 401 })
+    expect(gateway.headers.slice(-2).map(headers => headers.authorization)).toEqual([undefined, undefined])
 
     const badProxy = await invokeRemote(ctx, {
       namespace: 'openkodoModels',
