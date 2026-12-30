@@ -6,6 +6,24 @@ and versions follow [Semantic Versioning](https://semver.org/).
 The Chinese original lives in [CHANGELOG.md](CHANGELOG.md); both files describe
 the same releases and are kept in step.
 
+## [0.9.0] - 2026-12-30
+
+### Added
+
+- **Request diagnostics**: the Overview shows the latest model dispatch state, elapsed time, first output and account attempts alongside failure and retry details. This measures one adapter dispatch, not total agent-task duration or Host retry count. Diagnostics stay in local Host memory and contain no prompt, credential or session ID.
+- **DSH 0.4.0-rc.1 Host compatibility verification**: CI adds the latest candidate Host and Cordis 4.3.0, with real Session Store and Session Data APIs for routing and restore tests. The new browser modules still require real Desktop acceptance; jsdom coverage is not desktop verification.
+
+### Changed
+
+- **Quota windows and shares**: prefer the gateway's fixed 5-hour and 7-day reset timestamps and reported percentages; retain the rolling-window fallback for older gateways. Plan shares are no longer presented as USD balances.
+- **Plans and monthly planner**: read public tier and model allowances, reserve the already-used share without inventing model spend from short-window request counts, and disable allocation if model limits cannot be established. Legacy Go uses documented grandfathered limits; unknown saved tier codes remain accepted.
+- **Gateway address**: new configurations default to `https://api.openkodo.ai/v1`, while the old official hostname and saved custom endpoints remain compatible.
+
+### Fixed
+
+- **Security**: Test connection probes draft gateway and proxy reachability without resolving or sending an account API key. HTTP 401/403 means reachable, authentication not verified. Thanks to [@jetix74](https://github.com/jetix74) for the fix and regression tests in [PR #4](https://github.com/miluli-web/dsh-openkodo/pull/4).
+- Preserve public plan data across Host/Client RPC without dropping or converting it twice; quota estimates use actual model guardrails where available and do not misstate shared-plan percentages as exact monetary amounts.
+
 ## [0.8.3] - 2026-12-12
 
 ### Added
