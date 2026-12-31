@@ -216,13 +216,13 @@ A headless profile patch example is in [examples/headless.patch.yml](examples/he
 The route is registered only while the plugin is enabled and at least one account has a usable credential. Check the account status in **Settings → OpenKodo → Overview** and make sure the plugin is enabled; if the entry never appears, restart the client or `dsh web`.
 
 **Q: Does the model list remain visible while the proxy is temporarily offline?**
-Malformed proxy URLs are refused before a configuration write. With a syntactically valid but unreachable proxy, the last verified catalog for the same gateway and account is retained until a new refresh succeeds. Requests still use the configured proxy, never silently fall back to a direct connection. With no verified catalog, the plugin does not invent available models.
+Malformed proxy URLs are refused before a configuration write. With a syntactically valid but unreachable proxy, the last verified catalog for the same gateway and credential is retained until a new refresh succeeds. Replacing the API key under the same reference isolates the previous account's verified directory and ETag; old unbound disk entries cannot establish membership. Requests still use the configured proxy, never silently fall back to a direct connection. Without a verified account listing, public directory candidates are not proof of account entitlement.
 
 **Q: Why are some models missing from the list?**
 The catalog comes from the authenticated `/v1/models`, which lists only the models your plan includes. Public catalog entries marked as coming soon, non-chat or inactive are never served. Requesting a model outside your plan returns `403 model_not_in_plan`.
 
 **Q: Why is no request estimate shown?**
-An estimate needs a price published in the public catalog; models without one show nothing. The composer's remaining-request figure additionally requires a successful usage read; when a read fails, the UI states the reason (no key configured, an invalid or revoked key, credits exhausted, or the 5-hour / concurrency limit) and the next step.
+An estimate needs a price published in the public catalog; models without one show nothing. The composer's remaining-request figure additionally requires a successful usage read; when a read fails, the UI states the reason (no key configured, an invalid or revoked key, credits exhausted, or the 5-hour / concurrency limit) and the next step. The Overview can still show the last local dispatch state, timing and failure diagnostics without treating missing usage as zero.
 
 **Q: Why do the 5-hour and 7-day windows sometimes show no reset countdown?**
 New gateways provide fixed reset timestamps and plan shares. The plugin uses these ahead of the legacy rolling-window fallback. Plan shares are not USD balances; the planner reserves the reported share without inventing per-model spend.

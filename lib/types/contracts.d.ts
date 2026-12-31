@@ -630,6 +630,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
             readonly status?: number;
             readonly source?: string;
             readonly lastSwitch?: KodoAccountSwitch;
+            readonly lastFailure?: KodoLastFailure;
+            readonly requestTiming?: KodoRequestTiming;
         };
         'openkodo/allowances-unavailable': {
             readonly retryable: boolean;

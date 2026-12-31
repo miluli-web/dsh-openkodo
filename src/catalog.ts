@@ -38,9 +38,9 @@ import {
   type ProbeEndpointResult,
   type KodoUnavailableModel,
 } from './contracts.ts'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { diagnosticURL, fetchJsonResponse, transportFailure, waitWithSignal, type ProxyTransport } from './transport.ts'
@@ -527,7 +527,37 @@ export function catalogETag(value: unknown): string | undefined {
   return typeof value === 'string' && value.length <= 1024 && /^(W\/)?"[\x21\x23-\x7e\x80-\xff]*"$/.test(value) ? value : undefined
 }
 
-export async function readCatalogCache(path: string, sourceURL: string): Promise<CachedDirectory | undefined> {
+// The authenticated catalog's persisted identity is a local keyed tag, never
+// the API key or a bare hash of it. A missing/unwritable identity secret
+// disables authenticated disk caching, but not live or in-memory discovery.
+const cacheSecrets = new Map<string, Promise<Buffer | undefined>>()
+
+async function cacheSecret(directory: string): Promise<Buffer | undefined> {
+  const path = join(directory, 'catalog-identity.key')
+  const existing = cacheSecrets.get(path)
+  if (existing) return existing
+  const pending = (async () => {
+    try {
+      await mkdir(directory, { recursive: true })
+      try { await writeFile(path, randomBytes(32), { flag: 'wx', mode: 0o600 }) }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }
+      const info = await stat(path)
+      if (!info.isFile() || info.size !== 32 || process.platform !== 'win32' && (info.mode & 0o077) !== 0) return undefined
+      const bytes = await readFile(path)
+      return bytes.length === 32 ? bytes : undefined
+    } catch { return undefined }
+  })()
+  cacheSecrets.set(path, pending)
+  try { return await pending } finally { if (cacheSecrets.get(path) === pending) cacheSecrets.delete(path) }
+}
+
+async function credentialCacheTag(path: string, sourceURL: string, accountRef: string, credential: string): Promise<string | undefined> {
+  const secret = await cacheSecret(dirname(path))
+  return secret === undefined ? undefined
+    : createHmac('sha256', secret).update(JSON.stringify([sourceURL, accountRef, credential])).digest('hex')
+}
+
+export async function readCatalogCache(path: string, sourceURL: string, expectedCredentialTag?: string): Promise<CachedDirectory | undefined> {
   try {
     const info = await stat(path)
     if (!info.isFile() || info.size > CACHE_MAX_BYTES) return undefined
@@ -539,16 +569,17 @@ export async function readCatalogCache(path: string, sourceURL: string): Promise
     }
     const value = record(JSON.parse(Buffer.concat(chunks, size).toString('utf8')))
     if (value.version !== 1 || value.sourceURL !== sourceURL
+      || expectedCredentialTag !== undefined && value.credentialTag !== expectedCredentialTag
       || typeof value.savedAtMs !== 'number' || !Number.isSafeInteger(value.savedAtMs) || value.savedAtMs < 0 || value.savedAtMs > Date.now()
       || value.etag !== undefined && catalogETag(value.etag) === undefined) return undefined
     return { body: value.body, savedAtMs: value.savedAtMs, etag: catalogETag(value.etag) }
   } catch { return undefined }
 }
 
-export async function writeCatalogCache(path: string, sourceURL: string, value: CachedDirectory): Promise<boolean> {
+export async function writeCatalogCache(path: string, sourceURL: string, value: CachedDirectory, credentialTag?: string): Promise<boolean> {
   const temporary = `${path}.tmp-${process.pid}-${randomUUID()}`
   try {
-    const content = JSON.stringify({ version: 1, sourceURL, ...value })
+    const content = JSON.stringify({ version: 1, sourceURL, ...value, ...credentialTag === undefined ? {} : { credentialTag } })
     if (Buffer.byteLength(content) > CACHE_MAX_BYTES) return false
     await mkdir(dirname(path), { recursive: true })
     await writeFile(temporary, content, { flag: 'wx', mode: 0o600 })
@@ -639,7 +670,7 @@ function unusableReason(source: CatalogSource, body: unknown): string | undefine
 }
 
 /** One gateway owns its membership, disk caches, validators, refresh and failure backoff. */
-export class OpenKodoCatalog {
+class CredentialBoundCatalog {
   private served: CatalogSnapshot | undefined
   private pending: Promise<CatalogSnapshot> | undefined
   private initialized: Promise<void> | undefined
@@ -650,11 +681,16 @@ export class OpenKodoCatalog {
   private readonly urls: Record<CatalogSource, string>
   private readonly paths: Record<CatalogSource, string>
   private readonly sources: Record<CatalogSource, SourceState> = { account: {}, public: {} }
+  private readonly cacheTag: Promise<string | undefined>
 
-  constructor(baseURL: string, private readonly options: OpenKodoCatalogOptions) {
+  constructor(baseURL: string, private readonly options: OpenKodoCatalogOptions,
+    private readonly credential: string | undefined, private readonly accountFailure?: LlmError,
+    private readonly isCurrent: () => boolean = () => true) {
     this.baseURL = assertBaseURL(baseURL)
     this.urls = { account: `${this.baseURL}/models`, public: `${this.baseURL.replace(/\/v1$/, '')}/api/public/models` }
     this.paths = { account: catalogCachePath('account', options.accountRef), public: catalogCachePath('public') }
+    this.cacheTag = credential === undefined ? Promise.resolve(undefined)
+      : credentialCacheTag(this.paths.account, this.urls.account, options.accountRef ?? '', credential)
   }
 
   /**
@@ -700,8 +736,9 @@ export class OpenKodoCatalog {
    * new catalog still uses its own proxy and freshly resolves credentials;
    * in particular an authenticated validator is not inherited.
    */
-  retainSources(previous: OpenKodoCatalog): void {
-    if (previous.baseURL !== this.baseURL || (previous.options.accountRef ?? '') !== (this.options.accountRef ?? '')) return
+  retainSources(previous: CredentialBoundCatalog): void {
+    if (previous.baseURL !== this.baseURL || previous.credential !== this.credential
+      || (previous.options.accountRef ?? '') !== (this.options.accountRef ?? '')) return
     for (const source of ['account', 'public'] as const) {
       const cached = previous.sources[source].cached
       if (cached !== undefined) this.sources[source].cached = cached
@@ -709,8 +746,11 @@ export class OpenKodoCatalog {
   }
 
   private async restore(): Promise<void> {
+    const tag = await this.cacheTag
     const [account, publicSource] = await Promise.all([
-      readCatalogCache(this.paths.account, this.urls.account),
+      // Legacy, unbound account files and files written for another credential
+      // cannot establish membership, even when network discovery is unavailable.
+      tag === undefined ? Promise.resolve(undefined) : readCatalogCache(this.paths.account, this.urls.account, tag),
       readCatalogCache(this.paths.public, this.urls.public),
     ])
     // A saved document that no longer parses is dropped: it must not fail the
@@ -771,7 +811,8 @@ export class OpenKodoCatalog {
         body: document, savedAtMs: Date.now(),
         etag: catalogETag(response.headers.get('etag')) ?? (notModified ? state.cached?.etag : undefined),
       }
-      await writeCatalogCache(this.paths[source], url, state.cached)
+      const tag = source === 'account' ? await this.cacheTag : undefined
+      if (this.isCurrent() && (source === 'public' || tag !== undefined)) await writeCatalogCache(this.paths[source], url, state.cached, tag)
       if (source === 'account') state.validatorKey = apiKey
       return { ok: true }
     } catch (error) {
@@ -781,25 +822,11 @@ export class OpenKodoCatalog {
     }
   }
 
-  /** Resolve the active account's key under the same deadline as the listing read. */
-  private async accountKey(): Promise<string | undefined> {
-    const resolve = this.options.resolveApiKey
-    if (resolve === undefined) return undefined
-    return await waitWithSignal(() => resolve(), AbortSignal.timeout(FETCH_TIMEOUT_MS))
-  }
-
   private async refresh(notify: boolean): Promise<CatalogSnapshot> {
     let snapshot: CatalogSnapshot
     try {
-      let apiKey: string | undefined
-      let accountFailure: LlmError | undefined
-      if (this.options.resolveApiKey === undefined) {
-        accountFailure = new LlmError(`could not refresh ${diagnosticURL(this.urls.account)}: no credential is available for the authenticated model listing`, 'DISCOVERY_FAILED')
-      } else {
-        try { apiKey = await this.accountKey() } catch (error) {
-          accountFailure = new LlmError(`could not refresh ${diagnosticURL(this.urls.account)}: ${transportFailure(error)}`, 'DISCOVERY_FAILED', { cause: error })
-        }
-      }
+      const apiKey = this.credential
+      const accountFailure = this.accountFailure
       // The account listing is read first: it decides membership, and a
       // sequential pair keeps the recorded request order deterministic for
       // diagnostics and tests.
@@ -836,7 +863,11 @@ export class OpenKodoCatalog {
         .filter((value): value is number => value !== undefined)
       snapshot = this.build(directory, live, updatedAtMs.length > 0 ? Math.min(...updatedAtMs) : undefined, sources,
         failures.length > 0 ? failures[0]!.error : undefined)
-      this.failures = live ? 0 : Math.min(this.failures + 1, 5)
+      // A successful public listing is not successful authenticated discovery.
+      // When a key was rotated during an outage, retry account membership on
+      // bounded failure backoff rather than the hour-long healthy cache TTL.
+      const complete = publicSource.ok && (this.credential === undefined || account.ok)
+      this.failures = complete ? 0 : Math.min(this.failures + 1, 5)
       for (const failure of failures) {
         try { this.options.onFallback?.({ url: diagnosticURL(failure.url), error: failure.error, kept: snapshot.models.size }) } catch { /* Diagnostics cannot reject discovery. */ }
       }
@@ -879,6 +910,91 @@ export class OpenKodoCatalog {
     }
     if (!snapshot.models.has(id) && !snapshot.live) throw listingError(snapshot)
     return snapshot
+  }
+}
+
+/**
+ * A catalog facade that resolves the actual credential before serving any
+ * cached membership, including fresh-cache and stale-while-revalidate paths.
+ * Every credential gets independent source state; a late refresh for the
+ * previous credential can neither mutate nor publish the new catalog.
+ */
+export class OpenKodoCatalog {
+  private readonly baseURL: string
+  private active?: { credential: string | undefined; catalog: CredentialBoundCatalog }
+  private seed?: CredentialBoundCatalog
+  private generation = 0
+  private sequence = 0
+  private accepted = 0
+
+  constructor(baseURL: string, private readonly options: OpenKodoCatalogOptions) {
+    this.baseURL = assertBaseURL(baseURL)
+  }
+
+  current(): CatalogSnapshot | undefined { return this.active?.catalog.current() }
+
+  retainSources(previous: OpenKodoCatalog): void {
+    // Binding the seed to the newly resolved credential is mandatory before
+    // either source is reused. Transport changes never carry old credentials.
+    if (this.baseURL === previous.baseURL && (this.options.accountRef ?? '') === (previous.options.accountRef ?? '')) {
+      this.seed = previous.active?.catalog ?? previous.seed
+    }
+  }
+
+  invalidateCredential(): void {
+    this.generation++
+    this.active = undefined
+    this.seed = undefined
+  }
+
+  private changed(): LlmError {
+    return new LlmError('OpenKodo account credential changed during discovery; retry the model listing', 'DISCOVERY_FAILED')
+  }
+
+  private async bind(signal?: AbortSignal): Promise<CredentialBoundCatalog> {
+    if (signal?.aborted) throw new LlmError('openkodo catalog request aborted by caller', 'ABORTED', { cause: signal.reason })
+    const generation = this.generation, sequence = ++this.sequence
+    let credential: string | undefined
+    let failure: LlmError | undefined
+    try {
+      const resolve = this.options.resolveApiKey
+      if (resolve !== undefined) {
+        const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS)
+        credential = await waitWithSignal(() => resolve(), signal ? AbortSignal.any([signal, timeout]) : timeout)
+      }
+      if (!credential) credential = undefined
+      if (!credential) failure = new LlmError('No credential is available for the authenticated model listing', 'DISCOVERY_FAILED')
+    } catch {
+      failure = new LlmError('Could not resolve OpenKodo credential for the authenticated model listing', 'DISCOVERY_FAILED')
+    }
+    if (signal?.aborted) throw new LlmError('openkodo catalog request aborted by caller', 'ABORTED', { cause: signal.reason })
+    if (generation !== this.generation) throw this.changed()
+    if (sequence < this.accepted && this.active?.credential !== credential) throw this.changed()
+    this.accepted = Math.max(this.accepted, sequence)
+    if (this.active && this.active.credential === credential) return this.active.catalog
+    let bound: CredentialBoundCatalog
+    bound = new CredentialBoundCatalog(this.baseURL, {
+      ...this.options,
+      onRefresh: () => { if (this.active?.catalog === bound) this.options.onRefresh?.() },
+    }, credential, failure, () => this.active?.catalog === bound)
+    if (this.seed) bound.retainSources(this.seed)
+    this.seed = undefined
+    this.active = { credential, catalog: bound }
+    return bound
+  }
+
+  async snapshot(force = false, signal?: AbortSignal): Promise<CatalogSnapshot> {
+    const bound = await this.bind(signal)
+    const result = await bound.snapshot(force, signal)
+    if (this.active?.catalog !== bound) throw this.changed()
+    return result
+  }
+
+  async forModel(id: string, signal?: AbortSignal): Promise<CatalogSnapshot> {
+    const bound = await this.bind(signal)
+    const result = await bound.forModel(id, signal)
+    if (this.active?.catalog !== bound) throw this.changed()
+    return result
   }
 }
 
@@ -973,8 +1089,12 @@ export interface KodoCatalogManagerOptions {
 }
 
 export class KodoCatalogManager {
-  private current: { key: string; catalog: OpenKodoCatalog } | undefined
+  private current: { key: string; accountRef: string; catalog: OpenKodoCatalog } | undefined
   constructor(private readonly options: KodoCatalogManagerOptions) {}
+
+  credentialChanged(ref: string): void {
+    if (this.current?.accountRef === ref) this.current.catalog.invalidateCredential()
+  }
 
   forConfig(config: OpenKodoConfig): OpenKodoCatalog {
     const baseURL = assertBaseURL(config.baseURL)
@@ -992,7 +1112,7 @@ export class KodoCatalogManager {
         fetcher: this.options.transport.forProxy(config.proxyURL),
       })
       if (this.current) catalog.retainSources(this.current.catalog)
-      this.current = { key, catalog }
+      this.current = { key, accountRef, catalog }
     }
     return this.current.catalog
   }

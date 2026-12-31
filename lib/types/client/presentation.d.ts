@@ -227,6 +227,13 @@ export declare const en: {
     requestTimingAwaiting: string;
     requestTimingFirst: string;
     requestTimingAttempts: string;
+    requestTimingRunning: string;
+    requestTimingStopped: string;
+    requestTimingToolCalls: string;
+    requestTimingMaxTokens: string;
+    requestTimingError: string;
+    requestTimingAborted: string;
+    requestTimingClosed: string;
     failureAccountScoped: string;
     failureModelScoped: string;
     failureProviderUnavailable: string;

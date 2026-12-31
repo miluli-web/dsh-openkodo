@@ -115,8 +115,8 @@ export type CatalogSource = 'account' | 'public';
  */
 export declare function catalogCachePath(source: CatalogSource, accountRef?: string): string;
 export declare function catalogETag(value: unknown): string | undefined;
-export declare function readCatalogCache(path: string, sourceURL: string): Promise<CachedDirectory | undefined>;
-export declare function writeCatalogCache(path: string, sourceURL: string, value: CachedDirectory): Promise<boolean>;
+export declare function readCatalogCache(path: string, sourceURL: string, expectedCredentialTag?: string): Promise<CachedDirectory | undefined>;
+export declare function writeCatalogCache(path: string, sourceURL: string, value: CachedDirectory, credentialTag?: string): Promise<boolean>;
 export { PROVIDER_ID, DISPLAY_NAME, SDK_PROVIDER_ID, DEFAULT_BASE_URL } from './contracts.ts';
 export interface CatalogSnapshot {
     readonly details: ModelDirectory['details'];
@@ -157,44 +157,27 @@ export interface OpenKodoCatalogOptions {
     /** Injected fetch, used by the proxy transport and by tests. */
     fetcher?: typeof globalThis.fetch;
 }
-/** One gateway owns its membership, disk caches, validators, refresh and failure backoff. */
+/**
+ * A catalog facade that resolves the actual credential before serving any
+ * cached membership, including fresh-cache and stale-while-revalidate paths.
+ * Every credential gets independent source state; a late refresh for the
+ * previous credential can neither mutate nor publish the new catalog.
+ */
 export declare class OpenKodoCatalog {
     private readonly options;
-    private served;
-    private pending;
-    private initialized;
-    private startupCache;
-    private refreshAtMs;
-    private failures;
     private readonly baseURL;
-    private readonly urls;
-    private readonly paths;
-    private readonly sources;
+    private active?;
+    private seed?;
+    private generation;
+    private sequence;
+    private accepted;
     constructor(baseURL: string, options: OpenKodoCatalogOptions);
-    /**
-     * The last snapshot already discovered, without touching the network.
-     *
-     * A request path that needs one model's tariff must not start a catalog
-     * refresh to get it, so this answers from the snapshot in hand and from the
-     * startup cache the restore path loaded.
-     * @returns the snapshot, or undefined before the first discovery settles.
-     */
     current(): CatalogSnapshot | undefined;
-    snapshot(force?: boolean, signal?: AbortSignal): Promise<CatalogSnapshot>;
-    private empty;
-    private build;
-    /** Retain verified source documents across transport-only reconfiguration.
-     * Never carry account membership across an account or gateway change. The
-     * new catalog still uses its own proxy and freshly resolves credentials;
-     * in particular an authenticated validator is not inherited.
-     */
     retainSources(previous: OpenKodoCatalog): void;
-    private restore;
-    /** Refresh one source, retaining its last verified document on failure. */
-    private refreshSource;
-    /** Resolve the active account's key under the same deadline as the listing read. */
-    private accountKey;
-    private refresh;
+    invalidateCredential(): void;
+    private changed;
+    private bind;
+    snapshot(force?: boolean, signal?: AbortSignal): Promise<CatalogSnapshot>;
     forModel(id: string, signal?: AbortSignal): Promise<CatalogSnapshot>;
 }
 /**
@@ -236,6 +219,7 @@ export declare class KodoCatalogManager {
     private readonly options;
     private current;
     constructor(options: KodoCatalogManagerOptions);
+    credentialChanged(ref: string): void;
     forConfig(config: OpenKodoConfig): OpenKodoCatalog;
 }
 /** Probe the model listing of one base URL without sending a credential. */

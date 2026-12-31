@@ -271,6 +271,28 @@ describe('OpenKodo usage RPC', () => {
     await expect(invokeRemote(ctx, { namespace: 'openkodoUsage', method: 'read', args: {} })).rejects.toThrow(/exceeds.*byte limit/)
   })
 
+  it('preserves the latest Host dispatch diagnostics through an unavailable usage RPC without fabricating quota', async () => {
+    const origin = await serve((_request, response) => {
+      response.writeHead(503, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ error: { message: 'Usage unavailable' } }))
+    })
+    const ctx = await host()
+    const requestTiming = { model: 'fixture-model', state: 'error' as const, startedAt: 100, elapsedMs: 2200, accountAttempts: 2, firstOutputMs: 150 }
+    const lastFailure = { model: 'fixture-model', code: 'SERVER', at: 2300, retryable: true, accountScoped: false, modelScoped: false, providerUnavailable: false }
+    await ctx.plugin(KodoUsageService, {
+      baseURL: () => `${origin}/v1`, resolveApiKey: async () => 'fixture-key',
+      requestTiming: () => requestTiming, lastFailure: () => lastFailure, accountRefs: () => ['ACCOUNT_A'],
+      activeRef: () => 'ACCOUNT_A',
+    })
+    const error = await invokeRemote(ctx, { namespace: 'openkodoUsage', method: 'read', args: {} }).catch(error => error)
+    expect(error).toMatchObject({ code: 'openkodo/usage-unavailable', details: { requestTiming, lastFailure, status: 503 } })
+    expect(JSON.stringify(error)).not.toContain('fixture-key')
+    expect(error.details).not.toHaveProperty('monthly')
+    leaveSpacingWindow()
+    const accountError = await invokeRemote(ctx, { namespace: 'openkodoUsage', method: 'readAccount', args: { ref: 'ACCOUNT_A' } }).catch(error => error)
+    expect(accountError.details).not.toHaveProperty('requestTiming')
+  })
+
   it('fails on missing statistics instead of publishing zero', async () => {
     const origin = await serve((_request, response) => {
       response.writeHead(200, { 'Content-Type': 'application/json' })

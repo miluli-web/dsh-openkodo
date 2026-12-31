@@ -516,10 +516,21 @@ export class KodoUsageService extends TypertRemoteService {
         ...lastSwitch === undefined ? {} : { lastSwitch },
         ...lastFailure === undefined ? {} : { lastFailure } }
     } catch (error) {
-      const lastSwitch = this.options.lastSwitch?.()
-      if (lastSwitch && error instanceof RemoteError && error.code === 'openkodo/usage-unavailable') {
-        throw new RemoteError('openkodo/usage-unavailable', error.message,
-          { ...(error as RemoteError<'openkodo/usage-unavailable'>).details, lastSwitch }, { cause: error })
+      // Diagnostics are local Host facts, not data from the quota endpoint.
+      // Preserve them when that endpoint is unavailable without fabricating
+      // an empty or successful usage reading.
+      if (error instanceof RemoteError && error.code === 'openkodo/usage-unavailable') {
+        const lastSwitch = this.options.lastSwitch?.()
+        const lastFailure = this.options.lastFailure?.()
+        const requestTiming = this.options.requestTiming?.()
+        if (lastSwitch || lastFailure || requestTiming) {
+          throw new RemoteError('openkodo/usage-unavailable', error.message, {
+            ...(error as RemoteError<'openkodo/usage-unavailable'>).details,
+            ...lastSwitch === undefined ? {} : { lastSwitch },
+            ...lastFailure === undefined ? {} : { lastFailure },
+            ...requestTiming === undefined ? {} : { requestTiming },
+          }, { cause: error })
+        }
       }
       throw error
     }

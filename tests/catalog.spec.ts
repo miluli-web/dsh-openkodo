@@ -1,6 +1,6 @@
 import { expect, it, vi, beforeEach, describe } from 'vitest'
 import { readFile, readdir, writeFile, mkdir, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib'
 import { getSupportedThinkingLevels } from 'openkodo-pi-ai'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
@@ -377,6 +377,20 @@ describe('cache freshness and degradation', () => {
     await adapter.dispose()
   })
 
+  it('retries unverified account membership on failure backoff even while the public directory is live', async () => {
+    const gateway = await mockGateway()
+    gateway.setModelListing(503, {})
+    const instance = catalog(gateway.baseURL)
+    const publicOnly = await instance.snapshot(true)
+    expect(publicOnly.live).toBe(true)
+    expect(publicOnly.sources.account.updatedAt).toBeUndefined()
+    gateway.setModelListing(200, descriptorListing(['recovered']))
+    vi.setSystemTime(Date.now() + 4999)
+    expect((await instance.snapshot()).models.has('recovered')).toBe(false)
+    vi.setSystemTime(Date.now() + 1)
+    expect((await instance.snapshot()).models.has('recovered')).toBe(true)
+  })
+
   it('keeps endpoint and HTTP diagnostics in settings and clears them after recovery', async () => {
     const gateway = await mockGateway()
     gateway.setModelListing(503, {})
@@ -516,6 +530,69 @@ describe('persistent source caches', () => {
     expect(accountHeaders[3].get('if-none-match')).toBe('"v1"')
   })
 
+  it('does not serve the previous credential even on a fresh cache or fast model lookup', async () => {
+    let key = 'account-a-key', offline = false
+    const instance = catalog(url, { resolveApiKey: async () => key, fetcher: async input => {
+      if (offline) throw new Error('offline')
+      return String(input).endsWith('/api/public/models') ? Response.json(publicListing(['public']))
+        : Response.json(descriptorListing(['private-a']))
+    } })
+    expect((await instance.snapshot(true)).models.has('private-a')).toBe(true)
+    // Change the credential, but leave the environment-variable reference and
+    // the unexpired cache untouched. The old fast path must not win.
+    key = 'account-b-key'; offline = true
+    await expect(instance.forModel('private-a')).rejects.toMatchObject({ code: 'DISCOVERY_FAILED' })
+    const next = await instance.snapshot()
+    expect(next.models.has('private-a')).toBe(false)
+    expect(next.sources.account.updatedAt).toBeUndefined()
+    expect(instance.current()?.models.has('private-a')).toBe(false)
+  })
+
+  it('only restores authenticated disk data for the same resolved credential; ignores legacy unbound data', async () => {
+    const first = catalog(url, { resolveApiKey: async () => 'first-private-key', fetcher: async input =>
+      String(input).endsWith('/api/public/models') ? Response.json(publicListing(['public']))
+        : Response.json(descriptorListing(['private-a'])) })
+    await first.snapshot(true)
+    const persisted = await readFile(accountPath(), 'utf8')
+    expect(JSON.parse(persisted).credentialTag).toMatch(/^[a-f0-9]{64}$/)
+    expect(persisted).not.toContain('first-private-key')
+    const seed = join(dirname(accountPath()), 'catalog-identity.key')
+    expect((await stat(seed)).size).toBe(32)
+    if (process.platform !== 'win32') expect((await stat(seed)).mode & 0o777).toBe(0o600)
+    const offline = async () => { throw new Error('offline') }
+    expect((await catalog(url, { resolveApiKey: async () => 'first-private-key', fetcher: offline }).snapshot(true)).models.has('private-a')).toBe(true)
+    const changed = await catalog(url, { resolveApiKey: async () => 'second-private-key', fetcher: offline }).snapshot(true)
+    expect(changed.models.has('private-a')).toBe(false)
+    expect(changed.sources.account.updatedAt).toBeUndefined()
+    // An old-format file has no matching credential tag, even though it is
+    // valid JSON under the same reference and gateway.
+    await writeCatalogCache(accountPath(), `${url}/models`, { savedAtMs: Date.now(), body: descriptorListing(['legacy-private']) })
+    expect((await catalog(url, { resolveApiKey: async () => 'first-private-key', fetcher: offline }).snapshot(true)).models.has('legacy-private')).toBe(false)
+  })
+
+  it('does not let a late refresh from the replaced key publish or overwrite the new account', async () => {
+    let key = 'first-key'
+    const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<Response>(), onRefresh = vi.fn()
+    const instance = catalog(url, { resolveApiKey: async () => key, onRefresh, fetcher: async (input, init) => {
+      if (String(input).endsWith('/api/public/models')) return Response.json(publicListing(['public']))
+      if (new Headers(init?.headers).get('authorization') === 'Bearer first-key') {
+        entered.resolve(); return release.promise
+      }
+      return Response.json(descriptorListing(['private-b']))
+    } })
+    const previous = instance.snapshot(true).catch(error => error)
+    await entered.promise
+    key = 'second-key'
+    const fresh = await instance.snapshot(true)
+    expect(fresh.models.has('private-b')).toBe(true)
+    release.resolve(Response.json(descriptorListing(['private-a'])))
+    expect(await previous).toMatchObject({ code: 'DISCOVERY_FAILED' })
+    expect(instance.current()?.models.has('private-a')).toBe(false)
+    expect(instance.current()?.models.has('private-b')).toBe(true)
+    expect((await readCatalogCache(accountPath(), `${url}/models`))?.body).toEqual(descriptorListing(['private-b']))
+    expect(onRefresh).not.toHaveBeenCalled()
+  })
+
   it('restores offline models immediately, shares refreshes, and publishes the committed catalog', async () => {
     await catalog(url, { fetcher: async () => Response.json(descriptorListing(['saved']), { headers: { etag: '"saved"' } }) }).snapshot(true)
     const release = Promise.withResolvers<Response>(), onRefresh = vi.fn(), fetcher = vi.fn(() => release.promise)
@@ -601,7 +678,7 @@ describe('persistent source caches', () => {
     expect(snapshots.every(snapshot => snapshot.live)).toBe(true)
     expect((await readCatalogCache(accountPath(), `${url}/models`))?.body).toEqual(descriptorListing(['complete']))
     expect((await readdir(dirname(accountPath()))).sort())
-      .toEqual([accountPath(), publicPath()].map(path => path.slice(dirname(path).length + 1)).sort())
+      .toEqual([...[accountPath(), publicPath()].map(path => path.slice(dirname(path).length + 1)), 'catalog-identity.key'].sort())
     expect(await writeCatalogCache(accountPath(), `${url}/models`, { savedAtMs: Date.now(), body: 'x'.repeat(MODEL_LISTING_MAX_BYTES + 5000) })).toBe(false)
   })
 
@@ -697,6 +774,23 @@ describe('directory transport and manager', () => {
     expect((await manager.forConfig(initial).snapshot(true)).models.has('account-only')).toBe(true)
     const gatewayChanged = await manager.forConfig({ ...initial, proxyURL: proxy, baseURL: 'https://other.example/v1' }).snapshot(true)
     expect(gatewayChanged.models.size).toBe(0)
+  })
+
+  it('does not inherit authenticated in-memory data across a proxy edit and key rotation under one reference', async () => {
+    await writeFile(dirname(dirname(catalogCachePath('account', 'OPENKODO_API_KEY'))), 'not a directory')
+    let credentialValue = 'first-key'
+    const transport = { forProxy: (raw: string) => async (input: RequestInfo | URL) => {
+      if (raw) throw new Error('offline')
+      return String(input).endsWith('/api/public/models') ? Response.json(publicListing(['public']))
+        : Response.json(descriptorListing(['private-a']))
+    } } as unknown as ProxyTransport
+    const manager = new KodoCatalogManager({ transport, resolveApiKey: async () => credentialValue })
+    const config = configOf(url)
+    expect((await manager.forConfig(config).snapshot(true)).models.has('private-a')).toBe(true)
+    credentialValue = 'second-key'
+    const isolated = await manager.forConfig({ ...config, proxyURL: 'http://127.0.0.1:8081' }).snapshot(true)
+    expect(isolated.models.has('private-a')).toBe(false)
+    expect(isolated.sources.account.updatedAt).toBeUndefined()
   })
 
   it('rebuilds only a changed configuration and ignores late refresh notifications from replaced catalogs', async () => {

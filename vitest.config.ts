@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 
 /**
- * The `0.2.3`, `0.4.0` and `0.4.1` Host lines ship its browser packages as `__ModuleLoader__` chunks
+ * The `0.2.3`, `0.4.0` and `0.4.1` Host lines ship their browser packages as `__ModuleLoader__` chunks
  * that only the running page installs, so a jsdom suite cannot import the Host
  * primitives there. The compat job sets `DSH_COMPAT_LINE`; on that line the
  * Host-side suites still run and the client suites are excluded, which

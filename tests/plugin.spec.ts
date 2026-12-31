@@ -491,6 +491,44 @@ describe('route lifecycle', () => {
       }
     })
 
+    it('refreshes the Host picker after a credential is replaced under the same reference', async () => {
+      const gateway = await mockGateway()
+      const ctx = context()
+      let key = 'key-a', offline = false
+      const original = globalThis.fetch
+      vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input)
+        if (url !== `${gateway.baseURL}/models` && url !== `${gateway.url}/api/public/models`) return original(input, init)
+        if (offline) return Promise.reject(new Error('offline'))
+        return Promise.resolve(url.endsWith('/api/public/models') ? Response.json(publicListing(['public']))
+          : Response.json(descriptorListing([key === 'key-a' ? 'private-a' : 'private-b'])))
+      })
+      ctx.provide('credentials', {
+        resolve: async () => ({ value: key, source: 'test' }),
+        describe: async () => ({ configured: true, writable: true }),
+      } as never)
+      await ctx.plugin(LlmRuntime)
+      apply(ctx, configOf(gateway.baseURL))
+      await waitForRoute(ctx)
+      expect((await ctx.llm.listModels(ROUTE)).map(model => model.id)).toEqual(['private-a'])
+      const updated = vi.fn()
+      ctx.on('llm/adapters-updated', updated)
+      key = 'key-b'; offline = true
+      ctx.emit('credentials/reference-updated', 'OPENKODO_API_KEY')
+      expect(updated).toHaveBeenCalled()
+      expect((await ctx.llm.listModels(ROUTE)).map(model => model.id)).not.toContain('private-a')
+      expect(ctx.llm.listProviders()).toContainEqual({ id: ROUTE, name: DISPLAY })
+      offline = false
+      // The first forced refresh may join the already in-flight outage read.
+      // Wait for the next explicit discovery rather than treating that shared
+      // request as a fresh network read.
+      await expect.poll(async () => {
+        try { return (await ctx.llm.discoverModels('llm-openkodo', { provider: ROUTE })).map(model => model.id) }
+        catch { return [] }
+      }).toEqual(['private-b'])
+      expect((await ctx.llm.listModels(ROUTE)).map(model => model.id)).toEqual(['private-b'])
+    })
+
     it('keeps the route dormant until a usable credential enables it', async () => {
       Reflect.deleteProperty(process.env, 'OPENKODO_API_KEY')
       const gateway = await mockGateway()

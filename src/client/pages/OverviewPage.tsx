@@ -2,7 +2,7 @@
 import css from './OverviewPage.module.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Switch, Tag } from '../primitives.ts'
-import { isModelEnabled, type KodoUsage } from '../../contracts.ts'
+import { isModelEnabled, type KodoUsage, type KodoRequestTiming } from '../../contracts.ts'
 import {
   displayPercent,
   failoverNoticeText,
@@ -26,6 +26,12 @@ const WINDOWS = ['rolling', 'weekly', 'monthly'] as const
 const WINDOW_COPY = {
   rolling: 'usage_rolling', weekly: 'usage_weekly', monthly: 'usage_monthly',
 } as const satisfies Record<typeof WINDOWS[number], keyof typeof en>
+
+const REQUEST_STATE_COPY = {
+  running: 'requestTimingRunning', stop: 'requestTimingStopped', 'tool-calls': 'requestTimingToolCalls',
+  'max-tokens': 'requestTimingMaxTokens', error: 'requestTimingError', aborted: 'requestTimingAborted',
+  closed: 'requestTimingClosed',
+} as const satisfies Record<KodoRequestTiming['state'], keyof typeof en>
 
 /** The bar reading: amber from 80%, red once the window is spent. */
 function quotaLevel(window: KodoUsage['rolling']): 'ok' | 'high' | 'limited' {
@@ -127,7 +133,8 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
   // The summary row: plan spend, balance, requests, tokens and the plan itself.
   // Each card is absent when the gateway did not report its input, so a real zero
   // never gets mixed up with "unknown".
-  const requestTiming = quota?.value.requestTiming ?? usage?.requestTiming
+  const requestTiming = quotaFailure?.requestTiming ?? quota?.value.requestTiming ?? usage?.requestTiming
+  const lastFailure = quotaFailure?.lastFailure ?? quota?.value.lastFailure ?? usage?.lastFailure
   const summary = usage === null
     ? undefined
     : summariseUsage(usage, {
@@ -289,7 +296,7 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
             <div className={css.failureHead}>
               <strong>{t('requestTimingTitle')}</strong>
               <span className={css.failureModel} translate="no">{requestTiming.model}</span>
-              <span className={css.failureMeta} translate="no">{requestTiming.state}</span>
+              <span className={css.failureMeta}>{t(REQUEST_STATE_COPY[requestTiming.state])}</span>
             </div>
             <div className={css.failureMetaRow}>
               <span className={css.failureMeta}>{t('requestTimingElapsed', { seconds: (requestTiming.elapsedMs / 1000).toFixed(1) })}</span>
@@ -301,28 +308,28 @@ export function OverviewPage({ state, actions, locale, go }: PageViewProps): Rea
           {/* The last failure as facts rather than a sentence: what the gateway
               returned, whether retrying can help and when, and the request id a
               support ticket needs. Only shown while one is recorded. */}
-          {usage?.lastFailure ? <div className={css.failureFacts} data-last-failure="">
+          {lastFailure ? <div className={css.failureFacts} data-last-failure="">
             <div className={css.failureHead}>
-              <span className={css.failureCode} translate="no">{usage.lastFailure.code}</span>
-              <span className={css.failureModel} translate="no">{usage.lastFailure.model}</span>
-              {usage.lastFailure.status === undefined ? null
-                : <span className={css.failureMeta}>HTTP {usage.lastFailure.status}</span>}
+              <span className={css.failureCode} translate="no">{lastFailure.code}</span>
+              <span className={css.failureModel} translate="no">{lastFailure.model}</span>
+              {lastFailure.status === undefined ? null
+                : <span className={css.failureMeta}>HTTP {lastFailure.status}</span>}
               <span className={css.failureMeta}>
-                {usage.lastFailure.retryable ? t('failureRetryable') : t('failurePermanent')}
+                {lastFailure.retryable ? t('failureRetryable') : t('failurePermanent')}
               </span>
             </div>
-            {usage.lastFailure.upstreamMessage
-              ? <p className={css.diagnostic}>{usage.lastFailure.upstreamMessage}</p> : null}
+            {lastFailure.upstreamMessage
+              ? <p className={css.diagnostic}>{lastFailure.upstreamMessage}</p> : null}
             <div className={css.failureMetaRow}>
-              {usage.lastFailure.retryAtMs === undefined ? null : <span className={css.failureMeta}>
-                {t('failureRetryAt', { time: formatDateTime(usage.lastFailure.retryAtMs, locale, { hour: '2-digit', minute: '2-digit' }) })}
+              {lastFailure.retryAtMs === undefined ? null : <span className={css.failureMeta}>
+                {t('failureRetryAt', { time: formatDateTime(lastFailure.retryAtMs, locale, { hour: '2-digit', minute: '2-digit' }) })}
               </span>}
-              {usage.lastFailure.accountScoped ? <span className={css.failureMeta}>{t('failureAccountScoped')}</span> : null}
-              {usage.lastFailure.modelScoped ? <span className={css.failureMeta}>{t('failureModelScoped')}</span> : null}
-              {usage.lastFailure.providerUnavailable
+              {lastFailure.accountScoped ? <span className={css.failureMeta}>{t('failureAccountScoped')}</span> : null}
+              {lastFailure.modelScoped ? <span className={css.failureMeta}>{t('failureModelScoped')}</span> : null}
+              {lastFailure.providerUnavailable
                 ? <span className={css.failureMeta}>{t('failureProviderUnavailable')}</span> : null}
-              {usage.lastFailure.requestId
-                ? <span className={css.failureMeta} translate="no">#{usage.lastFailure.requestId}</span> : null}
+              {lastFailure.requestId
+                ? <span className={css.failureMeta} translate="no">#{lastFailure.requestId}</span> : null}
             </div>
           </div> : null}
           <div className={css.switchRow}>

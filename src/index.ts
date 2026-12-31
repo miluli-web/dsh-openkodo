@@ -375,7 +375,12 @@ export function apply(ctx: Context, raw?: OpenKodoConfig | LiveConfig): void {
       // A stored change to a reference outranks the gateway's last rejection
       // of it, so the very next request re-checks the new key.
       adapter.forgetRejectedKey(ref)
-      if (accountsOf(current()).some(account => account.apiKeyEnv === ref)) { accountManager.credentialChanged(); syncRoute() }
+      if (accountsOf(current()).some(account => account.apiKeyEnv === ref)) {
+        catalogs.credentialChanged(ref)
+        accountManager.credentialChanged()
+        syncRoute()
+        if (accountRefOf(current()) === ref) refreshPickers()
+      }
     })
     // The seam becomes visible only once its provider is active, which can be
     // after this plugin applied: the boot-time call above then found no seam

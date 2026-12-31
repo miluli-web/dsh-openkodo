@@ -1,5 +1,5 @@
 /** Classification of one refused usage read, shared by every quota surface. */
-import { parseAccountSwitch, type KodoAccountSwitch } from '../contracts.ts'
+import { parseAccountSwitch, parseLastFailure, parseRequestTiming, type KodoAccountSwitch, type KodoLastFailure, type KodoRequestTiming } from '../contracts.ts'
 
 export interface UsageFailure {
   /** The Host's own diagnostic; only ever a secondary line, never the headline. */
@@ -7,6 +7,8 @@ export interface UsageFailure {
   retainPrevious: boolean
   source?: string
   lastSwitch?: KodoAccountSwitch
+  lastFailure?: KodoLastFailure
+  requestTiming?: KodoRequestTiming
   /** Upstream HTTP status of the refused read, when the Host reported one. */
   status?: number
   /** The active account has no usable credential at all. */
@@ -26,12 +28,18 @@ export function classifyUsageFailure(error: unknown): UsageFailure {
     && 'details' in error && error.details && typeof error.details === 'object') {
     const details = error.details as Record<string, unknown>
     let lastSwitch: KodoAccountSwitch | undefined
+    let lastFailure: KodoLastFailure | undefined
+    let requestTiming: KodoRequestTiming | undefined
     try { if (details.lastSwitch) lastSwitch = parseAccountSwitch(details.lastSwitch) } catch { /* Ignore malformed notices. */ }
+    try { if (details.lastFailure) lastFailure = parseLastFailure(details.lastFailure) } catch { /* Ignore malformed notices. */ }
+    try { if (details.requestTiming) requestTiming = parseRequestTiming(details.requestTiming) } catch { /* Ignore malformed notices. */ }
     return {
       ...(message === undefined ? {} : { message }),
       retainPrevious: details.retryable === true && details.retainPrevious === true,
       ...(typeof details.source === 'string' ? { source: details.source } : {}),
       ...(lastSwitch ? { lastSwitch } : {}),
+      ...(lastFailure ? { lastFailure } : {}),
+      ...(requestTiming ? { requestTiming } : {}),
       ...(typeof details.status === 'number' && Number.isSafeInteger(details.status) ? { status: details.status } : {}),
       ...(details.missingCredential === true ? { missingCredential: true } : {}),
     }
