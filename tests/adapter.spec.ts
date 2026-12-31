@@ -1038,7 +1038,7 @@ describe('session routing', () => {
   /** Exercise the real session store on each Host line, rather than mock its identity.
    * In 0.4 the definitions, data and store became separate packages. */
   async function sessionFixture(ctx: Context) {
-    if (process.env.DSH_COMPAT_LINE !== '0.4.0') {
+    if (!['0.4.0', '0.4.1'].includes(process.env.DSH_COMPAT_LINE ?? '')) {
       await ctx.plugin(SessionStore)
       return {
         create: (id: string) => ctx.sessions.create(SessionId(id)),

@@ -74,6 +74,28 @@ describe('route lifecycle', () => {
   })
 
   describe('llm-openkodo plugin mount', () => {
+    it('protects the built package config write on every Host line', async () => {
+      vi.stubEnv('OPENKODO_API_KEY', 'built-package-key')
+      // Resolve the same compiled entry an installed plugin uses, not the TS
+      // test import. This exercises the real fiber even where Loader cannot be
+      // composed in the isolated test context.
+      const built = await import('dsh-openkodo')
+      const gateway = await mockGateway()
+      gateway.setListings(['deepseek-v4.1-flash'])
+      const ctx = context()
+      await ctx.plugin(LlmRuntime)
+      const fiber = await ctx.plugin(built, { baseURL: gateway.baseURL })
+      const owner = fiber.ctx.fiber
+      await waitForRoute(ctx)
+      expect((await ctx.llm.listModels(ROUTE)).map(model => model.id)).toEqual(['deepseek-v4.1-flash'])
+      const invalid = { baseURL: gateway.baseURL, proxyURL: 'ftp://bad-proxy.invalid' }
+      const modern = owner as unknown as { resolveConfig?: (value: unknown) => unknown }
+      expect(() => modern.resolveConfig
+        ? modern.resolveConfig(invalid)
+        : owner.ctx.waterfall(owner, 'internal/config', invalid, () => invalid)).toThrow(/proxy address/)
+      await waitForRoute(ctx)
+      expect((await ctx.llm.listModels(ROUTE)).map(model => model.id)).toEqual(['deepseek-v4.1-flash'])
+    })
     it('notifies the host picker when a disk-backed startup finishes refreshing metadata', async () => {
       const id = 'persisted-model'
       const gateway = await mockGateway()
@@ -1213,6 +1235,41 @@ describe('independent provider identity and durable continuation', () => {
     } finally {
       await ctx.fiber.dispose()
     }
+  })
+
+  it('keeps the registered provider and its last verified models through a valid but offline proxy edit', async () => {
+    vi.stubEnv('OPENKODO_API_KEY', 'test-key')
+    // A read-only/full disk must not turn an otherwise recoverable proxy outage
+    // into an empty picker: prevent any catalog files from being written.
+    await writeFile(join(process.env.DSH_HOME!, 'cache'), 'not a directory')
+    const gateway = await mockGateway()
+    gateway.setListings(['deepseek-v4.1-flash'])
+    const live = Config(configOf(gateway.baseURL)) as LiveConfig
+    let proxy = ''
+    live.proxyURL = { get: () => proxy }
+    const offlineProxy = vi.fn(async () => { throw Object.assign(new Error('offline'), { code: 'ECONNREFUSED' }) })
+    const transport = vi.spyOn(ProxyTransport.prototype, 'forProxy').mockImplementation(raw => raw ? offlineProxy as typeof fetch : undefined)
+    const ctx = context()
+    await ctx.plugin(LlmRuntime)
+    apply(ctx, live)
+    expect((await ctx.llm.listModels(route)).map(model => model.id)).toEqual(['deepseek-v4.1-flash'])
+    const initialRequests = gateway.paths.length
+    proxy = 'http://127.0.0.1:8081'
+    ctx.emit('loader/volatile-update', [['proxyURL']])
+    expect(ctx.llm.listProviders()).toContainEqual({ id: route, name: DISPLAY })
+    expect((await ctx.llm.listModels(route)).map(model => model.id)).toEqual(['deepseek-v4.1-flash'])
+    await expect.poll(() => offlineProxy.mock.calls.length).toBeGreaterThanOrEqual(2)
+    // The desktop picker resolves each listed model; merely listing its id
+    // does not prove the provider will stay visible.
+    expect(await ctx.llm.resolveModelInfo(route, 'deepseek-v4.1-flash')).toMatchObject({ id: 'deepseek-v4.1-flash' })
+    expect(transport).toHaveBeenCalledWith(proxy)
+    expect(gateway.paths).toHaveLength(initialRequests) // never bypass the chosen proxy
+    gateway.setListings(['claude-opus-5-5'])
+    proxy = ''
+    ctx.emit('loader/volatile-update', [['proxyURL']])
+    await expect.poll(async () => (await ctx.llm.listModels(route)).map(model => model.id))
+      .toEqual(['claude-opus-5-5'])
+    expect(ctx.llm.listProviders()).toContainEqual({ id: route, name: DISPLAY })
   })
 
   it('asks open pickers to reread the catalog when the badge switch or the active plan changes', async () => {

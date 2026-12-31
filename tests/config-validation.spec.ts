@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import type { Context } from '@deepseek-ai/cordis'
+import { context } from './support/host.ts'
 import { readFile } from 'node:fs/promises'
-import { DEFAULT_CONFIG, PlainConfig, assertApiKeyEnv, assertBaseURL, validateKodoConfig } from '../src/config.ts'
+import { Config, DEFAULT_CONFIG, PlainConfig, assertApiKeyEnv, assertBaseURL, installHostSettings, readConfig, validateKodoConfig, type LiveConfig } from '../src/config.ts'
 import {
   KODO_PLANS,
   KODO_PROTOCOLS,
@@ -75,6 +77,52 @@ describe('proxy URL credentials', () => {
     for (const bad of ['ftp://proxy.example', 'https://proxy.example/path', 'https://proxy.example?x=1']) {
       expect(() => validateKodoConfig(config({ proxyURL: bad }))).toThrow(/proxy address/)
     }
+  })
+})
+
+describe('Cordis live config write validation (every Host line)', () => {
+  it('rejects a malformed proxy before applying it and still permits a valid edit', async () => {
+    const ctx = context()
+    let live!: LiveConfig
+    const fiber = await ctx.plugin({
+      name: 'test:openkodo-config-owner',
+      Config,
+      apply(child: Context, config: LiveConfig) {
+        live = config
+        installHostSettings(child)
+      },
+    }, { proxyURL: 'http://127.0.0.1:8080' })
+    const owner = fiber.ctx.fiber
+    const check = (candidate: Record<string, unknown>) => {
+      // Newer Cordis exposes the exact candidate-resolution path used by Loader
+      // and the configuration editor. Older Cordis dispatches with receiver.
+      const modern = owner as unknown as { resolveConfig?: (value: unknown) => unknown }
+      return modern.resolveConfig
+        ? modern.resolveConfig(candidate)
+        : owner.ctx.waterfall(owner, 'internal/config', candidate, () => candidate)
+    }
+    expect(readConfig(live).proxyURL).toBe('http://127.0.0.1:8080')
+    expect(() => check({ proxyURL: 'ftp://bad-proxy.invalid' })).toThrow(/proxy address/)
+    expect(() => check({ baseURL: 'https://user:secret@gateway.invalid/v1' })).toThrow(/must not embed credentials/)
+    expect(readConfig(live).proxyURL).toBe('http://127.0.0.1:8080')
+    expect(() => check({ proxyURL: 'socks5://127.0.0.1:1080' })).not.toThrow()
+    expect(() => check({ proxyURL: 'http://127.0.0.1:1' })).not.toThrow()
+    if (typeof (owner as unknown as { resolveConfig?: unknown }).resolveConfig === 'function') {
+      // Exercise the modern update path as well, not just the event dispatch.
+      expect(() => owner.update({ proxyURL: 'ftp://bad-proxy.invalid' })).toThrow(/proxy address/)
+      expect(readConfig(live).proxyURL).toBe('http://127.0.0.1:8080')
+    }
+    await owner.update({ proxyURL: 'socks5://127.0.0.1:1080' })
+    await owner.await()
+    expect(readConfig(live).proxyURL).toBe('socks5://127.0.0.1:1080')
+    const other = await ctx.plugin({ name: 'test:unrelated-config', apply() {} })
+    const otherOwner = other.ctx.fiber
+    const otherModern = otherOwner as unknown as { resolveConfig?: (value: unknown) => unknown }
+    const unrelated = { proxyURL: 'not-openkodo-config' }
+    // The validator must never validate another plugin's configuration.
+    expect(() => otherModern.resolveConfig
+      ? otherModern.resolveConfig(unrelated)
+      : otherOwner.ctx.waterfall(otherOwner, 'internal/config', unrelated, () => unrelated)).not.toThrow()
   })
 })
 

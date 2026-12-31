@@ -2,8 +2,8 @@
  * Compatibility contract: what the plugin needs from the Host, and where the
  * supported lines differ.
  *
- * The `compat` CI job re-runs the whole suite against every published Host line
- * this package claims. Most of it passes unchanged; the entries below are the
+ * The `compat` CI job re-runs the available suites against the published Host lines
+ * listed in CI. Most of it passes unchanged; the entries below are the
  * places where the Host itself behaves differently, so a reader can see the gap
  * instead of trusting an all-green run.
  */
@@ -36,6 +36,11 @@ const KNOWN_DIFFERENCES = [
       + 'skip off the baseline (12 cases), and `scripts/installed-smoke.mjs` reports SKIP.',
   },
   {
+    area: 'Cordis config validation dispatch',
+    detail: 'Cordis 4.0 passes the owning fiber as the receiver; 4.1 and later pass it as a positional argument.',
+    effect: 'The config-validation suite mounts a real fiber and exercises candidate resolution on every line, independent of the baseline-only Loader suites.',
+  },
+  {
     area: 'Host UI primitives entry point',
     detail: 'DSH 0.2.1/0.2.2 export `Button`, `Switch`, `Tag` and the icons from the package root. '
       + 'DSH 0.2.3 keeps the root as its empty Host entry and serves them from the `./client` subpath.',
@@ -44,9 +49,9 @@ const KNOWN_DIFFERENCES = [
   },
   {
     area: 'Client bundle format',
-    detail: 'DSH 0.2.3 and 0.4.0 ship their browser packages as `__ModuleLoader__` chunks that only the running '
+    detail: 'DSH 0.2.3, 0.4.0 and 0.4.1 ship their browser packages as `__ModuleLoader__` chunks that only the running '
       + 'page installs, where 0.2.1/0.2.2 shipped plain ESM a test can import.',
-    effect: 'Every `*.client.spec.tsx` suite needs that loader, so it cannot run on the 0.2.3 or 0.4.0 lines; the '
+    effect: 'Every `*.client.spec.tsx` suite needs that loader, so it cannot run on the 0.2.3, 0.4.0 and 0.4.1 lines; the '
       + 'compat job runs the Host-side suites there and covers the client surface on the other lines.',
   },
   {
@@ -81,7 +86,7 @@ describe('compatibility contract', () => {
   it('declares a DSH engine range that covers the lines CI exercises', () => {
     expect(manifest.engines.dsh).toContain('0.2.1-rc.5')
     // The range is open-ended upward; the upper bound is not pinned because the
-    // peer ranges already state which lines are accepted.
+    // range declares the minimum Host version, not verification of later lines.
     expect(manifest.engines.dsh).toMatch(/^>=0\.2\.1-rc\.5/)
   })
 
@@ -92,7 +97,7 @@ describe('compatibility contract', () => {
     if (LINE === undefined) {
       expect(installed).toBe('0.2.1-rc.5')
     } else {
-      expect(['baseline', '0.2.2', '0.2.3', '0.4.0']).toContain(LINE)
+      expect(['baseline', '0.2.2', '0.2.3', '0.4.0', '0.4.1']).toContain(LINE)
     }
   })
 

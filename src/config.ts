@@ -222,11 +222,12 @@ export function installHostSettings(ctx: Context): void {
   ctx.inject(['settings'], settingsCtx => {
     settingsCtx.effect(() => settingsCtx.settings.configure({ auto: false }, ctx.fiber))
   })
-  ctx.on('internal/config', function (this: unknown, _raw, next) {
+  ctx.on('internal/config', function (this: unknown, target, next) {
     const value = next()
-    // 0.2.2 types the listener's `this`; the 0.2.1 line leaves it implicit, so
-    // the annotation above keeps both lines compiling.
-    if (this !== ctx.fiber) return value
+    // Cordis 4.0 passes the owning fiber as the dispatch receiver and the
+    // raw candidate as the first argument. Since 4.1 the fiber is that
+    // argument instead. Match the owner in either API, not another plugin.
+    if (this !== ctx.fiber && target !== ctx.fiber) return value
     const raw = value as { apiKeyEnv?: unknown }
     if (typeof raw.apiKeyEnv === 'string') assertApiKeyEnv(raw.apiKeyEnv)
     validateKodoConfig(PlainConfig(value))

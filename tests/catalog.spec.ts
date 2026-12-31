@@ -676,6 +676,29 @@ describe('directory transport and manager', () => {
     expect(onFallback.mock.calls[0]?.[0]?.url).not.toContain('@')
   })
 
+  it('never transfers cached account membership across a different gateway or account while offline', async () => {
+    await writeFile(dirname(dirname(catalogCachePath('account', 'OPENKODO_API_KEY'))), 'not a directory')
+    const proxy = 'http://127.0.0.1:8081'
+    const transport = { forProxy: (raw: string) => async (input: RequestInfo | URL) => {
+      if (raw) throw Object.assign(new Error('offline'), { code: 'ECONNREFUSED' })
+      return Response.json(String(input).endsWith('/models') && !String(input).endsWith('/api/public/models')
+        ? descriptorListing(['account-only']) : publicListing(['account-only']))
+    } } as unknown as ProxyTransport
+    const manager = new KodoCatalogManager({ transport, resolveApiKey: async () => 'fixture-key' })
+    const initial = configOf(url)
+    expect((await manager.forConfig(initial).snapshot(true)).models.has('account-only')).toBe(true)
+    const same = await manager.forConfig({ ...initial, proxyURL: proxy }).snapshot(true)
+    expect(same.models.has('account-only')).toBe(true)
+    expect(same.live).toBe(false)
+    expect(same.sources.account.error).toBeDefined()
+    const accountChanged = await manager.forConfig({ ...initial, proxyURL: proxy, apiKeyEnv: 'OTHER_KEY' }).snapshot(true)
+    expect(accountChanged.models.size).toBe(0)
+    // Populate the original account again, and prove a gateway edit is isolated too.
+    expect((await manager.forConfig(initial).snapshot(true)).models.has('account-only')).toBe(true)
+    const gatewayChanged = await manager.forConfig({ ...initial, proxyURL: proxy, baseURL: 'https://other.example/v1' }).snapshot(true)
+    expect(gatewayChanged.models.size).toBe(0)
+  })
+
   it('rebuilds only a changed configuration and ignores late refresh notifications from replaced catalogs', async () => {
     const release = Promise.withResolvers<void>(), onRefresh = vi.fn()
     let calls = 0

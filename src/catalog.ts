@@ -695,6 +695,19 @@ export class OpenKodoCatalog {
       ...directory.warning === undefined ? {} : { warning: directory.warning } }
   }
 
+  /** Retain verified source documents across transport-only reconfiguration.
+   * Never carry account membership across an account or gateway change. The
+   * new catalog still uses its own proxy and freshly resolves credentials;
+   * in particular an authenticated validator is not inherited.
+   */
+  retainSources(previous: OpenKodoCatalog): void {
+    if (previous.baseURL !== this.baseURL || (previous.options.accountRef ?? '') !== (this.options.accountRef ?? '')) return
+    for (const source of ['account', 'public'] as const) {
+      const cached = previous.sources[source].cached
+      if (cached !== undefined) this.sources[source].cached = cached
+    }
+  }
+
   private async restore(): Promise<void> {
     const [account, publicSource] = await Promise.all([
       readCatalogCache(this.paths.account, this.urls.account),
@@ -702,8 +715,14 @@ export class OpenKodoCatalog {
     ])
     // A saved document that no longer parses is dropped: it must not fail the
     // whole restore, and it must never be sent back as a validator.
-    const usableAccount = account !== undefined && unusableReason('account', account.body) === undefined ? account : undefined
-    const usablePublic = publicSource !== undefined && unusableReason('public', publicSource.body) === undefined ? publicSource : undefined
+    // The previous live catalog may have succeeded even when saving the
+    // directory to disk failed. Prefer the newest usable source either way.
+    const newest = (source: CatalogSource, disk?: CachedDirectory): CachedDirectory | undefined =>
+      [this.sources[source].cached, disk]
+        .filter((value): value is CachedDirectory => value !== undefined && unusableReason(source, value.body) === undefined)
+        .sort((a, b) => b.savedAtMs - a.savedAtMs)[0]
+    const usableAccount = newest('account', account)
+    const usablePublic = newest('public', publicSource)
     if (usableAccount) this.sources.account.cached = usableAccount
     if (usablePublic) this.sources.public.cached = usablePublic
     if (!usableAccount && !usablePublic) return
@@ -972,6 +991,7 @@ export class KodoCatalogManager {
         onWarning: this.options.onWarning,
         fetcher: this.options.transport.forProxy(config.proxyURL),
       })
+      if (this.current) catalog.retainSources(this.current.catalog)
       this.current = { key, catalog }
     }
     return this.current.catalog

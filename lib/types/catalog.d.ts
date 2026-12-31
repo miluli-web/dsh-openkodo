@@ -183,6 +183,12 @@ export declare class OpenKodoCatalog {
     snapshot(force?: boolean, signal?: AbortSignal): Promise<CatalogSnapshot>;
     private empty;
     private build;
+    /** Retain verified source documents across transport-only reconfiguration.
+     * Never carry account membership across an account or gateway change. The
+     * new catalog still uses its own proxy and freshly resolves credentials;
+     * in particular an authenticated validator is not inherited.
+     */
+    retainSources(previous: OpenKodoCatalog): void;
     private restore;
     /** Refresh one source, retaining its last verified document on failure. */
     private refreshSource;

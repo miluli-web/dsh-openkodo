@@ -17,10 +17,9 @@ permissions:
 # - `core` is the full acceptance path (typecheck, source hygiene, check:dist,
 #   the complete Vitest suite and the installed-package smoke) against the
 #   pinned development baseline, on Linux and Windows with Node 22.19.0 and 24.
-# - `compat` re-runs the same suite against the *published* dependency lines the
-#   plugin claims to support: the pinned baseline (DSH 0.2.1-rc.5) and the 0.2.2
-#   line, which is what the current Desktop build ships. A `>=0.2.1-rc.5`
-#   promise is only worth the versions CI actually exercises.
+# - `compat` re-runs the available suites against the explicitly listed
+#   published dependency lines, including the current 0.4.1 alpha. The
+#   minimum engine range is not evidence of support for untested future Hosts.
 # - The published package requires DSH >=0.2.1-rc.5. Nothing is published to
 #   npm; releases are cut by .github/workflows/release.yml, which attaches the
 #   installable `dsh-openkodo-<version>.tgz` tarball to the GitHub Release.
@@ -51,7 +50,7 @@ jobs:
       - if: github.ref == 'refs/heads/main' || github.base_ref == 'main'
         run: npm run check:pack
 
-  # The dependency lines this plugin promises to run on. `scripts/retarget.mjs`
+  # The dependency lines this plugin tests. `scripts/retarget.mjs`
   # rewrites the DSH and Cordis pins in place; everything else still has
   # to pass, so a Host API change surfaces here instead of on a reader's machine.
   compat:
@@ -71,6 +70,9 @@ jobs:
           - line: 0.4.0
             dsh: '0.4.0-rc.1'
             cordis: '4.3.0'
+          - line: 0.4.1
+            dsh: '0.4.1-alpha.1'
+            cordis: '4.3.1-alpha.1'
     # One OS is enough: `core` already covers the platform axis, and every extra
     # combination multiplies install time without adding a distinct signal.
     runs-on: ubuntu-latest
@@ -93,7 +95,7 @@ jobs:
       # dependency of this package.
       - if: matrix.line != 'baseline'
         run: npm install --no-save --no-audit --no-fund --legacy-peer-deps '@deepseek-ai/dsh-error@${{ matrix.dsh }}'
-      - if: matrix.line == '0.4.0'
+      - if: matrix.line == '0.4.0' || matrix.line == '0.4.1'
         run: npm install --no-save --no-audit --no-fund --legacy-peer-deps '@deepseek-ai/dsh-error@${{ matrix.dsh }}' '@deepseek-ai/dsh-session-store@${{ matrix.dsh }}' '@deepseek-ai/dsh-session-data@${{ matrix.dsh }}'
       # Select the installed client primitives entry after the dependencies arrive.
       - run: node scripts/retarget.mjs "${{ matrix.dsh }}" "${{ matrix.cordis }}"

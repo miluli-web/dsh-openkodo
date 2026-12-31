@@ -215,6 +215,9 @@ A headless profile patch example is in [examples/headless.patch.yml](examples/he
 **Q: DSH OpenKodo does not appear in the model picker.**
 The route is registered only while the plugin is enabled and at least one account has a usable credential. Check the account status in **Settings → OpenKodo → Overview** and make sure the plugin is enabled; if the entry never appears, restart the client or `dsh web`.
 
+**Q: Does the model list remain visible while the proxy is temporarily offline?**
+Malformed proxy URLs are refused before a configuration write. With a syntactically valid but unreachable proxy, the last verified catalog for the same gateway and account is retained until a new refresh succeeds. Requests still use the configured proxy, never silently fall back to a direct connection. With no verified catalog, the plugin does not invent available models.
+
 **Q: Why are some models missing from the list?**
 The catalog comes from the authenticated `/v1/models`, which lists only the models your plan includes. Public catalog entries marked as coming soon, non-chat or inactive are never served. Requesting a model outside your plan returns `403 model_not_in_plan`.
 
@@ -250,18 +253,19 @@ No. `GET /api/plugin/usage` is read-only, and the plugin never creates, modifies
 
 ### Compatibility
 
-The package declares `engines.dsh >=0.2.1-rc.5`. CI's `compat` job retargets the dependencies onto each published line and runs the full suite against it:
+The package declares `engines.dsh >=0.2.1-rc.5`. CI's `compat` job retargets the dependencies onto each published line and runs the available suites against it:
 
 | Line | DSH | Cordis |
 | --- | --- | --- |
 | Baseline | `0.2.1-rc.5` | `4.0.5` |
 | Compatibility | `0.2.2-rc.5` | `4.1.0` |
 | Compatibility | `0.2.3-alpha.3` | `4.2.0-alpha.2` |
-| Latest candidate — development verification | `0.4.0-rc.1` | `4.3.0` |
+| Candidate — development verification | `0.4.0-rc.1` | `4.3.0` |
+| Alpha — development verification | `0.4.1-alpha.1` | `4.3.1-alpha.1` |
 
 `scripts/retarget.mjs` rewrites the devDependencies; peer ranges stay put, because they describe what the plugin accepts rather than what CI installed. The known Host-internal differences are recorded in `tests/compat.spec.ts` and surface as skips in the log instead of being silently hidden.
 
-DSH 0.4.0 candidate host-side tests are covered; browser modules need the running Desktop loader and are not verified by jsdom on this line. This does not claim Windows Desktop acceptance.
+The minimum Host version constraint is not a verification claim for unlisted future versions. The 0.4.0 candidate and 0.4.1 alpha cover Host-side tests. Every compatibility line independently runs real Cordis fiber candidate-validation and proxy recovery regression cases; full Loader composition remains baseline-only. Newer browser modules need the running Desktop loader and are not verified by jsdom. This does not claim Windows Desktop acceptance.
 
 ## Development and verification
 
